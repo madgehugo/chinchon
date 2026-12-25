@@ -106,10 +106,15 @@ const CONTENT_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javasc
   ".webmanifest": "application/manifest+json" };
 
 function serveFile(req, res) {
-  const url = new URL(req.url, "http://x");                  // (only the path matters here)
-  if (url.pathname === "/health") { res.end("ok"); return; } // for hosting services that check the server is up
-  let file = "index.html";
-  try { if (url.pathname !== "/") file = decodeURIComponent(url.pathname.slice(1)); } catch (err) { file = ""; }
+  // The address is whatever the visitor sent, and both URL and decodeURIComponent throw on one
+  // that makes no sense (such as "//"). Nothing here may throw: an error nobody catches stops
+  // the whole server, and every game with it.
+  let file;
+  try {
+    const { pathname } = new URL(req.url, "http://x");       // (only the path matters here)
+    file = pathname === "/" ? "index.html" : decodeURIComponent(pathname.slice(1));
+  } catch (err) { res.writeHead(400); res.end("bad address"); return; }
+  if (file === "health") { res.end("ok"); return; }          // for hosting services that check the server is up
   if (!GAME_FILES.has(file)) { res.writeHead(404); res.end("not found"); return; }   // only the game's own files
   res.writeHead(200, { "Content-Type": CONTENT_TYPES[path.extname(file)] || "application/octet-stream",
                        "Cache-Control": "no-cache" });
@@ -211,6 +216,10 @@ function startServer(port = PORT) {
     // The heartbeat (see the top of this file): a pong is the browser's answer to our ping
     socket.alive = true;
     socket.on("pong", () => { socket.alive = true; });
+    // A broken connection, or a message `ws` refuses (over MAX_MESSAGE_BYTES, not valid
+    // WebSocket data). `ws` closes the connection by itself and the "close" handler below does
+    // the rest, but an "error" event with no listener would stop the whole server.
+    socket.on("error", () => {});
 
     socket.on("message", (data) => {
       // Rate limit ("token bucket"): the allowance grows by RATE_PER_SECOND each second up to

@@ -40,7 +40,9 @@
    The host may CHANGE THE RULES (the deck, CPU level, reshuffles...). In the
    lobby, before the first game, the change is made at once, as in the create
    form. After that it is a request, like a pause: once every person in the room
-   who is connected has agreed, the new rules are the room's. A game in progress
+   who is connected has agreed, the new rules are the room's. (Someone whose
+   connection has only just dropped still counts, until their time to come back
+   is up: a phone that locks must not say yes for its owner.) A game in progress
    then ends and a new one is dealt with them; after a game they are used for
    the next one.
    ========================================================= */
@@ -160,15 +162,25 @@ class Room {
     } else if (forGood) {
       this.leaveGame(seat);
     } else {
-      // (the seat is looked up when the timer fires: a new game may have moved it up)
-      seat.awayTimer = setTimeout(() => {
-        if (this.game && seat.playing) this.game.seatAway(this.seats.indexOf(seat));
-      }, AWAY_AFTER_MS);
+      this.waitForSeat(seat);
     }
     if (this.connectedCount() === 0) this.emptySince = Date.now();
     this.checkPause();                 // (they may have been the last one who had not agreed to pause...
     this.checkRules();                 // ...or to the new rules)
     this.sendLobby();
+  }
+
+  // A player at the table lost their connection: a CPU plays for them unless they are back in
+  // AWAY_AFTER_MS. While seat.awayTimer is set, we are still waiting for them; once it is null
+  // (and there is no socket) they are away.
+  waitForSeat(seat) {
+    clearTimeout(seat.awayTimer);
+    seat.awayTimer = setTimeout(() => {
+      seat.awayTimer = null;
+      // (the seat is looked up now: a new game may have moved it up)
+      if (this.game) this.game.seatAway(this.seats.indexOf(seat));
+      if (this.rulesAsk) { this.checkRules(); this.sendLobby(); }   // (new rules no longer wait for their answer)
+    }, AWAY_AFTER_MS);
   }
 
   // A player at the table leaves for good: the CPU plays their seat until the game ends
@@ -298,8 +310,13 @@ class Room {
     // CPU levels from the host's setting; a person's seat is played at "hard" while they are away
     g.state.cpuLevels = g.CPU_MODES[this.settings.cpuMode].map((level, p) => p < this.seats.length ? "hard" : level);
     g.newGame(n - 1, { seats, names: seats.map((_, p) => p < this.seats.length ? this.seats[p].name : null) });
-    // Anyone whose connection is down right now is away from the start
-    this.seats.forEach((seat, p) => { if (!seat.socket && !seat.awayTimer) g.seatAway(p); });
+    // Anyone who is not connected: those who dropped only a moment ago get the usual time to come
+    // back (this also replaces a timer from the lobby, which would take them off the list
+    // instead), and those we have stopped waiting for are away from the start
+    this.seats.forEach((seat, p) => {
+      if (seat.socket) return;
+      if (seat.awayTimer) this.waitForSeat(seat); else g.seatAway(p);
+    });
     this.sendLobby();
   }
 
@@ -422,9 +439,10 @@ class Room {
 
   // ---- Changing the rules (see the top of this file) ----
 
-  // The people whose agreement new rules need: everyone in the room who is connected,
-  // including those waiting for the next game (they will play with the new rules too)
-  rulesVoters() { return this.seats.filter(seat => seat.token && seat.socket); }
+  // The people whose agreement new rules need: everyone in the room who is connected, or
+  // dropped so recently that we are still waiting for them (awayTimer), including those
+  // waiting for the next game (they will play with the new rules too)
+  rulesVoters() { return this.seats.filter(seat => seat.token && (seat.socket || seat.awayTimer)); }
 
   // The host asks for new rules: `settings` holds some or all of RULE_KEYS (a key left out
   // keeps its value). In the lobby they are the room's at once; after that the others must agree.
@@ -478,8 +496,9 @@ class Room {
   // (unpaused: its held timers belong to it) and a new one is dealt with them; a game that is
   // over keeps its results on the table, and "New game" uses them.
   checkRules() {
-    const ask = this.rulesAsk;
-    if (!ask || !this.rulesVoters().every(seat => ask.agreed.has(seat))) return;
+    const ask = this.rulesAsk, voters = this.rulesVoters();
+    // (`every` on an empty list is true, like all([]) in Python: with nobody left, nobody agreed)
+    if (!ask || !voters.length || !voters.every(seat => ask.agreed.has(seat))) return;
     clearTimeout(ask.timer);
     this.rulesAsk = null;
     Object.assign(this.settings, ask.settings);

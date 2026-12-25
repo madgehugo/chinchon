@@ -16,6 +16,8 @@
      - the next round waits for everyone (or starts anyway after a while), the turn
        limit, reactions, pausing, joining during a game, the room's tally of wins
      - the host's tools: seats, removing a player, handing the room over
+     - a player who drops never holds up the next game, nor agrees to new rules by dropping
+     - an address or a message the server cannot read does not stop it
      - feedback reports: cleaned, passed on (to a stand-in for GitHub), their limits
      - the limits: nickname cleaning, unknown rooms, full rooms, the host, origins,
        flooding, tries per address; and the goodbye when the server stops
@@ -41,6 +43,7 @@ process.env.ROOM_TRIES_PER_MINUTE = "60";
 // GitHub runner) can hold the test up for a few hundred milliseconds.
 const TURN_LIMIT_MS = 30 * Number(process.env.SECOND_MS);
 
+const http = require("http");
 const WebSocket = require("ws");
 const { loadGame } = require("../tools/harness");
 
@@ -129,6 +132,11 @@ async function until(test, ms = 3000) {
   return false;
 }
 
+// Ask the server for `path` as a browser would; resolves to the HTTP status code (200, 404...)
+const httpStatus = (port, path) => new Promise((resolve, reject) => {
+  http.get({ port, path }, res => { res.resume(); resolve(res.statusCode); }).on("error", reject);
+});
+
 // The engine, only to work out which closes are legal from a player's view
 const rulesEngine = loadGame();
 function closeKeys(view) {
@@ -203,6 +211,14 @@ async function main() {
   // ---- Origin ----
   const refused = await connect(port, "https://evil.example").then(() => false, () => true);
   check(refused, "a page from another site cannot connect");
+
+  // ---- Nonsense must not stop the server (it runs in this process: an uncaught error ends the test) ----
+  check(await httpStatus(port, "//") === 400 && await httpStatus(port, "/%E0%A4%A") === 400, "an address that makes no sense gets a 400");
+  check(await httpStatus(port, "/") === 200 && await httpStatus(port, "/server/server.js") === 404, "the game's files are served, others are not");
+  const big = await connect(port);
+  send(big, "x".repeat(9000));
+  check(await until(() => big.closedWith === 1009), "a message that is too big closes that connection (1009)...");
+  check(await httpStatus(port, "/health") === 200, "...and the server is still running");
 
   // ---- Two people and two CPUs, manual lay-offs ----
   const ana = await connect(port), luis = await connect(port);
@@ -413,6 +429,48 @@ async function main() {
                           eva.view.round === 1 && max.view.deckSize === 40),
         "...and a new game is dealt with them");
 
+  // ---- A player who drops: the game goes on without them, and dropping is not a yes ----
+  const nia = await connect(port), leo = await connect(port);
+  send(nia, { type: "create", name: "Nia", settings: { players: 2 } });
+  await until(() => nia.code);
+  send(leo, { type: "join", code: nia.code, name: "Leo" });
+  await until(() => leo.lobby);
+  const niaRoom = server.rooms.get(nia.code);
+  leo.socket.terminate();
+  await until(() => !nia.lobby.people[1].connected);
+  send(nia, { type: "start" });
+  check(await until(() => nia.view && nia.view.seats[1] === "away", 2000), "dropped in the lobby, then the game starts: a CPU takes over after the wait");
+  niaRoom.game.state.gameOver = true;                        // (as if the game had ended)
+  const firstDeals = nia.view.deals;
+  send(nia, { type: "again" });
+  check(await until(() => nia.view.deals > firstDeals) && nia.view.seats[1] === "away", "still away at the next game: a CPU plays for them from the start");
+
+  const leo2 = await connect(port);
+  send(leo2, { type: "rejoin", code: nia.code, token: leo.token });
+  await until(() => nia.view.seats[1] === "human");
+  const rulesDeals = nia.view.deals;
+  send(nia, { type: "rules", settings: { deckSize: 48 } });
+  await until(() => leo2.lobby && leo2.lobby.rulesAsk);
+  leo2.socket.terminate();
+  await until(() => !nia.lobby.people[1].connected);
+  check(nia.lobby.rulesAsk && nia.lobby.settings.deckSize === 40 && nia.view.deals === rulesDeals,
+        "a player whose connection drops has not agreed to the new rules");
+  check(await until(() => nia.view.deals > rulesDeals && nia.view.deckSize === 48 && nia.view.seats[1] === "away", 2000),
+        "...but once their time to come back is up, they are not waited for");
+
+  // Nia asks again and drops, then Leo does: with nobody left, nobody has agreed
+  const leo3 = await connect(port);
+  send(leo3, { type: "rejoin", code: nia.code, token: leo.token });
+  await until(() => nia.view.seats[1] === "human");
+  niaRoom.seats[0].lastRulesAsk = 0;                         // (no need to wait before asking again)
+  send(nia, { type: "rules", settings: { deckSize: 40 } });
+  await until(() => leo3.lobby && leo3.lobby.rulesAsk);
+  nia.socket.terminate();
+  await sleep(100);
+  leo3.socket.terminate();
+  check(await until(() => niaRoom.seats.every(seat => !seat.socket && !seat.awayTimer), 2000) && niaRoom.settings.deckSize === 48,
+        "with nobody left in the room, new rules are not agreed to");
+
   // ---- The host's tools ----
   const host = await connect(port), j1 = await connect(port), j2 = await connect(port);
   send(host, { type: "create", name: "Host", settings: { players: 3 } });
@@ -502,7 +560,7 @@ async function main() {
   // ---- The server stops: everyone is told why ----
   await server.shutdown();
   check(pia.errors.includes("online.err.restart") && pia.closedWith === 1012, "when the server stops, every player is told it restarted");
-  for (const c of [lone, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, ghost, guesser, reporter]) c.socket.terminate();
+  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, ghost, guesser, reporter]) c.socket.terminate();
   console.log(failures ? `${failures} FAILED` : "server tests passed");
   process.exit(failures ? 1 : 0);
 }
