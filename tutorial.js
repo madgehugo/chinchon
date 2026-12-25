@@ -143,9 +143,9 @@ function endTutorial() {
   if (!tutorial.active) return;
   tutorial.active = false;
   clearTimeout(state.timer);
+  state.showHints = tutorial.hintsBefore;    // (before newGame, which notes whether Hints are on)
   if (!(tutorial.hadGame && loadGame())) newGame(loadSettings());   // (ui.js)
   else resumeTurn();
-  state.showHints = tutorial.hintsBefore;
   render();
 }
 

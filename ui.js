@@ -531,6 +531,8 @@ function render() {
   renderScoreboard();
   recordStats();                      // count a round or game that just finished (your record)
   renderRecord();
+  recordAchievements();               // (achievements.js) the same for the achievements...
+  renderAchievements();               // ...and their list, and what this round unlocked
   renderAnalysis();
   renderAdvice();                     // after the hand, piles and buttons, which it marks
   renderResults();
@@ -1022,6 +1024,7 @@ document.getElementById("next-btn").addEventListener("click", () => act("next"))
 document.getElementById("sort-btn").addEventListener("click", sortMyHand);
 document.getElementById("hints-btn").addEventListener("click", () => {
   state.showHints = !state.showHints;
+  noteHints();                                // (game.js, for the achievements)
   render();
 });
 
@@ -1098,6 +1101,7 @@ document.getElementById("cpu-mode").addEventListener("change", (e) => {
   endTutorial();                              // (tutorial.js) its CPU must not change; back to your game
   state.cpuMode = e.target.value;
   state.cpuLevels = [...CPU_MODES[state.cpuMode]];
+  noteCpuMode();                              // (game.js, for the achievements)
   saveSettings();
   render();                                   // refresh the seat labels
 });

@@ -103,6 +103,11 @@ function auditView(state, me, view) {
   const leaked = cardsIn(view).filter(k => !allowed.has(k));
   const hiddenOk = view.drawPile.every(c => c.hidden) &&
                    (state.revealed || view.hands.slice(1).every(hand => hand.every(c => c.hidden)));
+  // (and who played each seat when the round ended, from this player's side: the achievements need it)
+  const rr = state.roundResult;
+  if (rr && rr.seats.some((seat, p) => view.roundResult.seats[(p - me + rr.seats.length) % rr.seats.length] !== seat) && auditFailures++ < 5) {
+    console.error("FAIL roundResult.seats is not renumbered for seat", me);
+  }
   if ((leaked.length || !hiddenOk) && auditFailures++ < 5) {
     console.error("FAIL hidden-card audit: seat", me, "was sent", leaked.join(" ") || "an unhidden hand or pile");
   }

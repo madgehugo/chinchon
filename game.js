@@ -36,7 +36,8 @@ const state = {
   //   "roundOver" - someone closed; nothing more can be played
   phase: "draw",
   revealed: false,   // true after the round ends: show every hand face-up
-  roundResult: null, // { closer, chinchon, points[] } once the round ends
+  roundResult: null, // { closer, chinchon, points[], seats[] } once the round ends (seats: who played each
+                     // seat at that moment, a copy of `seats` below: somebody may come back after it)
   timer: null,       // id of the pending CPU setTimeout (so we can cancel it)
   reshuffles: 0,     // how many times the draw pile has been refilled this round
   turns: 0,          // turns completed so far this round (all players); see closingAllowed
@@ -44,6 +45,9 @@ const state = {
   lastDrawn: null,   // the card you drew this turn (your hand marks it until you discard)
   sortMode: "number",// how the Sort button orders your hand: "number" or "suit"
   cpuMode: "hard",   // "easy" | "medium" | "hard" | "mixed" (see CPU_MODES)
+  // How this game was played, for the achievements (achievements.js): see noteCpuMode and noteHints
+  levelsUsed: [],    // every cpuMode this game was played at (the level may change during a game)
+  helped: false,     // were Hints on at any time in this game?
   showHints: false,  // is the hand analysis table visible? (off by default)
   showSettings: false, // is the settings panel open?
   showHelp: false,   // is the help panel (rules, settings, keys) open?
@@ -117,7 +121,22 @@ function newGame(cpuCount, table, deck) {
   state.winner = null;
   state.summary = [];
   state.notice = [];
+  state.levelsUsed = [state.cpuMode];
+  state.helped = state.showHints;
   startRound(deck);
+}
+
+// The CPU level was changed: remember that this game has (also) been played at the new one.
+// Before anybody has played a turn, the new level simply replaces the old one.
+function noteCpuMode() {
+  if (state.gameOver) return;
+  if (state.round === 1 && state.turns === 0) state.levelsUsed = [];
+  if (!state.levelsUsed.includes(state.cpuMode)) state.levelsUsed.push(state.cpuMode);
+}
+
+// Hints were turned on or off: remember if this game was played with their help
+function noteHints() {
+  if (state.showHints && !state.gameOver) state.helped = true;
 }
 
 // Start a new ROUND within the current game: shuffle, deal to the players
@@ -214,7 +233,7 @@ function isLastRound() {
 // closer. Everyone just scores their own unmatched points (no -10 bonus).
 function endRoundStalemate() {
   const points = state.hands.map(hand => evaluateHand(hand).points);
-  state.roundResult = { closer: null, chinchon: false, points };
+  state.roundResult = { closer: null, chinchon: false, points, seats: [...state.seats] };
   state.roundDetail = buildRoundDetail(null, false, points);
   state.showResults = true;
   state.phase = "roundOver";
@@ -479,7 +498,7 @@ function closeRound(closer, discardIndex) {
   const points = state.hands.map((hand, p) =>
     p === closer ? info.closerScore : evaluateHand(hand).points);
 
-  state.roundResult = { closer, chinchon: info.chinchon, points };
+  state.roundResult = { closer, chinchon: info.chinchon, points, seats: [...state.seats] };
   state.roundDetail = buildRoundDetail(closer, info.chinchon, points);
   state.showResults = true;
   state.phase = "roundOver";
@@ -817,10 +836,11 @@ function nextRound() {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 4;   // bump when the shape of `state` changes: older saves are then ignored
+const SAVE_VERSION = 5;   // bump when the shape of `state` changes: older saves are then ignored
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
-                          //  4: state.ready, for Next round with several people)
+                          //  4: state.ready, for Next round with several people;
+                          //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 

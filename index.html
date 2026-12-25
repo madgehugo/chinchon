@@ -41,6 +41,7 @@
        tutorial.js the guided first round (coach, fixed deal, scripted CPU)
        ui.js      drawing the table, clicks, dragging, startup
        ui_feedback.js the feedback sheet (bug reports and ideas, sent through the online server)
+       achievements.js the achievements, in the Scores sheet and the round results
        sw.js      offline copy for the installed app (not a <script> below; ui.js registers it)
        manifest.webmanifest, icons/   the app's name and icons when installed on a phone
      The scripts share one global scope, so the ORDER below matters:
@@ -437,6 +438,17 @@
       </div>
       <button id="record-reset" class="secondary" data-i18n="stats.reset" hidden>Reset record</button>
     </section>
+    <!-- Your achievements on this device (renderAchievements in achievements.js) -->
+    <section id="achievements" aria-labelledby="ach-title">
+      <h3 id="ach-title"></h3>
+      <ul id="ach-list"></ul>
+      <div id="ach-confirm" hidden>
+        <span data-i18n="ach.resetAsk">Clear your achievements on this device?</span>
+        <button id="ach-yes" data-i18n="stats.resetYes">Clear</button>
+        <button id="ach-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
+      </div>
+      <button id="ach-reset" class="secondary" data-i18n="ach.reset" hidden>Reset achievements</button>
+    </section>
   </div>
 </div>
 
@@ -446,6 +458,8 @@
     <h2 id="results-title"></h2>
     <!-- Winner and final standings; only shown once the game is over (see renderGameOverBanner) -->
     <div id="results-banner" hidden></div>
+    <!-- "Achievement unlocked", when this round unlocked one (role="status": screen readers say it) -->
+    <p id="results-achievements" role="status" hidden></p>
     <div id="results-body"></div>
     <p id="results-notice"></p>
     <div class="panel-buttons">
@@ -547,6 +561,7 @@
         <li data-i18n="help.scores.li2"></li>
         <li data-i18n="help.scores.li3"></li>
         <li data-i18n="help.scores.li4"></li>
+        <li data-i18n="help.scores.li5"></li>
       </ul>
     </details>
     <details><summary data-i18n="help.deck.h"></summary>
@@ -600,6 +615,7 @@
 <script src="effects.js"></script>
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>
+<script src="achievements.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

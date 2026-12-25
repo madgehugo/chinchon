@@ -294,6 +294,11 @@ internet the sheet says it could not reach the server and keeps the text.
   you closed (with -10, with a Chinchón), over every game against the CPUs on this device. Online games and the
   tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see "YOUR RECORD" in `ui.js`), and each
   round is counted once, even after a reload; Reset record clears it.
+* **Achievements** (under the record in the Scores sheet, `achievements.js`): 17 goals, such as a first win, a Chinchón,
+  beating Hard CPUs with Hints off, or beating three friends online. The round results say when one is unlocked. Online games
+  count, unless a CPU was playing your seat when the round ended (`state.roundResult.seats`); the last five need a friend
+  at the table. The level ones need the whole game at that level (`state.levelsUsed`). They are kept in `localStorage`, never sent, and have their own reset.
+  The first time, the counters start from Your record.
 * A game in progress is saved whenever you leave the page (another app, the home screen, closing the tab) and continues
   where it was when you come back, even mid-way through a CPU's turn. New game starts afresh.
 * Installable on a phone, with offline play (see "Install on your phone" above).
@@ -357,6 +362,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `ui.js` | Drawing the table (`render()`), clicks, touch and mouse dragging, the panels, toasts, saving settings and the game. |
 | `effects.js` | Card animations, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
+| `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: settings, the saved game, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
@@ -369,7 +375,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, ai.js, game.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, ai.js, game.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 

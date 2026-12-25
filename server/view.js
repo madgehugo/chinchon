@@ -60,6 +60,7 @@ function viewFor(state, me, deckSize) {
   if (view.roundResult) {
     view.roundResult.closer = seat(view.roundResult.closer);
     view.roundResult.points = turn(view.roundResult.points);
+    view.roundResult.seats = turn(view.roundResult.seats);
   }
   if (view.roundDetail) {
     view.roundDetail = turn(view.roundDetail);

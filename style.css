@@ -923,14 +923,42 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 #record-body { color: var(--text-dim); }
 #record-body table { color: var(--text); }
 #record-reset { margin-top: 12px; }
-#record-confirm {
+#record-confirm, #ach-confirm {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   margin-top: 12px; padding: 10px 14px;
   background: var(--gold-soft);
   border: 1px solid var(--gold-line);
   border-radius: var(--r-md);
 }
-#record-confirm button { margin: 0; white-space: nowrap; }
+#record-confirm button, #ach-confirm button { margin: 0; white-space: nowrap; }
+
+/* ---------- Achievements (achievements.js): the list in the Scores sheet, and the line in the results ---------- */
+#achievements { margin-top: 22px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: var(--fs-sm); }
+#achievements h3 { margin: 0; font-size: var(--fs-sm); }
+#ach-reset { margin-top: 12px; }
+/* As many columns as fit, each at least 230px wide (one on a phone) */
+#ach-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+/* One achievement: the icon on the left; the name, what to do and the date (or progress) beside it */
+#ach-list li {
+  display: grid; grid-template-columns: 34px 1fr; column-gap: 10px;
+  padding: 9px 12px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-line);
+  border-radius: var(--r-md);
+}
+#ach-list li.locked { background: var(--glass-soft); border-color: var(--glass-line); }
+#ach-list li.locked .ach-icon { filter: grayscale(1); opacity: .45; }
+.ach-icon { grid-row: 1 / span 3; align-self: center; font-size: 26px; line-height: 1; text-align: center; }
+.ach-name { font-weight: 700; }
+.ach-desc { color: var(--text-dim); }
+.ach-state { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+#ach-list li:not(.locked) .ach-state { color: var(--gold); }
+#results-achievements {
+  margin: 8px 2px; padding: 8px 12px;
+  font-size: var(--fs-sm); font-weight: 600;
+  background: var(--gold-soft); border: 1px solid var(--gold-line); border-radius: var(--r-md);
+}
 
 /* ---------- Touch: dragging cards, and no accidental zoom ---------- */
 /* touch-action: none tells the browser "don't scroll or zoom when a finger
