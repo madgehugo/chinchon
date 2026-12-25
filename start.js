@@ -24,6 +24,9 @@ if (resumed) resumeTurn();            // carry on with it
 else newGame(savedCpuCount);          // or start a new one with those settings
 syncSettingDropdowns();      // after newGame, which sets the number of players
 
+// The Hints panel (a <details>, see renderAnalysis) starts unfolded where there is room for it
+document.getElementById("analysis").open = window.matchMedia("(min-width: 721px) and (min-height: 501px)").matches;
+
 // Online: your nickname from last time; back into the room you were in (a reload, or the
 // app was closed); or, opened from a shared link (?room=K7QF), the join form with its code.
 // With both, the old room comes first (you may be in the middle of its game); if it turns out

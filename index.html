@@ -189,8 +189,13 @@
      ui_online.js fills it, and the same in #online-rules-ask in the room panel. -->
 <div id="rules-bar" class="rules-ask" hidden role="status"></div>
 
-<!-- Hints: how the evaluator sees your hand (see renderAnalysis) -->
-<div id="analysis"></div>
+<!-- Hints: how the evaluator sees your hand (see renderAnalysis). <details> is a built-in
+     fold-out section: only its <summary> line shows until you open it. start.js opens it on
+     wide screens; on a phone it starts folded, so that the table keeps the room. -->
+<details id="analysis" hidden>
+  <summary><b data-i18n="hint.title">Your hand analysis</b><span id="analysis-points"></span></summary>
+  <div id="analysis-body"></div>
+</details>
 
 <!-- Settings: a sheet that slides in from the side (from the bottom on a phone), opened by
      the settings button in the top bar. It closes with its X button, Escape, or a click on

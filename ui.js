@@ -604,12 +604,15 @@ function renderScoreboard() {
     `<th>${t("board.last")}</th><th class="col-status">${t("board.status")}</th></tr>${rows}</table>`;
 }
 
+// May you close the round now? (Your turn, a card to discard, and a discard that leaves few enough points.)
+const mayClose = () => state.currentPlayer === 0 && state.phase === "discard" &&
+                       closeOptions(state.hands[0]).length > 0;
+
 // Enable/disable the buttons and highlight the piles you can click
 function renderControls() {
   const myTurn  = state.currentPlayer === 0;
   const drawing = myTurn && state.phase === "draw";
-  const closeAllowed = myTurn && state.phase === "discard" &&
-                       closeOptions(state.hands[0]).length > 0;
+  const closeAllowed = mayClose();
 
   // Buttons that only make sense at one moment are hidden the rest of the time, so the
   // button bar stays short (on a phone it would otherwise wrap onto three rows):
@@ -645,26 +648,32 @@ function closeButtonText(closeAllowed) {
 }
 
 // The Hints panel under the table: how the evaluator sees YOUR hand (melds, leftover
-// points, and whether and how you could close)
+// points, and whether and how you could close). The panel itself is a <details> in
+// index.html, and only its contents are rebuilt here, so it stays open or folded.
 function renderAnalysis() {
-  const box = document.getElementById("analysis");
-  box.hidden = !state.showHints;               // the table is only shown when Hints is on
+  document.getElementById("analysis").hidden = !state.showHints;
   if (!state.showHints) return;
-  const describe = card => `${card.value}${suitIcon(card.suit)}`;
-  const title = `<b>${t("hint.title")}</b><br>`;
+  const points = document.getElementById("analysis-points");
+  const body = document.getElementById("analysis-body");
+  body.innerHTML = "";
+  points.textContent = "";
   if (state.hands[0].length === 0) {          // you are out of the game
-    box.innerHTML = title + t("hint.notPlaying");
+    body.textContent = t("hint.notPlaying");
     return;
   }
   const info = getCloseInfo(state.hands[0]);
 
-  const meldText = info.melds.length
-    ? info.melds.map(m => `${meldName(m.type)}: ${m.cards.map(describe).join(" ")}`).join(" | ")
-    : t("hint.none");
-  const unmatchedText = info.unmatched.length
-    ? `${info.unmatched.map(describe).join(" ")} (${info.points} pts)`
-    : t("hint.none");
+  // The points also show in the title line, so they can be read while the panel is folded
+  const leftover = t("res.leftover", { n: info.points });
+  points.textContent = leftover;
 
+  // The hand split into small cards, drawn like a row of the round results (resultGroup)
+  const cards = document.createElement("div");
+  cards.className = "res-cards";
+  info.melds.forEach(m => cards.append(resultGroup(m.cards, meldName(m.type), "meld")));
+  if (info.unmatched.length) cards.append(resultGroup(info.unmatched, leftover, "leftover"));
+
+  const describe = card => `${card.value}${suitIcon(card.suit)}`;
   let closeText = t("hint.no");
   if (!closingAllowed()) {
     closeText = t("hint.notYet");                 // first lap: nobody may close yet
@@ -682,9 +691,9 @@ function renderAnalysis() {
   } else if (info.canClose) {
     closeText = t("hint.yes", { n: info.closerScore });
   }
-
-  box.innerHTML = title + `${t("hint.melds")}: ${meldText}<br>` +
-    `${t("hint.unmatched")}: ${unmatchedText}<br>${t("hint.canClose")}: ${closeText}`;
+  const closing = document.createElement("p");
+  closing.innerHTML = `${t("hint.canClose")}: ${closeText}`;
+  body.append(cards, closing);
 }
 
 // ---- The round results panel ----
@@ -909,7 +918,7 @@ function showToast(m) {
   }, CPU_PAUSE.discard + TOAST_EXTRA_MS);
 }
 
-// On a touch screen, a message with a ".touch" version (e.g. "msg.pickDiscard.touch", which
+// On a touch screen, a message with a ".touch" version (e.g. "msg.turnDeckDone.you.touch", which
 // says "tap" instead of "click") is shown in that version. "(pointer: coarse)" means the main
 // pointer is a finger rather than a mouse. game.js does not need to know about any of this.
 const COARSE_POINTER = window.matchMedia("(pointer: coarse)");
@@ -919,11 +928,13 @@ function statusText(m) {
 }
 
 // The toast messages are left out of the status line, which says "CPU 1 is playing..."
-// instead while the toast shows what that CPU drew. In closing mode (toggleClosing) the
-// line explains how to close instead.
+// instead while the toast shows what that CPU drew. After your own draw it says "discard",
+// or "discard or close" when you may close (the Close button lights up then too). In closing
+// mode (toggleClosing) it asks for the card to close with.
 function renderStatus() {
   let shown = state.status.filter(m => !isToast(m));
   if (shown.length === 0 && state.status.length > 0) shown = [msg("msg.turn", { who: state.currentPlayer })];
+  if (mayClose()) shown = shown.map(m => TOAST_KEYS.includes(m.key) ? msg("msg.discardOrClose") : m);
   if (state.closing) shown = [msg("msg.closing")];
   document.getElementById("status").textContent = shown.map(statusText).join(" ");
 }
@@ -1373,14 +1384,15 @@ document.getElementById("res-newgame").addEventListener("click", () => {
 //   Enter next round, H help, Escape close the open panel or hide the results panel.
 // While a panel (help, settings, scores) is open, only H and Escape work: no moves behind it.
 // Keys are ignored while a dropdown or text box has the focus or Ctrl/Cmd/Alt is held (browser shortcuts).
-// On a focused button (the one you clicked last) Enter and Space press that button, as usual.
+// On a focused button (the one you clicked last) Enter and Space press that button, as usual
+// (and fold or unfold the Hints panel on its title line, a <summary>).
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closeTopPanel(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || dragFrom !== null) return;
   if (["SELECT", "INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
 
   const key = e.key.toLowerCase();
-  if (e.target.tagName === "BUTTON" && (key === "enter" || key === " ")) return;
+  if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ")) return;
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
   if (state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
   if (key >= "1" && key <= "9" && key.length === 1) {

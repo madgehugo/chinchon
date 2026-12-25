@@ -699,14 +699,17 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 /* ---------- Under the table: play buttons, re-entry bar, hints ---------- */
 #analysis {
   width: min(var(--table-w), 100%);
-  margin-bottom: 20px;
-  padding: 10px 16px;
+  margin-bottom: 12px;
   background: var(--glass-soft);
   border: 1px solid var(--glass-line);
   border-radius: var(--r-md);
   font-size: var(--fs-sm);
-  line-height: 1.6;
 }
+/* The title line, always in view: a tap folds or unfolds the rest */
+#analysis summary { padding: 10px 14px; cursor: pointer; }
+#analysis-points { margin-left: 10px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+#analysis-body { padding: 2px 14px 12px; }
+#analysis-body p { margin: 10px 0 0; }
 
 /* The play buttons, centred under your hand */
 #actions { width: min(var(--table-w), 100%); display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0 12px; }
