@@ -36,8 +36,8 @@
 
 // The online server (server/ in this repo, running on Render). wss:// is the encrypted
 // WebSocket form of https://. (Testing: a page opened from the server itself on this
-// computer or the home network finds it at the same address instead; ?server=ws://...
-// in the page address picks any other one.)
+// computer or the home network finds it at the same address instead; such a page, or one
+// opened from disk, can also be given any other server with ?server=ws://... in its address.)
 const SERVER_URL = "wss://chinchon.onrender.com";
 const ROOM_STORAGE_KEY = "chinchon-room";        // localStorage: { code, token } of the room you are in
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000];   // waits between tries after a dropped connection
@@ -45,6 +45,7 @@ const WAKING_AFTER_MS = 5000;                    // connecting for longer than t
 const PONG_WAIT_MS = 4000;                       // checkConnection: no answer within this long means the connection is dead
 // Errors after which the room is gone for us: stop trying to get back in
 const ROOM_GONE_ERRORS = ["online.err.noRoom", "online.err.noSeat", "online.err.restart", "online.err.removed"];
+const REPLACED_CODE = 4000;                      // the close code when our seat was taken over from another tab (rejoin in server/room.js)
 // Fields of `state` that belong to this screen, not to the game: a view from the server
 // never overwrites them (where your panels are, closing mode, how you sort your hand)
 const VIEWER_FIELDS = ["closing", "sortMode", "showHints", "showSettings", "showHelp", "showScores",
@@ -59,6 +60,7 @@ const online = {
   token: null,         // your secret for coming back to your seat (never shown to anybody)
   lobby: null,         // the last list of players from the server (see sendLobby in server/room.js)
   error: null,         // the last problem, as a text key ("online.err...") for the online sheet
+  invite: null,        // the room code of the link the page was opened from, while we first try our old room (start.js)
   playing: false,      // true once a view has arrived: the table shows the online game
   tries: 0,            // reconnection attempts since the connection dropped
   queued: null,        // a create or join waiting for the connection to open...
@@ -94,17 +96,28 @@ function act(name, ...args) {
    Connecting
    --------------------------------------------------------- */
 
+// Is this page being tested: served by the game server on this computer or the home network
+// (npm start in server/)? Not the published game, nor the store app (which is on "localhost" too).
+function onLocalNetwork() {
+  const local = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/;
+  return location.protocol === "http:" && local.test(location.hostname) && !window.Capacitor;
+}
+
+// The server asked for with ?server=ws://... in the page's address, or null. Only for testing:
+// the page trusts what its server sends (a view goes straight onto the page), so on the
+// published game a link with somebody else's server in it could run their code. There it is ignored.
+function askedServer() {
+  if (!onLocalNetwork() && location.protocol !== "file:") return null;
+  return new URLSearchParams(location.search).get("server");
+}
+
 // Where the server is, or null if there is none to use (then ui.js hides "Play online")
 function serverUrl() {
-  const asked = new URLSearchParams(location.search).get("server");
+  const asked = askedServer();
   if (asked) return asked;
-  // A page served by the game server on this computer or the home network (npm start in
-  // server/, for testing): the server is at the same address, not the published one.
+  // While testing, the server is at the same address as the page, not the published one.
   // ws:// is the WebSocket form of http://.
-  const local = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/;
-  if (location.protocol === "http:" && local.test(location.hostname) && !window.Capacitor) {
-    return `ws://${location.host}`;
-  }
+  if (onLocalNetwork()) return `ws://${location.host}`;
   return SERVER_URL || null;
 }
 
@@ -143,13 +156,19 @@ function connectOnline() {
     try { m = JSON.parse(e.data); } catch (err) { return; }
     handleServerMessage(m);
   });
-  socket.addEventListener("close", () => {
+  socket.addEventListener("close", (e) => {
     if (online.socket !== socket) return;          // an old connection we replaced
     online.socket = null;
     online.waking = false;
     // A report on its way gets no answer now: say so (the sheet keeps the text, to try again)
     if (online.feedback.status === "sending") online.feedback = { status: "failed", error: "online.err.noServer", waiting: null };
-    if (online.code) {
+    if (online.code && e.code === REPLACED_CODE) {
+      // Another tab or window with this game took our seat. Coming back would throw that one out,
+      // it would come back too, and so on for ever: so this page gives way.
+      online.connection = "off";
+      exitRoom(true);
+      showOnlineError("online.err.elsewhere");
+    } else if (online.code) {
       // In a room: keep trying, more slowly each time (backoff)
       online.connection = "lost";
       const wait = RECONNECT_DELAYS_MS[Math.min(online.tries, RECONNECT_DELAYS_MS.length - 1)];
@@ -274,14 +293,23 @@ function leaveRoom() {
 
 // Out of the room (you left, or it is gone): forget it, and if its game was on the table,
 // bring back the game on this device. Returns true if a game was brought back.
-function exitRoom() {
+// `keepSaved`: the room stays remembered in localStorage, which all tabs share, because
+// another tab is playing in it now (and this one goes back to it if it is reloaded).
+function exitRoom(keepSaved = false) {
   const wasPlaying = online.playing;
-  forgetRoom();
-  online.lobby = null;
+  if (keepSaved) online.code = online.token = null; else forgetRoom();
+  online.lobby = online.invite = null;
   online.playing = false;
   online.turnEndsAt = null;
   if (wasPlaying) restoreLocalGame();   // (ui.js: the game you had before going online)
   return wasPlaying;
+}
+
+// Open the online sheet with a problem on it (null: just the sheet)
+function showOnlineError(key) {
+  setOnlineOpen(true);                             // (ui_online.js; it clears an old error, so set ours after)
+  online.error = key;
+  render();
 }
 
 // Was this page in a room when it was last closed (a reload, the app killed in the
@@ -318,6 +346,7 @@ function handleServerMessage(m) {
       online.token = m.token;
       online.error = null;
       online.asking = false;
+      online.invite = null;                        // (back in our old room: it comes before the link's)
       rememberRoom();
       break;
     case "lobby":
@@ -349,7 +378,20 @@ function handleServerMessage(m) {
       // Our room or seat is gone (the server restarted, the room was thrown away, the host
       // removed us): stop trying, and go back to the game on this device
       // (and if that ends a game on the table, the online sheet says what happened)
-      if (ROOM_GONE_ERRORS.includes(m.key) && exitRoom()) state.showOnline = true;
+      if (ROOM_GONE_ERRORS.includes(m.key)) {
+        const gone = online.code, invite = online.invite;     // (exitRoom clears both)
+        const wasPlaying = exitRoom();
+        // The page was opened from a link to a room (start.js): now show its join form. That our
+        // old room is gone is only worth saying if it is the one the link leads to.
+        if (invite) showOnlineError(invite === gone ? m.key : null);
+        else if (wasPlaying) showOnlineError(m.key);
+      } else if (m.key === "online.err.tooMany" && online.code) {
+        // The server would not even look at our rejoin (too many from this address just now), so
+        // we have no seat on this connection. Close it: the "close" event tries again, after
+        // the longest wait.
+        online.tries = RECONNECT_DELAYS_MS.length;
+        online.socket.close();
+      }
       break;
   }
   render();

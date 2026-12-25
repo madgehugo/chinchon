@@ -25,13 +25,15 @@ else newGame(savedCpuCount);          // or start a new one with those settings
 syncSettingDropdowns();      // after newGame, which sets the number of players
 
 // Online: your nickname from last time; back into the room you were in (a reload, or the
-// app was closed); or, opened from a shared link (?room=K7QF), the join form with its code
+// app was closed); or, opened from a shared link (?room=K7QF), the join form with its code.
+// With both, the old room comes first (you may be in the middle of its game); if it turns out
+// to be gone, net.js opens the join form (online.invite).
 try { document.getElementById("online-name").value = localStorage.getItem(NAME_STORAGE_KEY) || ""; } catch (err) { /* fine */ }
 resumeRoom();
-const linkedRoom = new URLSearchParams(location.search).get("room");
-if (linkedRoom && !online.code && serverUrl()) {
-  document.getElementById("online-code").value = linkedRoom.toUpperCase().slice(0, 4);
-  setOnlineOpen(true);
+const linkedRoom = (new URLSearchParams(location.search).get("room") || "").toUpperCase().slice(0, 4);
+if (linkedRoom && serverUrl()) {
+  document.getElementById("online-code").value = linkedRoom;
+  if (online.code) online.invite = linkedRoom; else setOnlineOpen(true);
 }
 // A first visit (no saved settings or game, not opened from a room link): offer the tutorial
 if (!resumed && !linkedRoom && !online.code) offerTutorial();

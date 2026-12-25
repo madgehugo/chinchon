@@ -126,7 +126,8 @@ turn** (no limit (the default), 30 seconds, 1 minute or 2 minutes). The online s
   reshuffles, re-entries, rounds, laying off, time per turn). Before the first game the change is made at once. After
   that it asks everyone: a bar under the table (and the room panel) shows what would change, with Agree and Keep the old
   rules. Once everyone in the room who is connected has agreed, a game in progress ends and a new one starts with the
-  new rules (after a game, the next one uses them). A no from anyone, or a new host, drops the request; one nobody
+  new rules (after a game, the next one uses them). Someone whose connection has just dropped still has to agree, until
+  their time to come back is up. A no from anyone, or a new host, drops the request; one nobody
   answers lapses after a minute, and the host may ask once per 10 seconds. (`proposeRules`/`checkRules` in `server/room.js`.)
 * **Reactions.** The smiley button by the play buttons sends one of a few emoji (`REACTIONS` in `i18n.js`), which pops
   up by the sender's seat and fades. Emoji only, so nothing needs translating or checking; one per 1.5 seconds each.
@@ -154,6 +155,7 @@ already draws seat 0 as "You" at the bottom, it draws an online game with no cha
   The server pings every connection every 15 seconds and closes one that stops answering (a phone that lost its signal
   without a goodbye), so that wait starts at once; a page coming back on screen checks its own connection with a
   `ping` message and reconnects straight away if it is dead (`checkConnection` in `net.js`).
+  A seat is played in one tab at a time: opening the game in a second one moves the seat there, and the first says so.
 * **A sleeping server.** Render's free plan stops the server when nobody plays, and the first connection then takes up
   to a minute. The page connects as soon as the online sheet opens, and says the server is waking up if it takes a while.
 * **Restarts.** When the server is stopped (a push to `main` redeploys it), it tells every player first, and their
@@ -171,8 +173,9 @@ cd server && npm install && npm start      # http://localhost:8080
 The server also serves the game's files, so you can open `http://localhost:8080`. To test with phones, put them on
 the same Wi-Fi and open `http://<your computer's address>:8080` (on a Mac: System Settings → Wi-Fi → Details →
 IP address). On those addresses the page uses the server it came from; anywhere else (GitHub Pages, a file, the
-store apps) it uses `SERVER_URL` in `net.js`. Any page can be pointed at another server with
-`?server=ws://address:8080` in its address.
+store apps) it uses `SERVER_URL` in `net.js`. A page on
+those addresses, or opened from a file, can be pointed at another server with `?server=ws://address:8080` in its
+address; the published game ignores that, since a link to a stranger's server could run their code on the page.
 
 **Deploying the server.** It runs on [Render](https://render.com) at `https://chinchon.onrender.com` (a Web Service
 connected to this repo: root directory empty, build `cd server && npm ci`, start `node server/server.js`, health check
@@ -269,7 +272,7 @@ internet the sheet says it could not reach the server and keeps the text.
 * The settings are remembered between visits (`localStorage`, like the language; see `saveSettings` in `ui.js`).
 * **Your record** (in the Scores sheet): games won, rounds, average and best round points by CPU level, and how often
   you closed (with -10, with a Chinchón), over every game against the CPUs on this device. Online games and the
-  tutorial do not count. It is kept in `localStorage` apart from `state` (see "YOUR RECORD" in `ui.js`), and each
+  tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see "YOUR RECORD" in `ui.js`), and each
   round is counted once, even after a reload; Reset record clears it.
 * A game in progress is saved whenever you leave the page (another app, the home screen, closing the tab) and continues
   where it was when you come back, even mid-way through a CPU's turn. New game starts afresh.

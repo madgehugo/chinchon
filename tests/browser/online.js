@@ -1,7 +1,9 @@
 // Browser test: two people play online (needs Playwright, and `cd server && npm install`; see README).
 // Starts the game server on a free port, then opens the game from it in two separate browsers:
 // Ana in English and Luis in Spanish, at phone width. Ana creates a room, Luis joins it from the
-// shared link, they play a few turns, Luis reloads and gets his seat back, and Ana leaves.
+// shared link, they play a few turns, Luis reloads and gets his seat back, opens the game in a
+// second tab, and Ana leaves. Then: a shared link when an old room is remembered, and which
+// pages may be pointed at another server.
 process.env.CPU_DELAY_MS = '60';                 // quick CPUs (read by server/room.js)
 const { chromium } = require('playwright');
 const { OUT, makeChecker } = require('./helpers');
@@ -211,6 +213,28 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   check(await luis.evaluate(() => state.hands[0].map(cardKey).sort().join(' ')) === hand, 'after a reload: back in the seat, same hand');
   check(await seatText(luis, 3) === 'Ana', '...with the table the same way round');
 
+  // ---- Luis opens the game in a second tab: the seat moves there, and the first tab lets go ----
+  const luis2 = await luis.context().newPage();
+  await luis2.goto(url);
+  await luis2.waitForFunction(() => online.playing);
+  await luis.waitForFunction(() => online.error === 'online.err.elsewhere');
+  check(await luis.isVisible('#online-error') && await luis.evaluate(() => !online.playing && !online.code),
+        'a second tab takes the seat, and the first one says so');
+  await luis.waitForTimeout(2000);               // (long enough for a few of the reconnections there must not be)
+  check(await luis.evaluate(() => !online.code && !online.playing) && await luis2.evaluate(() => online.connection === 'open' && online.playing),
+        '...and the two do not fight over it');
+  await luis2.close();
+  await luis.reload();
+  await luis.waitForFunction(() => online.playing && online.connection === 'open');
+  check(await luis.evaluate(() => state.hands[0].map(cardKey).sort().join(' ')) === hand, '...and a reload brings the seat back to the first tab');
+
+  // ---- A rejoin the server refuses for now (too many tries) is tried again, not taken for a seat ----
+  await luis.evaluate(() => handleServerMessage({ type: 'error', key: 'online.err.tooMany' }));
+  await luis.waitForFunction(() => online.connection === 'lost');
+  await luis.evaluate(() => checkConnection());  // (as when the page comes back on screen: no need to wait 8 seconds)
+  await luis.waitForFunction(() => online.connection === 'open' && online.error === null);
+  check(await luis.evaluate(() => online.playing), 'refused for too many tries: the page connects again later and gets its seat');
+
   // ---- End of a round: Next round waits for both ----
   await ana.waitForFunction(() => state.currentPlayer === 0 && state.phase === 'draw', null, { timeout: 20000 });
   await ana.click('#draw-pile');
@@ -236,6 +260,33 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   check(!(await ana.isDisabled('#deck-size')), '...with her settings unlocked');
   await luis.waitForFunction(() => state.seats[3] === 'away');
   check((await luis.locator('#seat-3 .seat-level').textContent()).includes('CPU'), "Luis sees Ana's seat played by the CPU");
+
+  // ---- A shared link, when the room this device remembers is long gone ----
+  const eva = await player('en-GB');
+  const visit = async (link) => {                // open the link with an old room (ZZZZ) in localStorage
+    await eva.goto(url);
+    await eva.evaluate(() => localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify({ code: 'ZZZZ', token: 'old' })));
+    await eva.goto(`${url}?room=${link}`);
+    await eva.waitForFunction(() => state.showOnline);
+  };
+  await visit(code);
+  check(await eva.isVisible('#online-join') && await eva.inputValue('#online-code') === code && !(await eva.isVisible('#online-error')),
+        'a shared link opens its join form although an old room was remembered');
+  await visit('ZZZZ');
+  check(await eva.textContent('#online-error') === await eva.evaluate(() => t('online.err.noRoom')),
+        '...and if the link is to that old room, the form says it is gone');
+
+  // ---- ?server= works while testing, and never on the published game ----
+  await eva.goto(`${url}?server=ws://other.example`);
+  check(await eva.evaluate(() => serverUrl()) === 'ws://other.example', 'a page on this computer can be pointed at another server');
+  // (a stand-in for the published page: requests for this made-up address are answered from the test server)
+  const published = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+  await published.route('https://game.example/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: url.slice(0, -1) + pathname }) });
+  });
+  await published.goto('https://game.example/?server=ws://other.example');
+  check(await published.evaluate(() => serverUrl() === SERVER_URL), 'the published game ignores it');
 
   await browser.close();
   await server.close();

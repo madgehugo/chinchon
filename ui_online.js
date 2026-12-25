@@ -419,7 +419,7 @@ function onlineName() {
 function roomLink() {
   if (location.protocol !== "http:" && location.protocol !== "https:") return null;
   const params = new URLSearchParams({ room: online.code });
-  const server = new URLSearchParams(location.search).get("server");
+  const server = askedServer();                        // (net.js) null except while testing
   if (server) params.set("server", server);
   return `${location.origin}${location.pathname}?${params}`;
 }
