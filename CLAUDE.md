@@ -58,6 +58,12 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * No `alert`/`confirm`/`prompt` (they do not work when the game runs inside a published Claude artifact); use in-page
   bars like `#deck-confirm`.
 
+* Store apps are upright-only on phones; tablets turn. Sideways phones are supported in the browser only.
+* The status line stays short: one line in normal play. The table has no pile names and no stitching.
+* Card faces, card back and app icon stay as they are.
+* Settings with few choices are `<select class="segmented">`: buttons are drawn beside it (`makeSegments` in `ui.js`), but
+  the select holds the value. After setting one from code, `syncSegments()` must run (`render()` does it).
+
 ## CPU tuning: what was already tried
 
 `ai.js` has `greedy` ("simple"), `smart` (expected cost after the next draw) and `finish` (`smart` plus end-of-deck
@@ -94,6 +100,8 @@ cd server && npm test                        # online server: whole games, hidde
 * Unit tests (`tests.js`) run on page load while developing (`file://`, localhost or `?test`; `DEVELOPING` in `start.js`)
   and print to the browser console.
 * UI changes: run the browser tests and look at the page at about 390px width (no horizontal overflow, cards tappable).
+* `tests/browser/layout.js` checks overlaps and off-screen buttons at 11 screen sizes, both languages, 1-3 CPUs and the tutorial;
+  run it alone after a layout change (`node tests/browser/layout.js <dir>` saves pictures of every case).
 * If you change the HTML ids that the browser tests use (`#close-btn`, `#results`, `#res-next`, `#lang`, ...), update them too.
 * Check the page at about 390px in both languages (`node tests/browser/language.js <dir>` saves screenshots).
 

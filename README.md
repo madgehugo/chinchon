@@ -42,6 +42,15 @@ until Capacitor moves to a newer one.)
 After changing `icon.svg`, `node tools/make_icons.js` also redraws the native icons and launch screens.
 Inside the app `start.js` sees `window.Capacitor` (`NATIVE_APP`): it skips the service worker, saves on the native `pause` event (Android's web view does not always report going to the background) and handles the back button.
 
+**Upright on phones:** the apps lock phones to portrait and let tablets turn. iOS does it in `Info.plist` (the iPhone list
+of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's
+smallest width is under 600dp, because a lock in the manifest would hold tablets too).
+
+**Store pictures:** `node tools/make_store.js` takes the screenshots for both stores: five moments with fixed cards,
+in both languages, in the sizes the stores ask for, into `app/store/screenshots/` (git-ignored; made again at any time). Moments,
+captions and sizes are lists at the top of that file. Google Play also asks for a 1024x500 banner:
+`app/store/banner-en.png` and `banner-es.png`, drawn from `app/store/banner.html` by `node tools/make_social.js`.
+
 **Versions:** each upload needs a higher build number. iOS: Xcode → the App target → General → Version and Build.
 Android: `versionName` and `versionCode` in `app/android/app/build.gradle`.
 
@@ -50,11 +59,11 @@ Android: `versionName` and `versionCode` in `app/android/app/build.gradle`.
 * Privacy policy URL for both stores: `https://madgehugo.github.io/chinchon/privacy.html` (`privacy.html`).
 * iOS ([Apple Developer Program](https://developer.apple.com/programs/), $99/year): in Xcode set your Team under
   Signing & Capabilities; Product → Archive → Distribute → App Store Connect. In App Store Connect create the app
-  (same bundle id), add screenshots, description, age rating and App Privacy (see "Store privacy answers" below); test with
+  (same bundle id), add screenshots (`iphone-*` and `ipad-13` from `tools/make_store.js`), description, age rating and App Privacy (see "Store privacy answers" below); test with
   TestFlight, then submit for review.
 * Android ([Google Play Console](https://play.google.com/console), $25 once): Build → Generate Signed App Bundle
   (.aab). **Back up the keystore and its passwords**: every update must be signed with it. In the Console: store
-  listing, Data safety (see "Store privacy answers" below), content rating, then a closed test (new personal
+  listing (the `android-*` screenshots and the banner), Data safety (see "Store privacy answers" below), content rating, then a closed test (new personal
   accounts need 12 testers for 14 days) before production.
 
 **Store privacy answers.** Since online play, the app sends two things to the game server: the **nickname** you
@@ -103,8 +112,8 @@ new, update all three.
 
 ## Online play
 
-Friends play on their own phones or computers. One player opens Settings → **Play online with friends** (on a wide screen, also
-**Play with friends** in the top bar; phones have no room for it), types a
+Friends play on their own phones or computers. One player presses **Play with friends** in the top bar (on a phone, the button
+with two people; it is also the first thing in Settings), types a
 name and creates a room; the room gets a 4-letter code (no I, L, O, 0 or 1, which look alike) and a link to share.
 The others open the link (or type the code), and the host presses Start. People take the first seats and CPUs the
 rest. The host chooses the room's rules in the create form: the deck, CPU level, and the rules from
@@ -224,22 +233,26 @@ internet the sheet says it could not reach the server and keeps the text.
 
 ## Features
 
-* **English and Spanish**, with a language dropdown at the top of the Settings sheet. The first visit follows the browser's language (Spanish if it starts with `es`, else English); after that the choice is remembered in `localStorage`. All text lives in `i18n.js`.
-* A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings.
+* **English and Spanish**, with a language choice in the Settings sheet. The first visit follows the browser's language (Spanish if it starts with `es`, else English); after that the choice is remembered in `localStorage`. All text lives in `i18n.js`.
+* A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
+  after **Play with friends**. On a phone that one is an icon too, and Sound is only in Settings.
   Settings and Scores open as sheets (from the side on a desktop, from the bottom on a phone) that close with their
-  X button, Escape or a tap on the background. Settings has the dropdowns (language, sort mode, CPUs, level, deck,
-  reshuffles per round, re-entries per player, rounds per game, lay off leftovers) and New game (which also closes the sheet).
-  Each setting but the language has an (i) button that opens a short explanation under it (the `set.info.*` texts;
+  X button, Escape or a tap on the background. Settings has Play online, then three groups: Game (CPUs, level,
+  deck, and New game, which also closes the sheet), Rules (folded: reshuffles per round, re-entries per player, rounds per
+  game, lay off leftovers) and App (language, sort mode, sound). Settings with few choices show as a row of buttons; the
+  `<select>` behind them still holds the value (`makeSegments` in `ui.js`).
+  Most settings have an (i) button that opens a short explanation under it (the `set.info.*` texts;
   the online create form's copies of the dropdowns have them too). Under your hand are only the play
   buttons: Sort and Close (Next round and Round results once a round is over). Hints (off by default) shows the hand
-  analysis under your hand, a coloured bar under each meld (striped in both colours
+  analysis under the buttons (a fold-out box with your melds and leftover cards as small cards; folded at first on phones, with
+  the leftover points always in its title), a coloured bar under each meld (striped in both colours
   for a card that fits either meld, such as the fourth 3 in 3-3-3-3 with 4-5-6 of that 3's suit), and the best closing score on the Close button.
-* 1 human vs 1, 2 or 3 CPUs (1 by default; the "CPUs" dropdown starts a new game). With 3 CPUs on the 40-card deck, the Settings panel suggests the 48-card deck (one button switches), since four players empty the 40-card draw pile quickly, with a CPU difficulty setting (easy, medium, hard, or mixed). The CPUs pause on each move so you can follow them (`CPU_PAUSE` in `game.js`).
-* **Online play** (Settings → Play online with friends): 2-4 people, each on their own device, with CPUs in the empty
+* 1 human vs 1, 2 or 3 CPUs (1 by default; changing "CPUs" starts a new game). With 3 CPUs on the 40-card deck, the Settings panel suggests the 48-card deck (one button switches), since four players empty the 40-card draw pile quickly, with a CPU difficulty setting (easy, medium, hard, or mixed). The CPUs pause on each move so you can follow them (`CPU_PAUSE` in `game.js`).
+* **Online play** (Play with friends in the top bar): 2-4 people, each on their own device, with CPUs in the empty
   seats. See "Online play" below.
 * 40-card Spanish deck (1-7, 10-12) or 48-card deck (adds the 8s and 9s), which suits bigger groups.
-* Adjustable rules: how often the draw pile may be reshuffled in a round (0, 1, 2, 3, 5 or no limit, default 2; the board
-  shows how many reshuffles are left), how many times each player may re-enter after elimination (0, 1, 2 or
+* Adjustable rules: how often the draw pile may be reshuffled in a round (0, 1, 2, 3, 5 or no limit, default 2; the
+  number by the arrows under the draw pile is how many are left), how many times each player may re-enter after elimination (0, 1, 2 or
   no limit, default 1), how many rounds a game lasts (no limit, 5, 10, 15 or 20) and laying off leftover cards
   (automatic, manual or off; default automatic). Changing any of them starts a new game.
 * Cards show their number of suit symbols (the 4 of swords has four swords), drawn as inline SVG shapes defined once in `ui.js` (`SUIT_SPRITE`) so they look the same on every device.
@@ -249,15 +262,17 @@ internet the sheet says it could not reach the server and keeps the text.
   each round every seat shows its score floating up ("+12", "−10") once the results panel is out of the way; with Hints
   on, the cards of a meld you just completed glow once. Sound effects (card snaps, a tick when your turn starts,
   jingles for a close, a Chinchón and a win) are made in code in `sound.js`, start after your first tap or click (browsers
-  require that), and the speaker button in the top bar mutes them (remembered like the settings).
+  require that), and the speaker button in the top bar (on a phone, Sound in Settings) mutes them (remembered like the settings).
 * Short card animations (260 ms or less each): the deal, drawing from either pile, discarding, and a gentle lift when you hover or press one of your cards. They switch off when the system asks for reduced motion (`prefers-reduced-motion`).
 * Drag cards to rearrange your hand; one button sorts by number or by suit. Your hand spreads over the width
   available, so on a phone the cards overlap only as much as they must.
-* Turn cues: the seat whose turn it is has a gold label and a soft gold light on the felt around it (a CPU's label also shows animated dots while it plays), the pile
+* Turn cues: the seat whose turn it is has a gold ring on its label and a faint gold light on the felt behind it (a CPU's label also shows animated dots while it plays), the pile
   you may draw from pulses, and the card you just drew has a small gold dot until you discard.
 * Keyboard play: `1`-`8` discard that card (or close with it in closing mode), `D` draws from the pile, `T` takes the
   top discard, `C` closes, `S` sorts, `Enter` starts the next round, `H` opens the help, `Escape` closes the open panel or hides the results. Game keys do nothing while a panel is open. The help line is in
-  the Settings panel (hidden on touch screens, where the status line says "tap" instead of "click").
+  the Settings panel (hidden on touch screens, where the longer messages say "tap" instead of "click").
+* A short status line under the piles says what to do next, on one line in normal play ("Discard a card or close." when you can
+  close).
 * The end of a game opens the results with a banner: the winner and the final standings. A few suit symbols float up
   when you win or someone makes a Chinchón (not with reduced motion).
 * Easter egg: a Chinchón (anyone's) fills the whole screen with fireworks and emojis for about six seconds, with a
@@ -279,7 +294,9 @@ internet the sheet says it could not reach the server and keeps the text.
 * Installable on a phone, with offline play (see "Install on your phone" above).
 * You pick which card to close with.
 * Round results screen showing every hand split into melds and leftovers.
-* Elimination and re-entry. Works with mouse, touch and pen, and has a phone layout.
+* Elimination and re-entry. Works with mouse, touch and pen.
+* Layouts for phones (the table fills the height, and the piles grow with it), tablets (larger cards), desktops, and a phone held
+  sideways in the browser (small CPU cards, the play buttons in a column on the right). `tests/browser/layout.js` checks them.
 
 ## Rules as implemented
 
@@ -338,8 +355,8 @@ internet the sheet says it could not reach the server and keeps the text.
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: settings, the saved game, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
-| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture). |
-| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, 1-3 CPU layouts, phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
+| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). |
+| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
 | `app/` | The App Store and Google Play apps (see "Phone app" above). |
@@ -448,8 +465,9 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # drag, touch, results panel, laying off, 1-3 CPU layouts, phone layout, animations, language switch, toasts and sound, resume, tutorial, offline, store app, online, feedback
+npm run test:browser              # drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
+node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)
 ```
 

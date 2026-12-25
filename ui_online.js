@@ -431,7 +431,7 @@ function roomLink() {
 }
 
 // "Play online" in Settings opens the online sheet (and closes Settings); so do "Play with
-// friends" in the top bar (wide screens) and the room chip
+// friends" in the top bar and the room chip
 function openOnlineSheet() {
   state.showSettings = false;
   setOnlineOpen(true);

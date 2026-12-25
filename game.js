@@ -279,7 +279,7 @@ function setHandOrder(p, keys) {
   render();
 }
 
-// A sorted copy of a hand, for the "Sort hand" button. The dropdown next to it picks the method:
+// A sorted copy of a hand, for the "Sort hand" button. The "Sort by" setting picks the method:
 //   "number": by value (1..12), ties broken by suit. Good for spotting groups.
 //   "suit":   by suit, then by value. Good for spotting runs.
 // (sort() compares two cards at a time; a negative result puts `a` first, and

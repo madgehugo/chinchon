@@ -730,7 +730,7 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 .sheet-head h2 { margin: 0; }
 .sheet-head button { margin: 0; }
 
-/* Settings: one row per setting, the label on the left and its dropdown on the right */
+/* Settings: one row per setting, the label on the left and its dropdown or buttons on the right */
 #settings { display: flex; flex-direction: column; gap: 10px; }
 #new-game { margin: 6px 0 0; }
 #settings h3, .set-group summary { margin: 0; font-size: var(--fs-sm); font-weight: 800; color: var(--gold); }
