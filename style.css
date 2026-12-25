@@ -881,7 +881,7 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 #react-picker { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: -4px 0 12px; }
 #react-picker button { margin: 0; min-width: 40px; min-height: 40px; font-size: 1.3rem; padding: 4px; }
 .reaction {
-  position: absolute; top: -14px; left: 50%; z-index: 30;   /* over the cards, under the panels (40 and up) */
+  position: absolute; left: 50%; z-index: 30;   /* over the cards, under the panels (40 and up); top is set by renderReactions */
   transform: translateX(-50%);                        /* centred over the seat (the animation moves it from here) */
   font-size: 2rem; line-height: 1;
   pointer-events: none;                               /* never in the way of a tap on the cards */

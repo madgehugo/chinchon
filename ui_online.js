@@ -24,6 +24,7 @@ const ROOM_SETTING_IDS = ["cpu-count", "cpu-mode", "deck-size", "deck-tip-btn",
 const TURN_WARN_MS = 15000;      // the turn bar shows in the last this-many milliseconds of your time
 const TURN_TICK_MS = 250;        // how often the turn bar's countdown is redrawn
 const TURN_BUZZ_MS = 200;        // the buzz when your turn comes while the game is in the background
+const REACTION_RISE = 32;        // how far above the sender's name a reaction starts, in pixels
 const REACTION_SHOW_MS = 2500;   // how long a reaction stays by the seat of whoever sent it
 // The room's rules: [setting, label key, how its value reads, its dropdown in Settings].
 // The online sheet lists them in the lobby, and the create form and the host's form for
@@ -377,6 +378,10 @@ function renderReactions() {
   const bubble = document.createElement("div");
   bubble.className = "reaction";
   bubble.textContent = REACTIONS[r.id] || "";
+  // Just above the name: a side seat is as tall as the table's middle, so its own top edge
+  // can be far from the name. The seat across the table has no room above its name, so there
+  // the reaction overlaps it instead of leaving the table.
+  bubble.style.top = `${Math.max(-14, seat.querySelector(".seat-name").offsetTop - REACTION_RISE)}px`;
   seat.appendChild(bubble);
   setTimeout(() => bubble.remove(), REACTION_SHOW_MS);
 }

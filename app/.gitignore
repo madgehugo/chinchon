@@ -1,3 +1,5 @@
 node_modules/
 # Filled by copy_web.js from the game files at the repo root; never edit it
 www/
+# Store screenshots: made by tools/make_store.js at any time
+store/screenshots/
