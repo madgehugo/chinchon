@@ -247,7 +247,9 @@ internet the sheet says it could not reach the server and keeps the text.
   analysis under the buttons (a fold-out box with your melds and leftover cards as small cards; folded at first on phones, with
   the leftover points always in its title), a coloured bar under each meld (striped in both colours
   for a card that fits either meld, such as the fourth 3 in 3-3-3-3 with 4-5-6 of that 3's suit), and the best closing score on the Close button.
-* 1 human vs 1, 2 or 3 CPUs (1 by default; changing "CPUs" starts a new game). With 3 CPUs on the 40-card deck, the Settings panel suggests the 48-card deck (one button switches), since four players empty the 40-card draw pile quickly, with a CPU difficulty setting (easy, medium, hard, or mixed). The CPUs pause on each move so you can follow them (`CPU_PAUSE` in `game.js`).
+* **Suggest a move** (a button in the Hints panel): what the hard CPU would do in your place, and why, with the pile, card or
+  Close button to use ringed in gold (`suggestMove` in `ai.js`). It uses only what you can see. Not in online games or the tutorial.
+* 1 human vs 1, 2 or 3 CPUs (1 by default; changing "CPUs" starts a new game). With 3 CPUs on the 40-card deck, the Settings panel suggests the 48-card deck (one button switches), since four players empty the 40-card draw pile quickly, with a CPU difficulty setting (easy, medium, hard, or mixed; medium by default). The CPUs pause on each move so you can follow them (`CPU_PAUSE` in `game.js`).
 * **Online play** (Play with friends in the top bar): 2-4 people, each on their own device, with CPUs in the empty
   seats. See "Online play" below.
 * 40-card Spanish deck (1-7, 10-12) or 48-card deck (adds the 8s and 9s), which suits bigger groups.
@@ -342,7 +344,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `style.css` | How it looks, including the phone layout (`@media` block at the end). |
 | `rules.js` | The rules: deck, shuffling, runs and groups, scoring, closing. No display code. |
 | `i18n.js` | All the player-visible text in English and Spanish (`STRINGS`), `t(key, vars)`, `plural()`, `setLanguage()`, and the `msg()` helper for messages kept in `state`. |
-| `ai.js` | The CPU players: base strategies `greedy`, `smart` and `finish`, the easy/medium/hard levels built from them, and the tunable `SMART` settings. |
+| `ai.js` | The CPU players: base strategies `greedy`, `smart` and `finish`, the easy/medium/hard levels built from them, the tunable `SMART` settings, and the advice behind Suggest a move. |
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked and did not help, with their results. |
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, players leaving and coming back (online), and `ACTIONS`, the list of moves a player can make. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
@@ -356,7 +358,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `start.js` | Startup, run once after every other file has loaded: settings, the saved game, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
 | `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). |
-| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
+| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
 | `app/` | The App Store and Google Play apps (see "Phone app" above). |

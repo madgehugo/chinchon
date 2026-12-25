@@ -155,6 +155,38 @@ function runTestsAI() {
   state.totals = [SCORE_LIMIT - 6, 0, 0, 0];
   check(cpuBestClose(0) === null, "a CPU does not close if it would go over the limit");
 
+  // suggestMove: the hard CPU's move for player 0, with its reason
+  const savedPhase = state.phase, savedDraw = state.drawPile, savedReshuffles = state.maxReshuffles;
+  const suggests = (move, key, card) => {
+    const s = suggestMove(0);
+    return s.move === move && s.reason[0].key === key && (card ? cardKey(s.card) === card : s.card === null);
+  };
+  state.phase = "discard"; state.known = [[], [], [], []];
+  state.drawPile = createDeck().slice(0, 20); state.maxReshuffles = 2;
+  state.totals = [0, 0, 0, 0];
+  check(suggests("close", "advice.close", "b12"), "advice: close, throwing the 12");
+  state.totals = [SCORE_LIMIT - 6, 0, 0, 0];
+  const declined = suggestMove(0);
+  check(declined.move === "throw" && declined.reason[1].key === "advice.overLimit", "advice: no close over the limit, and it says so");
+  state.totals = [0, 0, 0, 0];
+  state.hands[0] = [1,2,3,4].map(v => c(v,"oros")).concat([5,6,7].map(v => c(v,"copas")), [c(12,"bastos")]);
+  check(suggests("close", "advice.closePerfect", "b12"), "advice: close with -10");
+  state.hands[0] = [1,2,3,4,5,6,7].map(v => c(v,"oros")).concat([c(12,"bastos")]);
+  check(suggests("close", "advice.closeChinchon", "b12"), "advice: close with a Chinchón");
+  state.turns = 3;                                  // first lap: no closing, so throw a card instead
+  check(suggestMove(0).move === "throw", "advice: never a close in the first lap");
+  state.phase = "draw"; state.turns = 8;
+  state.hands[0] = [c(7,"oros"), c(7,"bastos"), c(1,"oros"), c(2,"copas"), c(4,"espadas"), c(11,"bastos"), c(12,"copas")];
+  state.discardPile = [c(7,"copas")];
+  check(suggests("discard", "advice.take"), "advice: take the third 7");
+  state.discardPile = [c(12,"espadas")];
+  check(suggests("deck", "advice.deck"), "advice: leave a useless 12");
+  state.drawPile = []; state.maxReshuffles = 0;
+  check(suggests("deck", "advice.lastStop"), "advice: with the deck used up, a useless card means ending the round");
+  state.discardPile = [c(7,"copas")];
+  check(suggests("discard", "advice.lastTake"), "advice: ...and a useful one is taken");
+  state.phase = savedPhase; state.drawPile = savedDraw; state.maxReshuffles = savedReshuffles;
+
   // leave the game state as we found it
   state.hands = savedHands; state.totals = savedTotals; state.turns = savedTurns;
   state.known = savedKnown; state.inGame = savedIn; state.discardPile = savedDiscards;

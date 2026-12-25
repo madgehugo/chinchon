@@ -197,6 +197,12 @@
 <details id="analysis" hidden>
   <summary><b data-i18n="hint.title">Your hand analysis</b><span id="analysis-points"></span></summary>
   <div id="analysis-body"></div>
+  <!-- Suggest a move: the button, or, once pressed, the advice in its place (renderAdvice in ui.js).
+       role="status" makes screen readers read the text out when it appears. -->
+  <div id="advice">
+    <p id="advice-text" role="status"></p>
+    <button id="advice-btn" class="secondary" data-i18n="advice.btn">Suggest a move</button>
+  </div>
 </details>
 
 <!-- Settings: a sheet that slides in from the side (from the bottom on a phone), opened by
@@ -238,7 +244,7 @@
       <label class="opt" for="cpu-mode"><span class="opt-name"><span data-i18n="set.level">CPU level</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-cpu-mode" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
         <select class="segmented" id="cpu-mode">
           <option value="hard" data-i18n="level.hard">Hard</option>
-          <option value="medium" data-i18n="level.medium">Medium</option>
+          <option value="medium" data-i18n="level.medium" selected>Medium</option>
           <option value="easy" data-i18n="level.easy">Easy</option>
           <option value="mixed" data-i18n="level.mixed">Mixed</option>
         </select>

@@ -718,6 +718,10 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 #analysis-points { margin-left: 10px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 #analysis-body { padding: 2px 14px 12px; }
 #analysis-body p { margin: 10px 0 0; }
+/* Suggest a move: the button, or the advice in its place */
+#advice { padding: 0 14px 12px; }
+#advice p { margin: 0; line-height: 1.45; }
+#advice button { margin: 0; }
 
 /* The play buttons, centred under your hand */
 #actions { width: min(var(--table-w), 100%); display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0 12px; }
@@ -1148,9 +1152,12 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   20%, 60% { translate: -6px 0; }
   40%, 80% { translate: 6px 0; }
 }
-/* What the coach talks about: a card of yours, a pile or the Close button, with a pulsing gold ring */
-#seat-0 .card.coach-target, .pile.coach-target .card, .pile.coach-target .pile-empty, #close-btn.coach-target {
+/* What the coach (.coach-target) or a suggested move (.advised) is about: a card of yours, a pile or
+   the Close button, with a pulsing gold ring. :is(a, b) matches either class. */
+#seat-0 .card:is(.coach-target, .advised), .pile:is(.coach-target, .advised) :is(.card, .pile-empty),
+#close-btn:is(.coach-target, .advised) {
   outline: 3px solid var(--gold); outline-offset: 3px;
+  cursor: pointer;
   animation: pick-pulse 1.2s ease-in-out infinite;
 }
 
@@ -1163,8 +1170,8 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   button:hover:not(:disabled), button:active:not(:disabled) { transform: none; }
   .pile.can-pick .card, .pile.can-pick .pile-empty, .seat.thinking .seat-who::after,
   .overlay, .panel, .toast { animation: none; }
-  #seat-0 .card.coach-target, .pile.coach-target .card, .pile.coach-target .pile-empty,
-  #close-btn.coach-target, #coach.nudge { animation: none; }
+  #seat-0 .card:is(.coach-target, .advised), .pile:is(.coach-target, .advised) :is(.card, .pile-empty),
+  #close-btn:is(.coach-target, .advised), #coach.nudge { animation: none; }
   .toast { transition: none; }
   .reaction { animation: none; }                      /* it still goes away, by ui.js */
   .confetti { display: none; }

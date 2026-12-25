@@ -277,3 +277,83 @@ function withMistakes(base, chance) {
 STRATEGIES.easy   = withMistakes(STRATEGIES.greedy, EASY_MISTAKE_CHANCE);
 STRATEGIES.medium = withMistakes(STRATEGIES.finish, MEDIUM_MISTAKE_CHANCE);
 STRATEGIES.hard   = STRATEGIES.finish;  // the very same object: hard IS finish (smart + end-of-deck rules)
+
+/* ---------------------------------------------------------
+   ADVICE: what the hard CPU would do in player p's place
+   ---------------------------------------------------------
+   Behind the "Suggest a move" button in the Hints panel (renderAdvice in ui.js).
+   The move comes straight from STRATEGIES.hard, which only uses what p can see:
+   their own hand, the discard pile, and the cards others took from it.
+   The numbers in the explanation are the ones that strategy compares.
+   --------------------------------------------------------- */
+
+// What one more random card from `pool`, and then the best discard, does to a 7-card hand:
+//   avg:      the average unmatched points afterwards
+//   chinchon: could that card complete a Chinchón?
+// (Like expectedCostAfterDraw, but that one counts a Chinchón as -100 points: right for
+// choosing a move, but not a number to show to a player.)
+function outlookAfterDraw(hand7, pool) {
+  if (pool.length === 0) return { avg: pointsOf(hand7), chinchon: false };
+  let sum = 0, chinchon = false;
+  for (const card of pool) {
+    const hand8 = [...hand7, card];
+    sum += bestAfterDiscard(hand8, pointsOf).cost;
+    if (bestAfterDiscard(hand8).cost < 0) chinchon = true;     // only a Chinchón costs less than 0
+  }
+  return { avg: sum / pool.length, chinchon };
+}
+
+// The suggested move for player p, whose turn it is, with the reason as messages (see msg
+// in i18n.js). Returns { move, card, reason }:
+//   move:   the pile to draw from, "deck" or "discard"; or, with 8 cards, "throw" or "close"
+//   card:   the card to throw away or close with (null when drawing)
+//   reason: a list of messages; {pick} and {other} in them are cards
+function suggestMove(p) {
+  return state.phase === "draw" ? suggestDraw(p) : suggestDiscard(p);
+}
+
+function suggestDraw(p) {
+  const hand = state.hands[p], pick = topDiscard();
+  const take = STRATEGIES.hard.chooseSource(p) === "discard";
+  const best = bestAfterDiscard([...hand, pick]).cost;         // what taking the visible card leads to
+  const advise = (key, vars) => ({ move: take ? "discard" : "deck", card: null, reason: [msg(key, vars)] });
+
+  if (take && best < 0) return advise("advice.takeChinchon", { pick });
+  if (deckIsFinished()) return advise(take ? "advice.lastTake" : "advice.lastStop", { pick, n: best });
+  const { avg, chinchon } = outlookAfterDraw(hand, drawableCards(p, hand));
+  if (!take && chinchon) return advise("advice.deckChinchon", {});
+  return advise(take ? "advice.take" : "advice.deck", { pick, n: best, avg });
+}
+
+function suggestDiscard(p) {
+  const hand = state.hands[p];
+  const without = index => hand.filter((card, j) => j !== index);
+
+  const closeIndex = STRATEGIES.hard.chooseClose(p);
+  if (closeIndex !== null) {
+    const pick = hand[closeIndex], info = getCloseInfo(without(closeIndex));
+    const key = info.chinchon ? "advice.closeChinchon"
+              : info.closerScore === CLOSE_BONUS ? "advice.closePerfect" : "advice.close";
+    return { move: "close", card: pick, reason: [msg(key, { pick, n: info.closerScore })] };
+  }
+
+  const index = STRATEGIES.hard.chooseDiscard(p);
+  const pick = hand[index], rest = without(index), n = pointsOf(rest);
+  const pool = unseenCards(p, hand);
+  const { avg, chinchon } = outlookAfterDraw(rest, pool);
+  // The discard that leaves the fewest points right now: often a tempting mistake, so when the
+  // suggestion is another card, explain why
+  const tempting = bestAfterDiscard(hand, pointsOf);
+
+  let reason;
+  if (drawsLeft(p) <= FINISH.lastDraws) reason = msg("advice.throwLast", { pick, n });
+  else if (chinchon) reason = msg("advice.throwChinchon", { pick });
+  else if (tempting.cost < n && outlookAfterDraw(without(tempting.index), pool).avg > avg + 1e-9) {
+    reason = msg("advice.throwNotOther", { pick, other: hand[tempting.index] });
+  } else reason = msg("advice.throw", { pick, n, avg });
+
+  // A legal close that the strategy turned down: it would put p over the limit (cpuBestClose)
+  const closeTurnedDown = closingAllowed() && findBestClose(hand) !== null;
+  return { move: "throw", card: pick,
+           reason: closeTurnedDown ? [reason, msg("advice.overLimit", { limit: SCORE_LIMIT })] : [reason] };
+}

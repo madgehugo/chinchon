@@ -532,6 +532,7 @@ function render() {
   recordStats();                      // count a round or game that just finished (your record)
   renderRecord();
   renderAnalysis();
+  renderAdvice();                     // after the hand, piles and buttons, which it marks
   renderResults();
   renderToggles();
   renderOnline();
@@ -653,6 +654,9 @@ function closeButtonText(closeAllowed) {
   return t("btn.closeBest", { n: Math.min(...options.map(o => o.info.closerScore)) });
 }
 
+// A card in a line of text: its number and a small suit symbol
+const cardHtml = card => `${card.value}${suitIcon(card.suit)}`;
+
 // The Hints panel under the table: how the evaluator sees YOUR hand (melds, leftover
 // points, and whether and how you could close). The panel itself is a <details> in
 // index.html, and only its contents are rebuilt here, so it stays open or folded.
@@ -679,7 +683,6 @@ function renderAnalysis() {
   info.melds.forEach(m => cards.append(resultGroup(m.cards, meldName(m.type), "meld")));
   if (info.unmatched.length) cards.append(resultGroup(info.unmatched, leftover, "leftover"));
 
-  const describe = card => `${card.value}${suitIcon(card.suit)}`;
   let closeText = t("hint.no");
   if (!closingAllowed()) {
     closeText = t("hint.notYet");                 // first lap: nobody may close yet
@@ -687,7 +690,7 @@ function renderAnalysis() {
     // 8 cards in hand: you must discard one to close, so show the best option
     const option = findBestClose(state.hands[0]);
     if (option) {
-      const discarded = describe(state.hands[0][option.discardIndex]);
+      const discarded = cardHtml(state.hands[0][option.discardIndex]);
       closeText = option.info.chinchon
         ? t("hint.yesDiscardChinchon", { discard: discarded })
         : t("hint.yesDiscard", { discard: discarded, n: option.info.closerScore });
@@ -701,6 +704,53 @@ function renderAnalysis() {
   closing.innerHTML = `${t("hint.canClose")}: ${closeText}`;
   body.append(cards, closing);
 }
+
+// ---- Suggest a move (in the Hints panel) ----
+// The button asks suggestMove (ai.js) once, and the answer stays until the moment it was for
+// has passed: `advice` remembers that moment and is ignored at any other. Like closing mode it
+// belongs to this screen only, so it is not in `state`. Not in an online game (it would be
+// playing with help against people) nor in the tutorial (its coach says what to do).
+let advice = null;            // { moment, move, card, reason } (see suggestMove), or null
+const thisMoment = () => `${state.deals}/${state.turns}/${state.phase}`;   // this deal, turn and half of the turn
+
+function renderAdvice() {
+  const offered = state.showHints && !online.playing && !tutorial.active && state.phase !== "roundOver";
+  document.getElementById("advice").hidden = !offered || state.hands[0].length === 0;
+  const now = offered && advice && advice.moment === thisMoment() ? advice : null;
+
+  const button = document.getElementById("advice-btn");
+  button.hidden = now !== null;                       // the advice takes its place
+  button.disabled = state.currentPlayer !== 0;
+  document.getElementById("advice-text").innerHTML = now ? now.reason.map(adviceHtml).join(" ") : "";
+
+  // Mark what the advice is about with the coach's gold ring (.advised in style.css). To close,
+  // that is the Close button first, and the card only in closing mode: before that, a tap on
+  // the card would throw it away without closing.
+  const move = now && now.move;
+  const marks = { "draw-pile": move === "deck", "discard-pile": move === "discard",
+                  "close-btn": move === "close" && !state.closing };
+  for (const [id, on] of Object.entries(marks)) document.getElementById(id).classList.toggle("advised", on);
+  const card = move === "throw" || (move === "close" && state.closing) ? now.card : null;
+  document.querySelectorAll("#hand-0 .card").forEach((el, i) => el.classList.toggle("advised", state.hands[0][i] === card));
+  // Only the suggested pile glows: the usual "you may draw here" pulse would point at both
+  if (marks["draw-pile"] || marks["discard-pile"]) {
+    for (const id of ["draw-pile", "discard-pile"]) document.getElementById(id).classList.remove("can-pick");
+  }
+}
+
+// One message of the advice as HTML: its cards with their suit symbols, its average with one decimal
+function adviceHtml(m) {
+  const vars = { ...m.vars };
+  for (const key of ["pick", "other"]) if (vars[key]) vars[key] = cardHtml(vars[key]);
+  if ("avg" in vars) vars.avg = vars.avg.toFixed(1);
+  return t(m.key, vars);
+}
+
+document.getElementById("advice-btn").addEventListener("click", () => {
+  if (state.currentPlayer !== 0) return;
+  advice = { moment: thisMoment(), ...suggestMove(0) };
+  render();
+});
 
 // ---- The round results panel ----
 // Shows, for every player in the round, how their cards split into melds and
