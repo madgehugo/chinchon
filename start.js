@@ -18,6 +18,8 @@ const DEVELOPING = location.protocol === "file:" ||
                    ["localhost", "127.0.0.1"].includes(location.hostname) ||
                    new URLSearchParams(location.search).has("test");
 if (DEVELOPING && typeof runSelfTests === "function") runSelfTests();   // results in the console (F12)
+// The dropdowns with few choices are drawn as buttons (ui.js); by now ui_online.js has made its copies too
+document.querySelectorAll("select.segmented").forEach(makeSegments);
 const savedCpuCount = loadSettings();   // last visit's settings (or the defaults written in index.html)
 const resumed = loadGame();           // the game left unfinished last time, if any
 if (resumed) resumeTurn();            // carry on with it

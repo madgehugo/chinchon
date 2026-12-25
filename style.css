@@ -149,6 +149,7 @@ body {
   border: 1px solid var(--gold-line);
   border-radius: var(--r-pill);
 }
+#online-top .ui-icon { display: none; }      /* (phones show the icon instead of the words) */
 /* Button icons: line drawings (see ICON_SPRITE in ui.js), coloured by the button's text colour */
 .ui-icon { width: 20px; height: 20px; display: block; }
 
@@ -441,6 +442,7 @@ h1 {
 #analysis .suit-icon { display: inline-block; vertical-align: -0.15em; }
 /* --cut is the colour of the details cut out of a symbol; on this dark panel it must match the panel */
 #analysis { --cut: #1f3a2c; }
+#analysis .card { --cut: var(--paper); }     /* (but the small cards in it are paper, as everywhere) */
 
 /* Suit colours (class is added by JS: "suit-oros", etc.) */
 .suit-oros    { color: var(--oros); }
@@ -731,13 +733,37 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 /* Settings: one row per setting, the label on the left and its dropdown on the right */
 #settings { display: flex; flex-direction: column; gap: 10px; }
 #new-game { margin: 6px 0 0; }
+#settings h3, .set-group summary { margin: 0; font-size: var(--fs-sm); font-weight: 800; color: var(--gold); }
+#settings h3 { margin-top: 10px; }
+#settings > button { margin: 0; }
+/* The folded rules: one box whose title line opens it (<details>, as in the help) */
+.set-group { background: var(--glass-soft); border-radius: var(--r-md); }
+.set-group summary { padding: 12px 14px; cursor: pointer; }
+.set-group .opt { background: none; border-top: 1px solid rgba(255, 255, 255, .08); border-radius: 0; }
+.set-group .opt-info { margin: 0 10px 10px; }
 .opt {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px 12px;
+  flex-wrap: wrap;      /* a row of buttons too wide for the space beside its name goes under it */
+  position: relative;   /* (the unseen <select> of such a row is placed inside it) */
   padding: 8px 10px 8px 14px;
   font-size: var(--fs-sm); color: var(--text-dim);
   background: var(--glass-soft);
   border-radius: var(--r-md);
 }
+/* A dropdown drawn as a row of buttons (makeSegments in ui.js): one pill, the choice in paper white */
+.segments {
+  display: inline-flex; margin-left: auto; padding: 3px;
+  background: rgba(0, 0, 0, .3); border-radius: var(--r-pill);
+}
+.segments button {
+  margin: 0; min-width: 40px; min-height: 34px; padding: 4px 12px;
+  font-size: var(--fs-sm); font-weight: 600; white-space: nowrap;
+  color: var(--text);
+  background: none; box-shadow: none;
+}
+.segments button[aria-pressed="true"] { color: var(--ink); background: var(--paper); box-shadow: var(--shadow-1); }
+.segments button:disabled { opacity: .5; }
+.segments button:disabled[aria-pressed="true"] { color: var(--ink); background: var(--paper); }
 /* The (i) button after a setting's name, and the line it opens under the setting */
 .opt-name { display: inline-flex; align-items: center; gap: 4px; }
 button.info-btn {
@@ -779,6 +805,12 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
   background: var(--gold-soft);
   border: 1px solid var(--gold-line);
   border-radius: var(--r-md);
+}
+/* The question stays in view at the top of the sheet, wherever you have scrolled to change a
+   setting (sticky), so it needs a solid colour under its gold tint */
+#deck-confirm {
+  position: sticky; top: 0; z-index: 2;
+  background: linear-gradient(var(--gold-soft), var(--gold-soft)), var(--panel);
 }
 #reentry button, #deck-confirm button { margin: 0; white-space: nowrap; }   /* long Spanish labels must not wrap inside the button */
 /* Online: the connection dropped and is being tried again (a bar like the re-entry one, in red) */
@@ -1087,6 +1119,9 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-3);
 }
+/* The box is taller than the status line it replaces: let the table grow to fit it, instead
+   of squeezing the piles onto the cards around them. (:has() = "a table that contains...") */
+#table:has(#coach:not([hidden], .floating)) { height: auto; min-height: min(680px, 80vh); }
 .coach-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #coach-step { font-size: var(--fs-xs); font-weight: 700; color: var(--gold); }
 #coach-skip { margin: 0; min-height: 0; padding: 4px 12px; font-size: var(--fs-xs); }
@@ -1201,7 +1236,12 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   .brand { flex-direction: column; gap: 2px; align-items: flex-start; }
   h1 { font-size: 1.15rem; }
   #round-chip, #online-chip { padding: 1px 8px; font-size: .65rem; }
-  #online-top { display: none; }   /* no room for it: phones open online play from Settings */
+  /* online play is an icon here, and takes the place of Sound (which is in Settings too) */
+  #online-top { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; padding: 6px;
+    /* plain like its neighbours: in this row, gold means "switched on" (Hints) */
+    color: var(--text); background: rgba(255, 255, 255, .1); border-color: transparent; box-shadow: inset 0 0 0 1px var(--glass-line); }
+  #online-top .ui-icon { display: block; }
+  #online-top span, #sound-btn { display: none; }
   .tools { gap: 4px; }
   .tools button.icon { min-width: 40px; min-height: 40px; padding: 6px; }
   /* bottom sheet: full width, rounded only at the top, rising from the bottom edge */
@@ -1230,7 +1270,7 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   .seat.side .seat-out { font-size: .55rem; }
   #piles { gap: 14px; padding: 8px 10px; }
   .pile-label { font-size: .65rem; text-align: center; }
-  #status { font-size: .78rem; padding: 6px 10px; }
+  #status { font-size: .78rem; padding: 6px 8px; }
   /* wider than on a desktop (the whole table's width, less a margin), so a toast usually
      fits on one line and stays clear of the top CPU's cards */
   .toast { font-size: var(--fs-xs); padding: 5px 12px; border-radius: var(--r-md); max-width: calc(100vw - 56px); }
@@ -1239,6 +1279,7 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   .opt { font-size: var(--fs-xs); }
   button { min-height: 44px; padding: 8px 14px; }   /* at least 44px tall: easy to hit with a thumb */
   button.icon { min-width: 44px; }
+  .segments button { min-height: 38px; padding: 4px 8px; font-size: .8rem; }
   .res-cards-row .card { --card-w: 38px; --card-h: 57px; margin-left: -14px; }
   /* The status column repeats what the seat labels and the greyed-out rows already show */
   #scoreboard .col-status { display: none; }
@@ -1259,6 +1300,7 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
     --buttons-w: 116px;                  /* the column of play buttons */
   }
   body { padding-right: calc(var(--buttons-w) + 20px + env(safe-area-inset-right, 0px)); }
+  #tutorial-offer { flex-wrap: nowrap; margin-bottom: 6px; padding: 5px 12px; }
   /* the bar keeps the whole width, over the buttons' column too */
   #topbar { padding: 4px 0; align-self: flex-start; width: calc(100% + var(--buttons-w) + 8px); }
   .brand { flex-direction: row; align-items: center; gap: 8px; }

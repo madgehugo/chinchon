@@ -116,6 +116,10 @@ const ICON_SPRITE = `
     <path d="M12 11v6"/>
     <circle cx="12" cy="7.6" r=".6" fill="currentColor"/>
   </symbol>
+  <symbol id="ico-friends" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.7-6 6.5-6s6.5 2.4 6.5 6"/>
+    <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.6c2.2.8 3.5 2.7 3.5 5.4"/>
+  </symbol>
   <symbol id="ico-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.2 4-2.8M13.5 9.8c1-1.6 2.2-2.8 4-2.8H21M18 4l3 3-3 3M18 14l3 3-3 3"/>
   </symbol>
@@ -536,6 +540,7 @@ function render() {
   renderStatus();
   renderTitle();
   renderTutorial();                   // (tutorial.js) after renderControls, whose buttons it may hide
+  syncSegments();                     // after everything that sets or locks a dropdown
   animateChanges(rebuilt);            // last, because it needs the new cards to be in the page
 }
 
@@ -570,6 +575,7 @@ function renderToggles() {
   const sound = document.getElementById("sound-btn");
   sound.setAttribute("aria-pressed", String(soundOn));
   sound.querySelector("use").setAttribute("href", soundOn ? "#ico-sound" : "#ico-mute");
+  document.getElementById("sound").value = soundOn ? "on" : "off";    // the same choice in Settings
   document.getElementById("settings-sheet").hidden = !state.showSettings;
   document.getElementById("settings-btn").setAttribute("aria-expanded", String(state.showSettings));
   document.getElementById("scores").hidden = !state.showScores;
@@ -1046,13 +1052,15 @@ document.getElementById("cpu-mode").addEventListener("change", (e) => {
   render();                                   // refresh the seat labels
 });
 
-// The Sound button turns sound on or off (sound.js); a card snap confirms that it is on
-document.getElementById("sound-btn").addEventListener("click", () => {
-  setSoundOn(!soundOn);
+// The Sound button and the Sound setting turn sound on or off (sound.js); a card snap confirms that it is on
+function chooseSound(on) {
+  setSoundOn(on);
   saveSettings();
   render();
   playSound("draw");
-});
+}
+document.getElementById("sound-btn").addEventListener("click", () => chooseSound(!soundOn));
+document.getElementById("sound").addEventListener("change", (e) => chooseSound(e.target.value === "on"));
 // Browsers allow sound only after the player has touched the page: wake the audio
 // engine on every tap, click and key press (cheap once it is running).
 // `capture: true` runs this before any other handler, so the sound of that very tap plays.
@@ -1077,7 +1085,55 @@ function syncSettingDropdowns() {
   document.getElementById("round-limit").value = limitToOption(state.roundLimit);
   document.getElementById("reentries").value = limitToOption(state.maxReentries);
   document.getElementById("layoff").value = state.layoffMode;
+  syncSegments();
 }
+
+/* ---------------------------------------------------------
+   Dropdowns shown as a row of buttons (<select class="segmented"> in index.html), for
+   settings with a few short choices: one tap instead of three, and every choice in view.
+   The <select> stays in the page, squeezed out of sight, and still holds the value; a
+   button only sets it and announces the change, as if the player had used the dropdown.
+   So the rest of the code reads, sets and listens to the <select> and need not know.
+   --------------------------------------------------------- */
+// Build the buttons for one dropdown (start.js does this once for each of them)
+function makeSegments(select) {
+  const row = document.createElement("span");
+  row.className = "segments";
+  row.setAttribute("role", "group");
+  for (const option of select.options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.value = option.value;
+    button.addEventListener("click", () => {
+      if (select.value === option.value) return;
+      select.value = option.value;
+      // Setting .value from code fires no "change" event, so send one ourselves
+      // (bubbles: it also reaches listeners on the elements around the dropdown)
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    row.append(button);
+  }
+  select.after(row);
+  // The buttons replace it for everyone: out of sight, out of the Tab order, silent in screen readers
+  select.classList.add("sr-only");
+  select.tabIndex = -1;
+  select.setAttribute("aria-hidden", "true");
+}
+
+// Make every row of buttons agree with its dropdown: the text (the language may have
+// changed), which one is chosen, and whether it is locked (the room's rules, online)
+function syncSegments() {
+  for (const row of document.querySelectorAll(".segments")) {
+    const select = row.previousElementSibling;
+    row.setAttribute("aria-label", row.closest(".opt").querySelector("[data-i18n]").textContent);
+    [...row.children].forEach((button, i) => {
+      button.textContent = select.options[i].textContent;
+      button.setAttribute("aria-pressed", String(button.dataset.value === select.value));
+      button.disabled = select.disabled;
+    });
+  }
+}
+document.addEventListener("change", syncSegments);     // a choice that waits for "Start a new game?" shows too
 
 // The limit dropdowns use "none" for "no limit", which is null in state
 function limitToOption(limit) { return limit === null ? "none" : String(limit); }
@@ -1094,7 +1150,7 @@ function optionToLimit(value) { return value === "none" ? null : Number(value); 
 const SETTINGS_STORAGE_KEY = "chinchon-settings";   // localStorage key for the settings object
 
 // Save what the game is actually using (state), not what the dropdowns show
-// (plus "sound", from the Sound button in the top bar):
+// ("sound" is soundOn in sound.js):
 // a dropdown can be ahead of the game while its "start a new game?" bar is open
 function saveSettings() {
   const settings = {
@@ -1134,7 +1190,7 @@ function loadSettings() {
   state.sortMode      = pick("sort-mode");
   state.cpuMode       = pick("cpu-mode");
   state.cpuLevels     = [...CPU_MODES[state.cpuMode]];
-  setSoundOn(saved.sound !== "off");          // a button, not a dropdown, so not through pick()
+  setSoundOn(saved.sound !== "off");          // (sound.js keeps it, not state)
   setDeckSize(Number(pick("deck-size")));
   state.maxReshuffles = optionToLimit(pick("reshuffles"));
   state.maxReentries  = optionToLimit(pick("reentries"));

@@ -44,7 +44,7 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   check(await ana.isVisible('#online-sheet'), '...which opens the online sheet');
   await ana.click('#online-close');
   await ana.setViewportSize({ width: 390, height: 844 });
-  check(!(await ana.isVisible('#online-top')), 'a phone has no such button (Settings has it)');
+  check(await ana.isVisible('#online-top .ui-icon') && !(await ana.isVisible('#online-top span')), 'a phone shows it as an icon');
 
   // ---- Ana creates a room from Settings ----
   await ana.click('#settings-btn');

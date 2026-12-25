@@ -118,6 +118,8 @@ const closableHand = (page) => page.evaluate(() => {
   const infoCount = await page.locator('#settings .info-btn').count();
   const infoTexts = await page.evaluate(() => [...document.querySelectorAll('#settings .opt-info')].every(p => p.textContent.length > 40));
   check(infoCount === 8 && infoTexts, 'SETTINGS every setting but the language has an (i) button with its text');
+  check(!(await page.isVisible('#reshuffles')), 'SETTINGS the rules start folded');
+  await page.click('#settings .set-group summary');
   await page.click('#settings .info-btn[aria-controls="info-reshuffles"]');
   check(await page.isVisible('#info-reshuffles') &&
         await page.getAttribute('#settings .info-btn[aria-controls="info-reshuffles"]', 'aria-expanded') === 'true',
@@ -128,6 +130,25 @@ const closableHand = (page) => page.evaluate(() => {
   await page.screenshot({ path: OUT + '/phone_settings_info.png' });
   await page.click('#settings .info-btn[aria-controls="info-reshuffles"]');
   check(!(await page.isVisible('#info-reshuffles')), 'SETTINGS (i) again closes it');
+  // Dropdowns drawn as buttons: a tap sets the dropdown, and only one button is chosen
+  await page.click('#sort-mode + .segments button[data-value="suit"]');
+  check(await page.evaluate(() => state.sortMode === 'suit' && document.getElementById('sort-mode').value === 'suit') &&
+        await page.locator('#sort-mode + .segments button[aria-pressed="true"]').count() === 1, 'SETTINGS a tap on a button changes the setting');
+  // A setting that starts a new game asks first, in view even when the sheet is scrolled down
+  await page.evaluate(() => { state.round = 2; });              // a game under way
+  await page.click('#layoff + .segments button[data-value="none"]');
+  const asked = await page.evaluate(() => {
+    const bar = document.getElementById('deck-confirm').getBoundingClientRect(), panel = document.querySelector('#settings-sheet .panel');
+    return { scrolled: panel.scrollTop > 0, inView: bar.height > 0 && bar.top >= panel.getBoundingClientRect().top - 1 && bar.bottom < innerHeight };
+  });
+  check(asked.scrolled && asked.inView, `SETTINGS the question shows while scrolled down (${JSON.stringify(asked)})`);
+  await page.screenshot({ path: OUT + '/phone_settings_ask.png' });
+  await page.click('#deck-no');
+  check(await page.getAttribute('#layoff + .segments button[data-value="auto"]', 'aria-pressed') === 'true', 'SETTINGS "keep playing" puts the button back');
+  // Phones have no speaker button; Sound is a setting
+  check(!(await page.isVisible('#sound-btn')), 'PHONE no speaker button in the top bar');
+  await page.click('#sound + .segments button[data-value="off"]');
+  check(await page.evaluate(() => soundOn === false), 'SETTINGS Sound turns the sound off');
   await page.evaluate(() => { setSettingsOpen(false); setOnlineOpen(true); });
   if (await page.isVisible('#online-rule-picks')) {
     await page.click('#online-rule-picks .info-btn[aria-controls="online-info-layoff"]');

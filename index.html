@@ -64,12 +64,14 @@
     </span>
   </div>
   <div class="tools">
-    <!-- A way into online play on wide screens only (style.css hides it on phones, which
-         use Settings → Play online with friends); renderOnline in ui.js hides it in a room -->
-    <button id="online-top" class="secondary" data-i18n="online.top" hidden>Play with friends</button>
+    <!-- The way into online play: words on a wide screen, the icon on a phone (style.css shows
+         one of the two). The text has its own <span> because data-i18n replaces everything
+         inside its element, the icon too. renderOnline in ui_online.js hides it in a room. -->
+    <button id="online-top" class="secondary" data-i18n-title="online.top" data-i18n-aria="online.top" title="Play with friends" aria-label="Play with friends" hidden><svg class="ui-icon" aria-hidden="true"><use href="#ico-friends"/></svg><span data-i18n="online.top">Play with friends</span></button>
     <button id="scores-btn" class="secondary icon" aria-expanded="false" aria-controls="scores" data-i18n-title="btn.scores" data-i18n-aria="btn.scores" title="Scores" aria-label="Scores"><svg class="ui-icon" aria-hidden="true"><use href="#ico-scores"/></svg></button>
     <button id="hints-btn" class="secondary icon" aria-pressed="false" data-i18n-title="btn.hints" data-i18n-aria="btn.hints" title="Hints" aria-label="Hints"><svg class="ui-icon" aria-hidden="true"><use href="#ico-hints"/></svg></button>
     <button id="help-btn" class="secondary icon" aria-expanded="false" aria-controls="help" data-i18n-title="btn.help" data-i18n-aria="btn.help" title="Help" aria-label="Help"><svg class="ui-icon" aria-hidden="true"><use href="#ico-help"/></svg></button>
+    <!-- (not on phones, which have Sound in Settings instead) -->
     <!-- Sound on/off: aria-pressed says whether sound is on; renderToggles swaps the icon -->
     <button id="sound-btn" class="secondary icon" aria-pressed="true" data-i18n-title="btn.sound" data-i18n-aria="btn.sound" title="Sound" aria-label="Sound"><svg class="ui-icon" aria-hidden="true"><use href="#ico-sound"/></svg></button>
     <button id="settings-btn" class="secondary icon" aria-expanded="false" aria-controls="settings-sheet" data-i18n-title="btn.settings" data-i18n-aria="btn.settings" title="Settings" aria-label="Settings"><svg class="ui-icon" aria-hidden="true"><use href="#ico-settings"/></svg></button>
@@ -221,23 +223,12 @@
     <div id="settings">
       <!-- Opens the online sheet; hidden when there is no server to play on (serverUrl in net.js) -->
       <button id="online-open" class="secondary" data-i18n="online.open">Play online with friends</button>
-      <!-- Opens the feedback sheet; hidden when there is no server to send reports through -->
-      <button id="feedback-open" class="secondary" data-i18n="fb.open">Report a bug or send an idea</button>
-      <label class="opt"><span data-i18n="lang.label">Language</span>
-        <select id="lang">
-          <option value="en">English</option>
-          <option value="es">Español</option>
-        </select>
-      </label>
-      <label class="opt" for="sort-mode"><span class="opt-name"><span data-i18n="set.sortBy">Sort by</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-sort-mode" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
-        <select id="sort-mode">
-          <option value="number" data-i18n="set.sort.number">Number</option>
-          <option value="suit" data-i18n="set.sort.suit">Suit</option>
-        </select>
-      </label>
-      <p class="opt-info" id="info-sort-mode" data-i18n="set.info.sort" hidden></p>
+
+      <!-- class="segmented": makeSegments (ui.js) shows this dropdown as a row of buttons, one
+           per option. The dropdown stays in the page, unseen, and still holds the value. -->
+      <h3 data-i18n="set.group.game">Game</h3>
       <label class="opt" for="cpu-count"><span class="opt-name"><span data-i18n="set.cpus">CPUs</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-cpu-count" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
-        <select id="cpu-count">
+        <select class="segmented" id="cpu-count">
           <option value="1" selected>1</option>
           <option value="2">2</option>
           <option value="3">3</option>
@@ -245,7 +236,7 @@
       </label>
       <p class="opt-info" id="info-cpu-count" data-i18n="set.info.cpus" hidden></p>
       <label class="opt" for="cpu-mode"><span class="opt-name"><span data-i18n="set.level">CPU level</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-cpu-mode" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
-        <select id="cpu-mode">
+        <select class="segmented" id="cpu-mode">
           <option value="hard" data-i18n="level.hard">Hard</option>
           <option value="medium" data-i18n="level.medium">Medium</option>
           <option value="easy" data-i18n="level.easy">Easy</option>
@@ -254,7 +245,7 @@
       </label>
       <p class="opt-info" id="info-cpu-mode" data-i18n="set.info.level" hidden></p>
       <label class="opt" for="deck-size"><span class="opt-name"><span data-i18n="set.deck">Deck</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-deck-size" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
-        <select id="deck-size">
+        <select class="segmented" id="deck-size">
           <option value="40" data-i18n="set.deck.40">40 cards</option>
           <option value="48" data-i18n="set.deck.48">48 cards (with 8s and 9s)</option>
         </select>
@@ -264,6 +255,11 @@
            Shown by renderToggles in ui.js; the button switches the deck like the dropdown does. -->
       <p id="deck-tip" hidden><span data-i18n="set.deckTip">With 4 players the 40-card deck runs out quickly. The 48-card deck means fewer reshuffles.</span>
         <button id="deck-tip-btn" class="secondary" data-i18n="set.deckTipBtn">Use 48 cards</button></p>
+      <button id="new-game" data-i18n="btn.newGame">New game</button>
+
+      <!-- The finer rules are folded away; most players never change them -->
+      <details class="set-group">
+        <summary data-i18n="set.group.rules">Rules</summary>
       <!-- "none" stands for no limit (null in state.maxReshuffles / state.maxReentries / state.roundLimit) -->
       <label class="opt" for="reshuffles"><span class="opt-name"><span data-i18n="set.reshuffles">Reshuffles per round</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-reshuffles" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
         <select id="reshuffles">
@@ -277,7 +273,7 @@
       </label>
       <p class="opt-info" id="info-reshuffles" data-i18n="set.info.reshuffles" hidden></p>
       <label class="opt" for="reentries"><span class="opt-name"><span data-i18n="set.reentries">Re-entries per player</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-reentries" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
-        <select id="reentries">
+        <select class="segmented" id="reentries">
           <option value="0">0</option>
           <option value="1" selected>1</option>
           <option value="2">2</option>
@@ -297,14 +293,38 @@
       <p class="opt-info" id="info-round-limit" data-i18n="set.info.rounds" hidden></p>
       <!-- Laying off leftover cards onto other players' melds after a close (state.layoffMode) -->
       <label class="opt" for="layoff"><span class="opt-name"><span data-i18n="set.layoff">Lay off leftovers</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-layoff" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
-        <select id="layoff">
+        <select class="segmented" id="layoff">
           <option value="auto" data-i18n="set.layoff.auto" selected>Automatic</option>
           <option value="manual" data-i18n="set.layoff.manual">Manual</option>
           <option value="none" data-i18n="set.layoff.none">Off</option>
         </select>
       </label>
       <p class="opt-info" id="info-layoff" data-i18n="set.info.layoff" hidden></p>
-      <button id="new-game" data-i18n="btn.newGame">New game</button>
+      </details>
+
+      <h3 data-i18n="set.group.app">App</h3>
+      <label class="opt"><span data-i18n="lang.label">Language</span>
+        <select class="segmented" id="lang">
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
+      </label>
+      <label class="opt" for="sort-mode"><span class="opt-name"><span data-i18n="set.sortBy">Sort by</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-sort-mode" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
+        <select class="segmented" id="sort-mode">
+          <option value="number" data-i18n="set.sort.number">Number</option>
+          <option value="suit" data-i18n="set.sort.suit">Suit</option>
+        </select>
+      </label>
+      <p class="opt-info" id="info-sort-mode" data-i18n="set.info.sort" hidden></p>
+      <!-- The same as the speaker button in the top bar, which phones have no room for -->
+      <label class="opt"><span data-i18n="btn.sound">Sound</span>
+        <select class="segmented" id="sound">
+          <option value="on" data-i18n="set.sound.on" selected>On</option>
+          <option value="off" data-i18n="set.sound.off">Off</option>
+        </select>
+      </label>
+      <!-- Opens the feedback sheet; hidden when there is no server to send reports through -->
+      <button id="feedback-open" class="secondary" data-i18n="fb.open">Report a bug or send an idea</button>
       <!-- Keyboard help: style.css hides it on touch-only devices -->
       <p class="keys-help" data-i18n="set.keys">Keys: 1-8 discard · D draw pile · T take discard · C close · S sort · Enter next round · H help</p>
     </div>
@@ -333,7 +353,7 @@
       </div>
       <h3 data-i18n="online.createH">Create a room</h3>
       <label class="opt"><span data-i18n="online.players">Players at the table</span>
-        <select id="online-players">
+        <select class="segmented" id="online-players">
           <option value="2">2</option>
           <option value="3">3</option>
           <option value="4" selected>4</option>
@@ -362,7 +382,7 @@
       <ol id="online-people"></ol>
       <!-- Only for the host, between games: how many seats the table has -->
       <label class="opt" id="online-seats-row"><span data-i18n="online.players">Players at the table</span>
-        <select id="online-seats">
+        <select class="segmented" id="online-seats">
           <option value="2">2</option>
           <option value="3">3</option>
           <option value="4">4</option>

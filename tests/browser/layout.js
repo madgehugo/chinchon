@@ -53,6 +53,7 @@ function measure() {
   add('piles', [...document.querySelectorAll('#draw-slot > *, #discard-slot > *')]);
   add('reshuffles', [document.getElementById('reshuffle-label')].filter(el => el.textContent));
   add('status', [document.getElementById('status')]);
+  add('coach', [document.getElementById('coach')]);   // (the tutorial's box, in place of the status line)
 
   const TOLERANCE = 1;                                // pixels: rounding is not an overlap
   const problems = [];
@@ -100,6 +101,17 @@ function measure() {
         }
         check(problems.length === 0, `${name} (${width}x${height}) ${lang}, ${cpus} CPU(s)${problems.length ? ': ' + problems.join('; ') : ''}`);
       }
+      // The tutorial's longest texts take more room than the status line. The page may then scroll
+      // on a small screen, so here only the table counts, not where the buttons are.
+      await page.evaluate(() => startTutorial());
+      const problems = [];
+      for (let step = 1; step <= 3; step++) {
+        problems.push(...(await page.evaluate(measure)).filter(p => !p.includes('-btn')).map(p => `step ${step}: ${p}`));
+        await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-tutorial-${step}.png`) });
+        await page.evaluate(() => tutorialNext());
+      }
+      check(problems.length === 0, `${name} (${width}x${height}) ${lang}, tutorial${problems.length ? ': ' + problems.join('; ') : ''}`);
+      await page.evaluate(() => endTutorial());
     }
     await context.close();
   }

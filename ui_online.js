@@ -77,6 +77,7 @@ function fillRulePicks() {
   for (const [, , , id] of ROOM_RULES) {
     if (id) document.getElementById(`online-${id}`).value = document.getElementById(id).value;
   }
+  syncSegments();                                     // (ui.js) the buttons drawn for some of them
 }
 
 // The rules chosen in a form, as the room's settings (the server checks each value)
