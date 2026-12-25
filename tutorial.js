@@ -197,6 +197,10 @@ function renderTutorial() {
   // The last step floats at the bottom of the screen, over the results (style.css)
   const floating = tutorial.active && Boolean(tutorialStep().last);
   box.classList.toggle("floating", floating);
+  // The table is a layer of its own (will-change in style.css), so nothing inside it can be drawn
+  // over the results panel: while the box floats, it is moved out of the table to the page itself.
+  const parent = floating ? document.body : document.getElementById("centre");
+  if (box.parentNode !== parent) parent.appendChild(box);      // (appendChild moves an element that is already in the page)
   document.body.classList.toggle("coach-floating", floating);
   const ids = tutorial.active && tutorialStep().target ? tutorialStep().target.ids || [] : [];
   for (const id of ["draw-pile", "discard-pile", "close-btn"]) {
