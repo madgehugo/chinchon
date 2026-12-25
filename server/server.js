@@ -69,7 +69,9 @@ const { Room } = require("./room");
 const feedback = require("./feedback");      // (used as feedback.forward, so the tests can swap it)
 
 const PORT = Number(process.env.PORT) || 8080;
-const MAX_ROOMS = 500;                       // rooms at once (a bound on memory use)
+const MAX_ROOMS = 200;                       // rooms at once (a bound on memory: a game takes 0.5 to 2 MB, and Render's
+                                             // free plan has 512 MB)
+const ROOMS_PER_ADDRESS = Number(process.env.ROOMS_PER_ADDRESS) || 10;   // rooms at once made from one address (so nobody can take them all)
 const MAX_MESSAGE_BYTES = 8192;              // a bigger message is refused (the biggest real one is a feedback
                                              // report: 1,000 characters can be ~3 KB in UTF-8, plus its details)
 const RATE_PER_SECOND = Number(process.env.RATE_PER_SECOND) || 10;   // messages a connection may send per second, on average...
@@ -116,9 +118,15 @@ function serveFile(req, res) {
   } catch (err) { res.writeHead(400); res.end("bad address"); return; }
   if (file === "health") { res.end("ok"); return; }          // for hosting services that check the server is up
   if (!GAME_FILES.has(file)) { res.writeHead(404); res.end("not found"); return; }   // only the game's own files
-  res.writeHead(200, { "Content-Type": CONTENT_TYPES[path.extname(file)] || "application/octet-stream",
-                       "Cache-Control": "no-cache" });
-  fs.createReadStream(path.join(ROOT, file)).pipe(res);
+  // The whole file is read before any of it is sent (they are small). Sending it bit by bit
+  // while reading (a "stream") would leave the file open whenever a visitor went away halfway,
+  // and too many open files stop the server.
+  fs.readFile(path.join(ROOT, file), (err, data) => {
+    if (err) { console.error(err.message); res.writeHead(500); res.end("cannot read the file"); return; }
+    res.writeHead(200, { "Content-Type": CONTENT_TYPES[path.extname(file)] || "application/octet-stream",
+                         "Cache-Control": "no-cache" });
+    res.end(data);
+  });
 }
 
 /* ---------------------------------------------------------
@@ -148,12 +156,25 @@ function originAllowed(origin, host) {
   }
 }
 
-// The address a connection comes from. Behind a hosting service's proxy (Render) the
-// connection itself comes from the proxy, which passes the real address on in the
-// X-Forwarded-For header ("client, proxy1, ..."): the first entry is the player.
+// The address a connection comes from, for the limits per address. Behind a hosting service
+// the connection itself comes from its proxy, which passes the real address on in a header:
+//   - CF-Connecting-IP is set by Cloudflare, which stands in front of every Render service.
+//     It overwrites whatever the visitor sent, so it can be trusted there.
+//   - X-Forwarded-For ("client, proxy1, ...") is the usual one elsewhere. A visitor can write
+//     its first entry themselves and so dodge the limits: it is only used without the other.
 function clientAddress(req) {
   const forwarded = req.headers["x-forwarded-for"];
-  return (forwarded ? forwarded.split(",")[0] : req.socket.remoteAddress || "").trim();
+  return limitKey((req.headers["cf-connecting-ip"] || (forwarded ? forwarded.split(",")[0] : req.socket.remoteAddress) || "").trim());
+}
+
+// What the limits count an address as. One home gets a whole block of IPv6 addresses (written
+// like 2001:db8:1:2:3:4:5:6, and "::" stands for a run of zeros), so for those only the first
+// four groups count, which are the same for the whole block. IPv4 addresses stay as they are.
+function limitKey(address) {
+  if (!address.includes(":") || address.includes(".")) return address;
+  const [start, end] = address.toLowerCase().split("::").map(part => part.split(":").filter(Boolean));
+  const zeros = end ? Array(Math.max(0, 8 - start.length - end.length)).fill("0") : [];
+  return [...start, ...zeros, ...(end || [])].slice(0, 4).map(group => group.replace(/^0+(?=.)/, "")).join(":");
 }
 
 function newCode(rooms) {
@@ -178,6 +199,13 @@ function startServer(port = PORT) {
     maxPayload: MAX_MESSAGE_BYTES,
     verifyClient: ({ origin, req }) => originAllowed(origin, req.headers.host),
   });
+
+  // Throw a room away at once when everybody in it has left for good: nobody can come back to it
+  function dropIfDeserted(room) {
+    if (room.people().length > 0) return;
+    room.close();
+    rooms.delete(room.code);
+  }
 
   // Messages for a player in a room, by type: each returns an error key, or null.
   // (s = the sender's seat; see the list at the top of this file)
@@ -204,6 +232,9 @@ function startServer(port = PORT) {
     // move up when someone leaves. seatNumber() looks the number up when it is needed.
     const conn = { room: null, seat: null, allowance: RATE_BURST, last: Date.now(), reporting: false };
     const seatNumber = () => conn.room.seats.indexOf(conn.seat);
+    // Is that seat still ours? Not once the host removed us, or a newer connection took it over.
+    // We are told to close then, but a page that was tampered with may stay and go on sending.
+    const holdsSeat = () => conn.room !== null && conn.seat.socket === socket && seatNumber() >= 0;
     // (readyState 1 = OPEN: a feedback answer may come after the connection closed)
     const send = message => { if (socket.readyState === 1) socket.send(JSON.stringify(message)); };
     const fail = key => send({ type: "error", key });
@@ -258,8 +289,10 @@ function startServer(port = PORT) {
           if (!mayTry()) return fail("online.err.tooMany");
           const name = cleanName(m.name);
           if (!name) return fail("online.err.badName");
-          if (rooms.size >= MAX_ROOMS) return fail("online.err.busy");
+          const mine = [...rooms.values()].filter(other => other.madeFrom === address).length;
+          if (rooms.size >= MAX_ROOMS || mine >= ROOMS_PER_ADDRESS) return fail("online.err.busy");
           const created = new Room(newCode(rooms), m.settings);
+          created.madeFrom = address;
           rooms.set(created.code, created);
           return seated(created, created.join(name, socket));
         }
@@ -305,12 +338,13 @@ function startServer(port = PORT) {
           if (!room) return;
           room.disconnect(seatNumber(), true, socket);
           conn.room = null;
+          dropIfDeserted(room);
           return;
         }
         default: {
           // (Object.hasOwn: only the types listed, not names every object has, like "toString")
           if (!Object.hasOwn(ROOM_MESSAGES, m.type)) return fail("online.err.badMessage");
-          if (!room || seatNumber() < 0) return fail("online.err.notInRoom");
+          if (!holdsSeat()) return fail("online.err.notInRoom");
           const error = ROOM_MESSAGES[m.type](room, seatNumber(), m);
           if (error) fail(error);
         }
@@ -328,7 +362,7 @@ function startServer(port = PORT) {
     }
   }, HEARTBEAT_MS);
 
-  // Throw away rooms that have been empty for too long (or lost every player in the lobby),
+  // Throw away rooms that nobody has been connected to for too long (or that lost every player),
   // and start counting everyone's tries at rooms afresh (and their feedback reports, hourly)
   let sweeps = 0;
   const sweeper = setInterval(() => {
@@ -336,7 +370,7 @@ function startServer(port = PORT) {
     if (++sweeps % 60 === 0) reports.clear();      // (once an hour: every 60th sweep of a minute)
     const now = Date.now();
     for (const [code, room] of rooms) {
-      const empty = room.seats.length === 0 || (room.emptySince !== null && now - room.emptySince > EMPTY_ROOM_MS);
+      const empty = room.people().length === 0 || (room.emptySince !== null && now - room.emptySince > EMPTY_ROOM_MS);
       if (empty) { room.close(); rooms.delete(code); }
     }
   }, SWEEP_EVERY_MS);
@@ -381,4 +415,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { startServer, cleanName, originAllowed };
+module.exports = { startServer, cleanName, originAllowed, limitKey };

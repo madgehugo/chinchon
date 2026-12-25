@@ -199,6 +199,9 @@ that runs Node and allows WebSockets would do too (Fly.io, Railway, a VPS...). T
    several are separated by commas). Pages from other sites are refused.
 4. Put the server's address in `SERVER_URL` at the top of `net.js` (now `"wss://chinchon.onrender.com"`),
    push to `main`, and run `cd app && npm run sync` for the store apps.
+   The limits per address need to know who is calling: behind Cloudflare (as on Render) that is the
+   `CF-Connecting-IP` header, which a visitor cannot make up. On a host without Cloudflare the server falls back to
+   `X-Forwarded-For`, which they can, so check what that host offers (`clientAddress` in `server/server.js`).
 5. The store listings change: the privacy answers become "data is collected" (see `privacy.html`): the nickname you
    type and your moves are sent to the server, used only to run the game, kept in memory only for the life of the
    room, and never shared or sold. Not linked to your identity, not used for tracking.
@@ -211,7 +214,7 @@ that runs Node and allows WebSockets would do too (Fly.io, Railway, a VPS...). T
 
 | In `server/` | What it is |
 | --- | --- |
-| `server.js` | The HTTP and WebSocket server: the message types (listed at the top), checking what pages send (nicknames, origins, message size, a rate limit per connection and a limit on room tries per address), rooms by code, the heartbeat, telling players when it stops, and serving the game files. |
+| `server.js` | The HTTP and WebSocket server: the message types (listed at the top), checking what pages send (nicknames, origins, message size, a rate limit per connection, and limits on room tries and on rooms per address), rooms by code, the heartbeat, telling players when it stops, and serving the game files. |
 | `room.js` | One room: the lobby, the seats and their tokens, the host's tools, loading the engine and starting the game, players going away and coming back, joining late, the turn limit and the wait for Next round, reactions, pausing, the tally of wins, and sending each player their view. |
 | `view.js` | `viewFor(state, seat)`: what one player may see, renumbered so that they are seat 0. |
 | `feedback.js` | Feedback reports: `cleanReport` (what a report may hold), `issueFor` (the GitHub issue, with the player's text in code blocks) and `forward` (to GitHub, or the console when no token is set). |

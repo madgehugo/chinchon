@@ -87,6 +87,7 @@ const RULE_KEYS = Object.keys(SETTING_CHOICES).filter(key => key !== "players");
 class Room {
   constructor(code, settings) {
     this.code = code;
+    this.madeFrom = null;        // the address it was made from (server.js limits the rooms per address)
     this.settings = cleanSettings(settings);
     this.seats = [];             // the people, in seat order (see the top of this file)
     this.hostSeat = null;        // the seat (the object, so it survives seats moving up) of the player who may start and change the room

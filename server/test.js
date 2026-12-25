@@ -17,10 +17,13 @@
        limit, reactions, pausing, joining during a game, the room's tally of wins
      - the host's tools: seats, removing a player, handing the room over
      - a player who drops never holds up the next game, nor agrees to new rules by dropping
-     - an address or a message the server cannot read does not stop it
+     - an address or a message the server cannot read does not stop it, nor do downloads
+       that are broken off
+     - a removed player cannot go on playing; a room everybody left is gone at once
      - feedback reports: cleaned, passed on (to a stand-in for GitHub), their limits
      - the limits: nickname cleaning, unknown rooms, full rooms, the host, origins,
-       flooding, tries per address; and the goodbye when the server stops
+       flooding, tries and rooms per address (which the player cannot make up); and the
+       goodbye when the server stops
    Exits with a non-zero code if anything failed.
    ========================================================= */
 
@@ -37,13 +40,16 @@ process.env.NEXT_ROUND_WAIT_MS = "300";
 process.env.SECOND_MS = "30";             // a turn limit of "30 seconds" lasts 900 ms (see TURN_LIMIT_MS)
 process.env.HEARTBEAT_MS = "100";
 process.env.ROOM_TRIES_PER_MINUTE = "60";
+process.env.ROOMS_PER_ADDRESS = "15";     // (the tests keep about ten rooms going, all from this computer)
 
 // The 30-second turn limit the tests use, in real milliseconds. Not much shorter: the test must
 // catch a player's turn before their time runs out, and a busy machine (other programs, a slow
 // GitHub runner) can hold the test up for a few hundred milliseconds.
 const TURN_LIMIT_MS = 30 * Number(process.env.SECOND_MS);
 
+const fs = require("fs");
 const http = require("http");
+const net = require("net");
 const WebSocket = require("ws");
 const { loadGame } = require("../tools/harness");
 
@@ -67,7 +73,7 @@ feedbackModule.forward = async (report) => {
   forwarded.push(report);
 };
 const { cleanReport, issueFor } = feedbackModule;
-const { startServer, cleanName, originAllowed } = require("./server");
+const { startServer, cleanName, originAllowed, limitKey } = require("./server");
 
 let failures = 0;
 function check(ok, label) {
@@ -105,9 +111,10 @@ function auditView(state, me, view) {
 /* ---------------------------------------------------------
    A scripted player
    --------------------------------------------------------- */
-function connect(port, origin) {
+// (`headers`: extra HTTP headers, such as the ones a hosting service adds)
+function connect(port, origin, headers = {}) {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(`ws://localhost:${port}`, origin ? { origin } : {});
+    const socket = new WebSocket(`ws://localhost:${port}`, origin ? { origin, headers } : { headers });
     const client = { socket, inbox: [], view: null, turnLeft: null, lobby: null, token: null, code: null, errors: [], closedWith: null };
     socket.on("message", (data) => {
       const m = JSON.parse(data);
@@ -219,6 +226,22 @@ async function main() {
   send(big, "x".repeat(9000));
   check(await until(() => big.closedWith === 1009), "a message that is too big closes that connection (1009)...");
   check(await httpStatus(port, "/health") === 200, "...and the server is still running");
+
+  // Visitors who ask for a file many times over one connection and leave without reading it.
+  // (/dev/fd lists the files and connections this process has open, on macOS and Linux)
+  const openFiles = () => fs.readdirSync("/dev/fd").length;
+  const openBefore = openFiles();
+  for (let i = 0; i < 10; i++) {
+    await new Promise(done => {
+      const visitor = net.connect(port, "localhost", () => {
+        visitor.pause();
+        visitor.write("GET /ui.js HTTP/1.1\r\nHost: x\r\n\r\n".repeat(20));
+        setTimeout(() => { visitor.destroy(); done(); }, 15);
+      });
+      visitor.on("error", done);
+    });
+  }
+  check(await until(() => openFiles() <= openBefore + 5), "downloads that are broken off leave no files open");
 
   // ---- Two people and two CPUs, manual lay-offs ----
   const ana = await connect(port), luis = await connect(port);
@@ -491,6 +514,27 @@ async function main() {
   send(host, { type: "host", seat: 1 });
   check(await until(() => j1.lobby.host === 1 && j1.lobby.you === 1), "...and hand the room to another player");
 
+  // A removed player whose (tampered) page ignores the server's goodbye: their moves no longer
+  // count, so the CPU keeps playing their seat and the game goes on for the others.
+  const boss = await connect(port), pest = await connect(port);
+  send(boss, { type: "create", name: "Boss", settings: { players: 2 } });
+  await until(() => boss.code);
+  send(pest, { type: "join", code: boss.code, name: "Pest" });
+  await until(() => pest.lobby);
+  send(boss, { type: "start" });
+  await until(() => boss.view && pest.view);
+  pest.socket._receiver.removeAllListeners("conclude");      // (inside `ws`: what answers a goodbye)
+  send(boss, { type: "remove", seat: 1 });
+  await until(() => pest.errors.includes("online.err.removed"));
+  send(pest, { type: "back" });
+  await sleep(100);                                           // (no answer to wait for: the server is done talking to them)
+  check(server.rooms.get(boss.code).game.state.seats[1] === "away",
+        "a removed player who stays connected cannot take the seat back");
+
+  // ---- A room everybody has left is thrown away at once, even in the middle of a game ----
+  send(boss, { type: "leave" });
+  check(await until(() => !server.rooms.has(boss.code)), "a room everybody has left is gone at once");
+
   // ---- A connection that stops answering pings is closed ----
   const ghost = await connect(port);
   send(ghost, { type: "ping" });
@@ -516,6 +560,34 @@ async function main() {
     if (i % 10 === 9) await sleep(20);                     // (slower than the flood limit)
   }
   check(await until(() => guesser.errors.includes("online.err.tooMany")), "an address trying too many rooms is told to wait");
+
+  // ---- Addresses: the limits count what Cloudflare says, not what the visitor writes ----
+  check(limitKey("81.2.69.142") === "81.2.69.142" && limitKey("::ffff:81.2.69.142") === "::ffff:81.2.69.142", "limitKey: IPv4 stays as it is");
+  check(limitKey("2001:0DB8:1:2:3:4:5:6") === "2001:db8:1:2" && limitKey("2001:db8:1:2::9") === "2001:db8:1:2" &&
+        limitKey("2001:db8::9") === "2001:db8:0:0" && limitKey("::1") === "0:0:0:0",
+        "limitKey: IPv6 addresses of one home count as one");
+  let refusals = 0;
+  for (let i = 0; i < 65; i++) {                             // (60 tries a minute are allowed: see the top)
+    const liar = await connect(port, null, { "cf-connecting-ip": "81.2.69.142", "x-forwarded-for": `10.0.0.${i}` });
+    send(liar, { type: "join", code: "ZZZZ", name: "Liar" });
+    await until(() => liar.errors.length);
+    if (liar.errors[0] === "online.err.tooMany") refusals++;
+    liar.socket.terminate();
+  }
+  check(refusals === 5, "making up an X-Forwarded-For address does not dodge the limit");
+
+  // ---- Rooms per address ----
+  const maker = { "cf-connecting-ip": "81.2.69.143" }, makers = [];
+  for (let i = 0; i < 16; i++) {
+    makers.push(await connect(port, null, maker));
+    send(makers[i], { type: "create", name: "Maker" });
+    await until(() => makers[i].code || makers[i].errors.length);
+  }
+  check(makers[14].code && makers[15].errors[0] === "online.err.busy", "one address can only have so many rooms at once");
+  const neighbour = await connect(port, null, { "cf-connecting-ip": "81.2.69.144" });
+  send(neighbour, { type: "create", name: "Neighbour" });
+  check(await until(() => neighbour.code), "...and others can still make theirs");
+  for (const c of [...makers, neighbour]) c.socket.terminate();
 
   // ---- Feedback reports ----
   const r = cleanReport({ kind: "bug", text: "  It froze\u0007 \r\nafter a close  ",
@@ -560,7 +632,7 @@ async function main() {
   // ---- The server stops: everyone is told why ----
   await server.shutdown();
   check(pia.errors.includes("online.err.restart") && pia.closedWith === 1012, "when the server stops, every player is told it restarted");
-  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, ghost, guesser, reporter]) c.socket.terminate();
+  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, boss, pest, ghost, guesser, reporter]) c.socket.terminate();
   console.log(failures ? `${failures} FAILED` : "server tests passed");
   process.exit(failures ? 1 : 0);
 }
