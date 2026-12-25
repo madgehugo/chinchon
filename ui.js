@@ -1335,9 +1335,10 @@ function levelStats() {
   return stats.levels[state.cpuMode];
 }
 
-// Every card in every hand, in order: at the end of a round this is different for
-// every deal, so it tells "this round" apart from "a round already counted"
-const tableFingerprint = () => state.hands.map(hand => hand.map(cardKey).join("")).join("|");
+// Every card in every hand: at the end of a round this is different for every deal, so it
+// tells "this round" apart from "a round already counted". The keys are sorted, because you
+// may still rearrange your hand after the round (Sort hand, dragging): it is the same round.
+const tableFingerprint = () => state.hands.map(hand => hand.map(cardKey).sort().join("")).join("|");
 
 // Called by render(): count what has just finished, once
 function recordStats() {

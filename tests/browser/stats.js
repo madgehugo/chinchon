@@ -39,6 +39,12 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   check(s && s.rounds === 1 && s.closes === 0 && s.games === 0, 'a round the CPU closed counts once');
   await reload();
   check((await hard()).rounds === 1, 'a reload of the finished round does not count it again');
+  await page.evaluate(() => {
+    state.showResults = false;
+    act('order', state.hands[0].map(cardKey).reverse());
+    document.getElementById('sort-btn').click();
+  });
+  check((await hard()).rounds === 1, '...nor does rearranging or sorting your hand after it');
 
   // Next round: you close with no unmatched cards (-10)
   await page.evaluate(() => act('next'));
