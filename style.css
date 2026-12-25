@@ -64,6 +64,8 @@
   --font-serif: ui-serif, Georgia, "Times New Roman", serif;
   --fs-xs: .72rem;  --fs-sm: .85rem;  --fs-md: 1rem;  --fs-lg: 1.2rem;  --fs-xl: 1.6rem;
 
+  --table-w: 960px;        /* widest the table, the top bar and the bars under the table get */
+
   /* Card sizes */
   --card-w: 64px;          /* card size lives in one place, so   */
   --card-h: 96px;          /* resizing the whole game is easy    */
@@ -87,6 +89,7 @@ html, body { overscroll-behavior: none; }
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;      /* dvh: the height left when a phone browser shows its bars (older browsers skip this line and keep 100vh) */
   /* side gutter of at least 16px, and more where a phone has a notch. env(safe-area-inset-*)
      is the space the phone's notch, rounded corners and home bar take; it is 0 elsewhere
      (and only filled in because index.html's viewport says viewport-fit=cover). */
@@ -107,7 +110,7 @@ body {
 
 /* ---------- Top bar: title, round, panel buttons ---------- */
 #topbar {
-  width: min(960px, 100%);
+  width: min(var(--table-w), 100%);
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 0 10px;
 }
@@ -175,7 +178,7 @@ h1 {
     "left  center right"
     "bottom bottom bottom";
   gap: 12px;
-  width: min(960px, 100%);
+  width: min(var(--table-w), 100%);
   height: min(680px, 80vh);
   padding: 16px;
   border-radius: 28px;
@@ -510,7 +513,7 @@ h1 {
 /* How often the draw pile may still be reshuffled: a small icon and the number (the words are
    in its tooltip, see renderPiles) */
 #reshuffle-label { display: inline-flex; align-items: center; gap: 4px; }
-#reshuffle-label .ui-icon { width: 1.25em; height: 1.25em; }
+#reshuffle-label .ui-icon { width: 1.35em; height: 1.35em; }
 /* How many cards a pile holds: a round badge on the top-right corner of the pile
    (renderPiles adds it). The slot is the reference point for its position. */
 #draw-slot, #discard-slot { position: relative; }
@@ -695,7 +698,7 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 
 /* ---------- Under the table: play buttons, re-entry bar, hints ---------- */
 #analysis {
-  width: min(960px, 100%);
+  width: min(var(--table-w), 100%);
   margin-bottom: 20px;
   padding: 10px 16px;
   background: var(--glass-soft);
@@ -706,7 +709,7 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 }
 
 /* The play buttons, centred under your hand */
-#actions { width: min(960px, 100%); display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0 12px; }
+#actions { width: min(var(--table-w), 100%); display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0 12px; }
 #actions button { margin: 0; min-width: 9em; }
 
 /* ---------- Sheets: panels that slide in from the right (from the bottom on a phone) ----------
@@ -777,7 +780,7 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 #reentry button, #deck-confirm button { margin: 0; white-space: nowrap; }   /* long Spanish labels must not wrap inside the button */
 /* Online: the connection dropped and is being tried again (a bar like the re-entry one, in red) */
 #conn-bar {
-  width: min(960px, 100%);
+  width: min(var(--table-w), 100%);
   margin-bottom: 12px; padding: 10px 14px;
   font-size: var(--fs-sm); font-weight: 600; text-align: center;
   background: var(--bad-soft);
@@ -821,7 +824,7 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
    a request to pause the game or a paused game (with its buttons), and the host's request
    to change the rules (.rules-ask: also in the room panel) */
 #turn-bar, #away-bar, #pause-bar, .rules-ask {
-  width: min(960px, 100%);
+  width: min(var(--table-w), 100%);
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
   margin-bottom: 12px; padding: 10px 14px;
   font-size: var(--fs-sm); font-weight: 600; text-align: center;
@@ -1062,7 +1065,7 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
    over the results; the panels then get room at the bottom (--coach-h, its height, set by
    renderTutorial) so it hides none of their buttons. */
 #tutorial-offer {
-  width: min(960px, 100%);
+  width: min(var(--table-w), 100%);
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px;
   margin-bottom: 12px; padding: 10px 14px;
   font-size: var(--fs-sm); font-weight: 600;
@@ -1133,6 +1136,32 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   #table { height: min(720px, 84vh); }
 }
 
+/* ---------- Tablets and tall windows: bigger still, and a table that fills the height ---------- */
+@media (min-width: 721px) and (min-height: 1000px) {
+  :root {
+    --table-w: 1100px;
+    --card-w: 78px;    --card-h: 117px;  --card-overlap: -38px;  --side-overlap: -78px;
+    --human-w: 104px;  --human-h: 156px;
+    --pile-w: 104px;   --pile-h: 156px;
+  }
+  #table { height: min(900px, 84vh); }
+  .seat-name, #status { font-size: 1rem; }
+  .pile-label { font-size: var(--fs-sm); }
+}
+/* Held upright, the table takes all the height the bar and the buttons leave: flex: 1 lets
+   it grow inside the body, which is a column at least as tall as the window */
+@media (min-width: 721px) and (min-height: 1000px) and (orientation: portrait) {
+  #table { flex: 1 0 auto; height: auto; max-height: 1260px; }
+}
+/* ...and the largest tablets have room for cards a size up */
+@media (min-width: 1000px) and (min-height: 1250px) and (orientation: portrait) {
+  :root {
+    --card-w: 88px;    --card-h: 132px;  --card-overlap: -42px;  --side-overlap: -86px;
+    --human-w: 122px;  --human-h: 183px;
+    --pile-w: 122px;   --pile-h: 183px;
+  }
+}
+
 /* ---------- Short windows (a laptop, or a browser window that is not very tall) ----------
    The table is 80% of the window's height, and below about 740px that is too little for
    the piles and the status line between a CPU across the table and your hand: they
@@ -1161,7 +1190,8 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   :root {
     --card-w: 38px;   --card-h: 57px;   --card-overlap: -22px;
     --human-w: 54px;  --human-h: 81px;  --human-overlap: -20px;  --human-spread: -4px;
-    --pile-w: 56px;   --pile-h: 84px;
+    /* the piles grow with the height of the screen (vh = 1% of it), between 56 and 76px wide */
+    --pile-w: clamp(56px, 9vh, 76px);  --pile-h: calc(var(--pile-w) * 1.5);
     --side-overlap: -38px;
   }
   #topbar { padding: 8px 0 6px; gap: 8px; }
@@ -1181,6 +1211,8 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
     padding: 8px 6px;
     border-width: 5px;
     border-radius: 18px;
+    /* fill the screen: grow into the height the bar and the buttons leave, never below 470px */
+    flex: 1 0 auto;
     height: auto;
     min-height: 470px;
   }
@@ -1209,4 +1241,61 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   #scoreboard .col-status { display: none; }
   .panel { padding: 12px 12px 8px; }
   .panel-buttons { bottom: -8px; margin: 0 -12px -8px; padding: 10px 12px; }
+}
+
+/* ---------- A phone held sideways ----------
+   Very little height, so everything that was stacked goes side by side: the play buttons in
+   a column at the right edge, each name beside (or right above) small cards, the status line
+   next to the piles. The store apps stay upright on a phone, so this is for the browser.
+   It comes last because it must win over the phone and short-window sizes above. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --card-w: 30px;   --card-h: 45px;   --card-overlap: -20px;
+    --human-w: clamp(48px, 15vh, 60px);  --human-h: calc(var(--human-w) * 1.5);  --human-spread: -4px;
+    --pile-w: clamp(46px, 14vh, 58px);   --pile-h: calc(var(--pile-w) * 1.5);
+    --buttons-w: 116px;                  /* the column of play buttons */
+  }
+  body { padding-right: calc(var(--buttons-w) + 20px + env(safe-area-inset-right, 0px)); }
+  /* the bar keeps the whole width, over the buttons' column too */
+  #topbar { padding: 4px 0; align-self: flex-start; width: calc(100% + var(--buttons-w) + 8px); }
+  .brand { flex-direction: row; align-items: center; gap: 8px; }
+  h1 { font-size: 1.15rem; }
+  .tools button.icon, #online-top { min-width: 36px; min-height: 36px; }
+  #table {
+    flex: 1 0 auto; height: auto; min-height: 262px; margin-bottom: 8px;
+    grid-template-columns: 108px 1fr 108px;
+    gap: 6px; padding: 5px 8px;
+    border-width: 5px; border-radius: 18px;
+  }
+  .seat { gap: 5px; }
+  .seat::before { inset: -5px -8px; }
+  .seat-name { font-size: .68rem; gap: 5px; }
+  .avatar { width: 20px; height: 20px; font-size: 12px; }
+  /* across the table and you: the name to the left of the cards */
+  .seat:not(.side) { flex-direction: row; }
+  .seat:not(.side) .seat-name { flex: none; }
+  /* your cards share the row with your name (about 110px), so spread over what it leaves */
+  #seat-0 .hand .card + .card {
+    margin-left: clamp(calc(var(--human-w) * -0.75),
+                       calc((100cqw - 116px - var(--hand-n, 7) * var(--human-w)) / max(1, var(--hand-n, 7) - 1)),
+                       var(--human-spread));
+  }
+  /* at the sides: the name above a flat row of cards, instead of a tall stack */
+  .seat.side .seat-name { flex-direction: row; padding: 3px 4px 3px 3px; border-radius: var(--r-pill); text-align: left; }
+  .seat.side .hand { flex-direction: row; justify-content: center; min-height: 0; }
+  .seat.side .hand .card + .card { margin-top: 0; margin-left: var(--card-overlap); }
+  /* the piles, with the reshuffles left beside them and the status line to their right */
+  #centre { flex-direction: row; gap: 10px; }
+  #piles { flex: none; gap: 14px; padding: 4px 8px; }
+  #draw-pile { flex-direction: row-reverse; }
+  #reshuffle-label.warn { display: none; }     /* (the status line says it too, and there is no room) */
+  #status { flex: 0 1 auto; min-width: 0; font-size: .74rem; padding: 5px 9px; }
+  /* the play buttons: fixed to the window's right edge, above its bottom corner */
+  #actions {
+    position: fixed; z-index: 5;
+    right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    width: var(--buttons-w); margin: 0;
+    flex-direction: column; flex-wrap: nowrap;
+  }
+  #actions button { width: 100%; min-width: 0; flex: none; padding: 8px 6px; font-size: var(--fs-sm); }
 }
