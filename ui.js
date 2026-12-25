@@ -116,6 +116,9 @@ const ICON_SPRITE = `
     <path d="M12 11v6"/>
     <circle cx="12" cy="7.6" r=".6" fill="currentColor"/>
   </symbol>
+  <symbol id="ico-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.2 4-2.8M13.5 9.8c1-1.6 2.2-2.8 4-2.8H21M18 4l3 3-3 3M18 14l3 3-3 3"/>
+  </symbol>
   <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
     <path d="M6 6l12 12M18 6L6 18"/>
   </symbol>
@@ -412,12 +415,17 @@ function renderPiles() {
     drawSlot.innerHTML = '<div class="pile-empty"></div>';
   }
   document.getElementById("draw-label").textContent = t("pile.draw");
-  // How many more times the deck can be refilled (nothing shown when there is no limit),
-  // or, once it is used up, a warning that drawing from it ends the round
+  // How many more times the deck can be refilled, as an icon and a number (nothing when there
+  // is no limit); or, once it is used up, a warning that drawing from it ends the round
   const left = reshufflesLeft();
-  document.getElementById("reshuffle-label").textContent =
-    deckIsFinished() ? t("pile.endsRound") : left === null ? "" : t("pile.reshuffles", { n: left });
-  document.getElementById("reshuffle-label").classList.toggle("warn", deckIsFinished());
+  const label = document.getElementById("reshuffle-label");
+  const inWords = left === null || deckIsFinished() ? "" : t("pile.reshuffles", { n: left });
+  if (deckIsFinished()) label.textContent = t("pile.endsRound");
+  else label.innerHTML = inWords &&
+    `<svg class="ui-icon" aria-hidden="true"><use href="#ico-shuffle"/></svg>` +
+    `<span aria-hidden="true">${left}</span><span class="sr-only">${inWords}</span>`;
+  label.title = inWords;                         // the tooltip says what the number means
+  label.classList.toggle("warn", deckIsFinished());
 
   // Discard pile: show only the TOP card, face-up
   if (state.discardPile.length > 0) {
