@@ -56,6 +56,17 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   s = await hard();
   check(s.games === 1 && s.rounds === 3, 'a reload of the finished game does not count it again');
 
+  // Your own Chinchón scores no points (null): it wins the game, and leaves the best and average alone
+  const pointsBefore = s.points;
+  // (a best of 3 for this: null counts as 0 in JS, so it would beat a 3 but not the -10)
+  await page.evaluate(() => { stats.levels.hard.best = 3; newGame(1); });
+  await closeWith(0, ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'e12']);
+  s = await hard();
+  check(s.chinchons === 1 && s.wins === 1 && s.games === 2 && s.rounds === 4, 'your Chinchón is counted, as a win');
+  check(s.best === 3 && s.points === pointsBefore, '...and does not touch your best round or your points');
+  await page.evaluate(() => { state.showResults = false; setScoresOpen(true); });
+  check(await page.locator('#record-body td').nth(3).textContent() === (pointsBefore / 3).toFixed(1), '...nor your average');
+
   // The Scores sheet shows it, in both languages, without overflowing a phone screen
   await page.evaluate(() => { state.showResults = false; setScoresOpen(true); });
   check((await page.locator('#record-body tr').count()) === 2, 'the record table has a header and one level');

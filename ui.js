@@ -1227,8 +1227,12 @@ function recordStats() {
   if (stats.lastRound !== mark && state.roundDetail && state.roundDetail[0]) {
     const s = levelStats(), pts = result.points[0];
     s.rounds++;
-    s.points += pts;
-    if (s.best === null || pts < s.best) s.best = pts;
+    // Your own Chinchón ends the game and scores no points (null), so it is left out of the
+    // average and the best round. (In JS null counts as 0 in sums and comparisons: null < 3 is true.)
+    if (pts !== null) {
+      s.points += pts;
+      if (s.best === null || pts < s.best) s.best = pts;
+    }
     if (result.closer === 0) {
       s.closes++;
       if (result.chinchon) s.chinchons++;
@@ -1258,7 +1262,8 @@ function renderRecord() {
   const rows = levels.map(level => {
     const s = stats.levels[level];
     for (const key of ["closes", "perfect", "chinchons"]) all[key] += s[key];
-    const avg = s.rounds ? (s.points / s.rounds).toFixed(1) : "–";
+    const scored = s.rounds - s.chinchons;              // the rounds that gave you points (see recordStats)
+    const avg = scored ? (s.points / scored).toFixed(1) : "–";
     return `<tr><td>${t(`level.${level}`)}</td><td>${s.wins} / ${s.games}</td>` +
            `<td>${s.rounds}</td><td>${avg}</td><td>${s.best === null ? "–" : s.best}</td></tr>`;
   }).join("");
