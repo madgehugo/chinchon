@@ -1,19 +1,60 @@
-# CPU experiments: what was tried and did not help
+# CPU experiments: what was tried, and what helped
 
-The CPU levels in `ai.js` are built on two strategies: `greedy` (points right now) and `smart`
-(expected cost after the next draw), plus `finish` (`smart` with end-of-deck rules). Many ideas
-for a stronger CPU were benchmarked against `smart` and **none beat it**. This file keeps the
-results so they are not re-run without a new idea. The code for the experiments was removed to
-keep `ai.js` short; it is in the git history up to commit `e8550f9` (look for `AWARE`, `RISK`,
-`MC`, `denialRisk` and the `closeBonus` / `perfectBonus` / `denyWeight` / `waitProb` settings in
-`ai.js` there). The opponent-modelling strategy `model` is in commit `588aa48` (below).
-
-A real improvement probably needs deeper search, which costs much more computing time per move.
-A simple opponent model was tried too (see "Opponent modelling" below) and did not help. A rollout idea would need a rollout policy close to `smart`'s strength.
+The CPU levels in `ai.js` are built on `greedy` (points right now), `smart` (expected cost after the
+next draw), `finish` (`smart` with end-of-deck rules) and `planner` (what a hand is worth for the whole
+round), which the hard CPUs use. Before `planner`, many ideas for a stronger CPU were benchmarked
+against `smart` and **none beat it**. This file keeps the results so they are not re-run without a new
+idea. The code for the failed experiments was removed to keep `ai.js` short; it is in the git history
+up to commit `e8550f9` (look for `AWARE`, `RISK`, `MC`, `denialRisk` and the `closeBonus` /
+`perfectBonus` / `denyWeight` / `waitProb` settings in `ai.js` there). The opponent-modelling strategy
+`model` is in commit `588aa48` (below).
 
 How to read the tables: lower points are better. "A - B" is A's average points per round minus
 B's, so **negative = A is better**. "se" is the standard error of the difference; a difference
 under about two standard errors is noise. See README.md, "Testing", for how the benchmarks work.
+
+## What worked: `planner`
+
+**The idea.** `smart` minimises the points it holds after one more draw. What decides games is how the
+round ends: my points *minus the others'*. `planner` gives each hand that value and otherwise looks one
+draw ahead like `smart`. The values come from dynamic programming over every 7-card hand and own turn
+(`tools/train/solve.c`): from the last turn backwards, with the chance that somebody closes and the points
+the others then hold measured in simulated rounds. A small neural network fitted to them is what ships.
+
+**Results**, one `planner` against `finish` (the old hard level), whole games, laying off on, 2
+reshuffles. "Simulator" is a fast C copy of the game with exactly the shipped coefficients (about 100,000
+games, se about 0.13); the others are
+`tools/gamebench.js` in the real game (800 to 4,000 games, se 0.6 for the first and 1.1 to 1.6 for the rest).
+
+| Table | Fair share | 40 cards, simulator | 40 cards, `gamebench.js` | 48 cards, simulator | 48 cards, `gamebench.js` |
+| --- | --- | --- | --- | --- | --- |
+| 2 players | 50% | 54.7% | 54.7% | 57.8% | 57.2% |
+| 3 players | 33.3% | 39.0% | 38.6% | 42.5% | 44.1% |
+| 4 players | 25% | 28.9% | 28.5% | 32.7% | 32.8% |
+
+Without laying off and with 5 reshuffles it is as good or slightly better (simulator: 55.5%, 39.2%, 29.9% with 40 cards).
+
+**Why earlier work missed it.** With 4 players and 40 cards, `planner` wins 28.9% of games while its
+average points per round are the same as `finish`'s (+0.02 se 0.02). `bench.js` would have called that "no
+gain": it does not show that closing sooner costs the *others* points. Judge ideas by `gamebench.js`.
+
+**Choices made along the way** (simulator, share of games won; se 0.1 to 0.2):
+
+| Choice | Result |
+| --- | --- |
+| How much the others' points count, 2 players | 0: 53.3%, 0.5: 54.1%, **1**: 54.7%; more is worse |
+| The same, 3 and 4 players | **1.5** slightly better than 1 |
+| Not closing when waiting looks better | WORSE: 53.3% rather than 54.8% (2 players), 19% rather than 27% (4 players) |
+| Value of a Chinchón 30, 60 or 100 | no difference for 2 players (54.7%, 54.8%, 54.6%) |
+| Allowing for which cards get offered (`offerOdds`), 4 players | 27.0% without, 27.4% with (first pass) |
+| Measuring again with `planner` at the table (more passes), 4 players | 27.2% -> 30.3% |
+| The full table instead of the network (40 cards) | 55.1%, 39.6%, 30.1%: the network loses 0.4 to 0.6, and 1.2 with 4 players (0.7 of it because the full table was tested with the memory below) |
+| A linear formula of 10 features instead of the network | 53.8%, 37.9%, 28.4%: clearly weaker |
+
+**Left out: remembering reshuffled cards.** After a reshuffle the draw pile holds only cards that were
+on the discard pile, so a player with a good memory knows which cards can still come. That is worth
++0.7 points of win share with 4 players and 40 cards, and nothing with 2 or 3 (the pile hardly ever
+runs out). It needs a new field in `state`, which would discard everybody's saved game.
 
 ## Tuning settings for `smart` (4 players)
 
@@ -187,5 +228,5 @@ not kept. A stronger opponent model would need a better guess than these hand-se
 
 ## What was kept: `finish` (end-of-deck rules)
 
-`finish` is `smart` plus three rules for when the deck runs out under the reshuffle limit. It is
-the base of the medium and hard levels; its results are in the comment above `FINISH` in `ai.js`.
+`finish` is `smart` plus three rules for when the deck runs out under the reshuffle limit. It was
+the hard level (and the base of medium) before `planner`, which uses its rules at the end of the deck; its results are in the comment above `FINISH` in `ai.js`.

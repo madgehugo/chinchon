@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, ai.js, game.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -66,15 +66,22 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 
 ## CPU tuning: what was already tried
 
-`ai.js` has `greedy` ("simple"), `smart` (expected cost after the next draw) and `finish` (`smart` plus end-of-deck
-rules for the reshuffle limit, which only change moves when the deck runs out; results above `FINISH`). Hard is
-`finish`; medium is `finish` with mistakes. Many ideas were benchmarked and none beat plain `smart`: tuning settings
+`ai.js` has `greedy` ("simple"), `smart` (expected cost after the next draw), `finish` (`smart` plus end-of-deck
+rules for the reshuffle limit, which only change moves when the deck runs out; results above `FINISH`) and `planner`.
+Hard is `planner`; medium is `planner` with mistakes; easy is `greedy` with mistakes. `planner` looks one draw ahead like `smart`, but judges hands by their
+value for the whole round (my points minus the others'), worked out by dynamic programming in `tools/train/` and
+shipped as a small fitted network in `hand_values.js` (GENERATED: remake it with `tools/train/README.md`, for instance after a
+change to the closing or scoring rules, and do not edit it by hand). It is the first idea to win clearly more games.
+
+**Judge ideas by games won (`gamebench.js`), not by points per round (`bench.js`):** closing sooner costs the others points
+and can win games while a player's own average hardly moves. Several earlier ideas were judged by points alone.
+
+Before `planner`, many ideas were benchmarked and none beat plain `smart`: tuning settings
 (close bonus, perfect bonus, denial of known cards, take margins, waiting to close), combinations of them, round-length
 awareness, game-risk awareness, deeper search, Monte Carlo rollouts and a simple opponent model (from what each player took, passed on and threw;
 commit `588aa48`), at 2, 3 and 4 players. The results are in
 `CPU_EXPERIMENTS.md`, and the experiment code was removed from `ai.js` (it is in git history up to `e8550f9`). Do not
-re-run those without a new idea. A real improvement probably needs deeper search or a better-fitted opponent model; a rollout idea
-would need a rollout policy close to `smart`'s strength.
+re-run those without a new idea. What was tried and left out of `planner` (waiting to close, remembering reshuffled cards) is there too.
 
 Benchmark with `tools/bench.js`; the harness rotates seats and the starting player because an earlier version without
 that rotation gave a false advantage to whoever started. It also deals each hand twice with the two sides in swapped
@@ -83,7 +90,8 @@ seats (seeded shuffle via `setRandom`; the browser keeps `Math.random`), which c
 (independent deals, no pairing; se about 0.21). Shuffles and CPU mistake rolls come from seeded streams in benchmarks,
 so runs are repeatable: a refactor that must not change CPU play should leave bench output byte-for-byte identical.
 `bench.js` and `gamebench.js` take `--jobs N` and `--reshuffles N`; `bench.js` also takes `--players N` (2-4);
-`gamebench.js` also takes `--rounds N` and `--reentries N` (the game settings). Benchmark on both decks (`48` after the
+`gamebench.js` also takes `--rounds N` and `--reentries N` (the game settings). Both take `--layoff auto` (the browser's
+default; the tools' is none). Benchmark on both decks (`48` after the
 two strategies) when a change could depend on deck size. Game-level ideas need `tools/gamebench.js` (whole games, one
 A against a field of B's), since `bench.js` plays single rounds with all totals at 0.
 

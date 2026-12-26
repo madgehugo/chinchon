@@ -22,7 +22,7 @@ const CPU_MODES = {
 
 // Chance (0 to 1) that a CPU makes a deliberate mistake on a decision (where to
 // draw from, what to discard). Easy plays "greedy" with mistakes; medium plays
-// "finish" with fewer mistakes. Hard never makes one. Medium's value was tuned
+// "planner", as hard does, but with mistakes. Hard never makes one. Medium's value was tuned
 // with tools/bench.js (results in the comment above STRATEGIES.easy).
 const EASY_MISTAKE_CHANCE   = 0.25;
 const MEDIUM_MISTAKE_CHANCE = 0.16;
@@ -38,7 +38,8 @@ const MEDIUM_MISTAKE_CHANCE = 0.16;
      chooseDiscard(p) -> index of the card to throw away (hand has 8 cards)
    cpuTurn() calls them in that order. Adding a new CPU level is just adding
    another entry to STRATEGIES. The three levels shown to the player (easy,
-   medium, hard) are built from the base strategies greedy, smart and finish.
+   medium, hard) are built from the base strategies greedy (easy) and planner
+   (medium and hard); planner falls back on finish, a refinement of smart.
    --------------------------------------------------------- */
 
 // Tunable settings for the "smart" strategy. tools/bench.js can override them for
@@ -201,8 +202,8 @@ const STRATEGIES = {
 //   reshuffles      0              1              2              5 (default)
 //   40-card deck   -0.03 se 0.02  -0.02 se 0.02   0.00 se 0.02  +0.02 se 0.02
 //   48-card deck   -0.02 se 0.01  -0.01 se 0.01  -0.01 se 0.01  -0.02 se 0.01
-// Never measurably worse and slightly better when the deck runs out often, so hard and
-// medium are built on it: the gain is small because these moments are rare and short.
+// Never measurably worse and slightly better when the deck runs out often, so planner
+// uses its rules at the end of the deck. The gain is small because these moments are rare and short.
 // lastDraws 1 (switch to "points now" one turn earlier) was WORSE: +0.25 se 0.04 on the
 // 40-card deck with 0 reshuffles, no difference elsewhere.
 // (FINISH's rules never act at 2 players: the 25-card draw pile does not run out.)
@@ -244,6 +245,148 @@ STRATEGIES.finish = {
   },
 };
 
+/* ---------------------------------------------------------
+   PLANNER: play for how the round will END (hard; medium with mistakes)
+   ---------------------------------------------------------
+   smart asks "how many points will I hold after one more draw?". What counts is something
+   else: how many points I end the round with, compared with the others, and that depends on
+   who closes first. So planner gives each 7-card hand a VALUE: the points I can expect to end
+   the round with, minus the others' (lower = better), if I hold this hand at this moment.
+
+   Where the values come from: they were worked out beforehand, backwards from the last turn
+   (dynamic programming), for every possible hand: 18.6 million with 40 cards, 73.6 million
+   with 48. That table is far too big for a web page, so a small neural network was fitted to
+   it, and only its coefficients (HAND_MODEL in hand_values.js) are shipped. The programs that
+   made them are in tools/train/. Nothing is learned while you play.
+
+   A decision then takes one step of looking ahead, like smart's, with these values instead of
+   the points. Like the other strategies it uses only what player p can see.
+   Closing: always when allowed, like smart (waiting for a better close made it worse).
+   Results against finish (the old hard level) are in CPU_EXPERIMENTS.md.
+   --------------------------------------------------------- */
+const PLANNER = {
+  chinchonValue: 60,   // how much a Chinchón is worth, in points
+};
+
+// The table for a decision by a player now: the numbers for this deck and this many players
+const plannerTable = () => HAND_MODEL[DECK_SIZE].tables[activePlayers().length];
+// How many turns each player has had this round: 0 during the first lap
+const ownTurn = () => Math.floor(state.turns / activePlayers().length);
+// The values cover this many turns of a round. Rounds hardly ever last longer; planner then plays
+// like finish (which also makes sure that a round cannot go round in circles).
+const PLANNED_TURNS = 11;
+
+// Add the numbers of `row` to those of `sums`, times `factor` (sums += factor * row in R or NumPy)
+function addRow(sums, row, factor = 1) {
+  for (let i = 0; i < sums.length; i++) sums[i] += factor * row[i];
+}
+
+// The network, up to its last layer: what it "sees" in a 7-card hand, as a short list of numbers.
+// Layer 1 looks at one suit at a time: which numbers I hold in that suit (runs), and which
+// numbers I hold in any suit (groups). The four suits are treated alike and added up, because
+// swapping two suits never changes what a hand is worth. Layer 2 combines the results.
+// Between layers every negative number becomes 0 (a "ReLU"): that is what lets a network
+// describe more than straight lines.
+function computeSignals(hand) {
+  const model = HAND_MODEL[DECK_SIZE];
+  const shared = [...model.suitBias];                         // from the numbers held in any suit
+  const perSuit = SUITS.map(() => shared.map(() => 0));       // from the numbers held in each suit
+  for (const card of hand) {
+    const rank = rankIndex(card);
+    addRow(shared, model.numberWeights[rank]);
+    addRow(perSuit[SUITS.indexOf(card.suit)], model.suitWeights[rank]);
+  }
+
+  const signals = [...model.mixBias];
+  shared.forEach((fromNumbers, i) => {
+    let sum = 0;
+    for (const suit of perSuit) sum += Math.max(0, suit[i] + fromNumbers);
+    addRow(signals, model.mixWeights[i], sum);
+  });
+  addRow(signals, model.mixWeights[shared.length], pointsOf(hand));   // the unmatched points are an input too
+  return signals.map(x => Math.max(0, x));
+}
+
+// What the functions below need to know about a 7-card hand: { points, chinchon, signals }.
+// Remembered, as evalSummary does in rules.js: looking ahead meets the same hands over and over.
+const plannerCache = new Map();
+function handFacts(hand) {
+  const key = DECK_SIZE + " " + handKey(hand);
+  let facts = plannerCache.get(key);
+  if (facts === undefined) {
+    facts = { points: pointsOf(hand), chinchon: isSingleSuitRun(hand), signals: computeSignals(hand) };
+    if (plannerCache.size > 50000) plannerCache.clear();      // keep memory bounded
+    plannerCache.set(key, facts);
+  }
+  return facts;
+}
+
+// The value of holding a 7-card hand after own turn number `turn` (lower = better), given its
+// facts. The last layer is a weighted sum, with its own weights for every turn: a hand full of
+// promising pairs is worth more early in a round than late.
+function handValue({ points, chinchon, signals }, turn, table) {
+  if (chinchon) return -PLANNER.chinchonValue;
+  const weights = table.output[turn];                         // one per signal, then one for the points, then a constant
+  let value = weights[signals.length] * points + weights[signals.length + 1];
+  for (let i = 0; i < signals.length; i++) value += weights[i] * signals[i];
+  return value;
+}
+
+// The value of holding these 8 cards on own turn `turn`: the best I can do with them,
+// which is to close or to throw a card and play on
+function valueOfEight(hand8, turn, table) {
+  let best = Infinity;
+  for (let i = 0; i < hand8.length; i++) {
+    const facts = handFacts(hand8.filter((card, j) => j !== i));
+    best = Math.min(best, handValue(facts, turn, table));
+    if (turn > 0 && facts.points <= MAX_UNMATCHED_TO_CLOSE) {  // nobody closes in the first lap
+      best = Math.min(best, (facts.points === 0 ? CLOSE_BONUS : facts.points) - table.othersIfIClose[turn]);
+    }
+  }
+  return best;
+}
+
+// The value of keeping `hand7` once I have thrown a card on own turn `turn`. Two things can happen:
+//   * somebody closes before I play again: I pay my leftovers (less what I can lay off);
+//   * nobody does: I see the card on the discard pile, and take it if it is better than an
+//     average card from the deck. offerOdds says how likely each number is to be there
+//     (players throw high cards more often).
+function valueAfterDiscard(hand7, turn, pool, table) {
+  if (pool.length === 0) return handValue(handFacts(hand7), turn, table);
+  const next = pool.map(card => valueOfEight([...hand7, card], turn + 1, table));
+  const fromDeck = next.reduce((a, b) => a + b, 0) / next.length;
+  let sum = 0, odds = 0;
+  pool.forEach((card, i) => {
+    const w = table.offerOdds[rankIndex(card)];
+    sum += w * Math.min(next[i], fromDeck);
+    odds += w;
+  });
+  const risk = table.closeRisk[turn];
+  const ifClosed = table.kept * pointsOf(hand7) - table.othersIfTheyClose[turn];
+  return risk * ifClosed + (1 - risk) * sum / odds;
+}
+
+STRATEGIES.planner = {
+  ...STRATEGIES.finish,
+  chooseSource(p) {
+    const turn = ownTurn();
+    if (state.discardPile.length === 0 || deckIsFinished() || turn >= PLANNED_TURNS) {
+      return STRATEGIES.finish.chooseSource(p);
+    }
+    const hand = state.hands[p], table = plannerTable();
+    const pool = drawableCards(p, hand);
+    const drawn = pool.reduce((sum, card) => sum + valueOfEight([...hand, card], turn, table), 0) / pool.length;
+    return valueOfEight([...hand, topDiscard()], turn, table) < drawn ? "discard" : "deck";
+  },
+  chooseDiscard(p) {
+    const turn = ownTurn();
+    if (drawsLeft(p) <= FINISH.lastDraws || turn >= PLANNED_TURNS) return STRATEGIES.finish.chooseDiscard(p);
+    const hand = state.hands[p], table = plannerTable(), pool = unseenCards(p, hand);
+    const values = hand.map((_, i) => valueAfterDiscard(hand.filter((card, j) => j !== i), turn, pool, table));
+    return values.indexOf(Math.min(...values));
+  },
+};
+
 // ---- The levels ----
 
 // Wrap a strategy so that, with probability `chance`, it makes a mistake when
@@ -267,16 +410,15 @@ function withMistakes(base, chance) {
 }
 
 // Benchmarked over 3,200 rounds each (2 CPUs of each level, seats and starting player
-// rotated). Average points lost per round against hard:
-//   easy   (greedy, 25% mistakes)  8.91 worse than hard
-//   medium (smart,  16% mistakes)  4.60 worse than hard (target: about half of easy's)
-// Tuning medium: 10% -> 2.75, 14% -> 3.81, 16% -> 4.60, 18% -> 4.92, 25% -> 7.82.
-// Noise is about +/-0.22, so retune only if you change the strategies.
-// (Measured when hard was plain smart; finish plays the same moves except when the
-// deck runs out, so it still holds with the default 5 reshuffles.)
+// rotated; se about 0.2). Average points lost per round against hard:
+//   easy   (greedy,  25% mistakes)  9.25 worse than hard (48 cards: 11.54)
+//   medium (planner, 16% mistakes)  4.82 worse than hard (48 cards: 5.87); target: about half of easy's
+// Tuning medium: 14% -> 4.14, 16% -> 4.82, 18% -> 5.41.
+// In whole games of two players (40 cards), hard wins 78% against medium, and medium 81% against easy.
+// Retune only if you change the strategies.
 STRATEGIES.easy   = withMistakes(STRATEGIES.greedy, EASY_MISTAKE_CHANCE);
-STRATEGIES.medium = withMistakes(STRATEGIES.finish, MEDIUM_MISTAKE_CHANCE);
-STRATEGIES.hard   = STRATEGIES.finish;  // the very same object: hard IS finish (smart + end-of-deck rules)
+STRATEGIES.medium = withMistakes(STRATEGIES.planner, MEDIUM_MISTAKE_CHANCE);
+STRATEGIES.hard   = STRATEGIES.planner;  // the very same object: hard IS planner
 
 /* ---------------------------------------------------------
    ADVICE: what the hard CPU would do in player p's place
@@ -284,7 +426,8 @@ STRATEGIES.hard   = STRATEGIES.finish;  // the very same object: hard IS finish 
    Behind the "Suggest a move" button in the Hints panel (renderAdvice in ui.js).
    The move comes straight from STRATEGIES.hard, which only uses what p can see:
    their own hand, the discard pile, and the cards others took from it.
-   The numbers in the explanation are the ones that strategy compares.
+   The numbers in the explanation are points, which mean something to a player; the strategy
+   itself compares hand values (see PLANNER).
    --------------------------------------------------------- */
 
 // What one more random card from `pool`, and then the best discard, does to a 7-card hand:
@@ -322,7 +465,10 @@ function suggestDraw(p) {
   if (deckIsFinished()) return advise(take ? "advice.lastTake" : "advice.lastStop", { pick, n: best });
   const { avg, chinchon } = outlookAfterDraw(hand, drawableCards(p, hand));
   if (!take && chinchon) return advise("advice.deckChinchon", {});
-  return advise(take ? "advice.take" : "advice.deck", { pick, n: best, avg });
+  // The numbers shown are points after this one draw, but the hard CPU looks further ahead (see
+  // PLANNER). When it goes against those numbers, the reason must say so.
+  const agrees = take ? best < avg : best > avg;
+  return advise((take ? "advice.take" : "advice.deck") + (agrees ? "" : "Plan"), { pick, n: best, avg });
 }
 
 function suggestDiscard(p) {

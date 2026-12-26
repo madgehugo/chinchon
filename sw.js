@@ -27,7 +27,7 @@ const APP_FILES = [
   "./",
   "index.html",
   "style.css",
-  "rules.js", "i18n.js", "ai.js", "game.js", "net.js", "tests.js", "sound.js", "tutorial.js", "ui.js",
+  "rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "net.js", "tests.js", "sound.js", "tutorial.js", "ui.js",
   "effects.js", "ui_online.js", "ui_feedback.js", "achievements.js", "start.js",
   "favicon.svg",
   "manifest.webmanifest",

@@ -3,7 +3,7 @@
 /* =========================================================
    tools/harness.js: run the game engine in Node (no browser)
    ---------------------------------------------------------
-   Loads the game's own files (rules.js, i18n.js, ai.js, game.js, tests.js) into a
+   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, tests.js) into a
    sandbox and replaces the page with stand-ins (loadEngine). For the tools the
    stand-ins do nothing and the timers are fake (loadGame), so a whole game (CPU
    turns included) plays out instantly; the online server (server/room.js) uses
@@ -18,7 +18,7 @@ const vm = require("vm");
 const { fork } = require("child_process");          // to start worker processes (for --jobs)
 
 const ROOT  = path.join(__dirname, "..");
-const FILES = ["rules.js", "i18n.js", "ai.js", "game.js", "tests.js"];   // same order as index.html
+const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "tests.js"];   // same order as index.html
 
 // Load the engine into a fresh sandbox. `hooks` replaces what the page would do:
 //   setTimeout / clearTimeout  the timers the engine uses for CPU turns
@@ -35,7 +35,7 @@ function loadEngine(hooks) {
 function render() { __hooks.render(); }
 function setStatus(...messages) { state.status = messages; __hooks.status(messages); }
 globalThis.__game = {
-  state, STRATEGIES, FINISH, SMART, CPU_MODES, SCORE_LIMIT, CPU_PAUSE, MIN_PLAYERS, MAX_PLAYERS,
+  state, STRATEGIES, FINISH, SMART, PLANNER, CPU_MODES, SCORE_LIMIT, CPU_PAUSE, MIN_PLAYERS, MAX_PLAYERS,
   setRandom, setDecisionRandom, makeSeededRandom, setDeckSize, deckSize: () => DECK_SIZE,
   newGame, startRound, nextRound, roundCanAdvance, everyoneReady, REACTIONS, humanDraw, humanDiscard, humanCloseWith, humanReenter,
   drawCard, discardCard, endTurn, closeRound, closeOptions, setHandOrder, sortedHand, cardKey,
@@ -69,20 +69,20 @@ function loadGame() {
 }
 
 // Turn a strategy spec such as "smart:takeMargin=-1" into a registered strategy that
-// applies those settings (from SMART or FINISH in ai.js) while it decides, then
+// applies those settings (from SMART, FINISH or PLANNER in ai.js) while it decides, then
 // puts the defaults back. A plain name ("hard") is returned as it is. Returns the name
 // to look up in g.STRATEGIES.
 function registerSpec(g, spec) {
   const [base, settings] = spec.split(":");
   if (!(base in g.STRATEGIES)) { console.error(`Unknown strategy "${base}". Known: ${Object.keys(g.STRATEGIES).join(", ")}`); process.exit(1); }
   if (!settings) return base;                               // plain level name
-  const targets = [g.SMART, g.FINISH];                      // settings objects an override may name
+  const targets = [g.SMART, g.FINISH, g.PLANNER];           // settings objects an override may name
   const overrides = [];                                     // [object, key, value]
   for (const pair of settings.split(",")) {
     const [key, value] = pair.split("=");
-    const target = targets.find(t => key in t);
-    if (!target) { console.error(`Unknown setting "${key}". Known: ${targets.flatMap(Object.keys).join(", ")}`); process.exit(1); }
-    overrides.push([target, key, Number(value)]);
+    const named = targets.filter(t => key in t);            // (chinchonValue is in two of them: set both)
+    if (!named.length) { console.error(`Unknown setting "${key}". Known: ${targets.flatMap(Object.keys).join(", ")}`); process.exit(1); }
+    for (const target of named) overrides.push([target, key, Number(value)]);
   }
   const inner = g.STRATEGIES[base];
   const wrap = (method) => (...args) => {

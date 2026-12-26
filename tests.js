@@ -155,6 +155,24 @@ function runTestsAI() {
   state.totals = [SCORE_LIMIT - 6, 0, 0, 0];
   check(cpuBestClose(0) === null, "a CPU does not close if it would go over the limit");
 
+  // planner (the hard CPUs): the value of a hand, lower = better
+  for (const size of [40, 48]) {
+    const { suitWeights, numberWeights, mixWeights, mixBias, tables } = HAND_MODEL[size];
+    const numbers = size / SUITS.length, turns = PLANNED_TURNS + 1;
+    check(suitWeights.length === numbers && numberWeights.length === numbers, `${size}-card model: one row per number`);
+    check([2, 3, 4].every(n => tables[n].output.length === turns && tables[n].closeRisk.length === turns &&
+                               tables[n].offerOdds.length === numbers &&
+                               tables[n].output.every(row => row.length === mixBias.length + 2)), `${size}-card model: complete tables`);
+    check([...suitWeights, ...numberWeights, ...mixWeights].flat().every(Number.isFinite), `${size}-card model: only numbers`);
+  }
+  const table = plannerTable(), value = (hand, turn) => handValue(handFacts(hand), turn, table);
+  const strong = [1,2,3].map(v => c(v,"oros")).concat([6,7].map(v => c(v,"copas")), [c(2,"bastos"), c(7,"bastos")]);
+  const weak   = [c(1,"oros"), c(4,"copas"), c(6,"bastos"), c(10,"espadas"), c(11,"oros"), c(12,"copas"), c(12,"bastos")];
+  check([0, 2, 5].every(turn => value(strong, turn) < value(weak, turn)), "planner: a run and near-melds beat loose high cards");
+  const swapped = strong.map(card => c(card.value, SUITS[(SUITS.indexOf(card.suit) + 1) % 4]));
+  check(Math.abs(value(strong, 2) - value(swapped, 2)) < 1e-9, "planner: swapping suits does not change a hand's value");
+  check(value([1,2,3,4,5,6,7].map(v => c(v,"copas")), 0) === -PLANNER.chinchonValue, "planner: a Chinchón has its own value");
+
   // suggestMove: the hard CPU's move for player 0, with its reason
   const savedPhase = state.phase, savedDraw = state.drawPile, savedReshuffles = state.maxReshuffles;
   const suggests = (move, key, card) => {

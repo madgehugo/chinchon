@@ -4,8 +4,8 @@
    tools/bench.js: which CPU setting plays better?
    ---------------------------------------------------------
    Usage:  node tools/bench.js <rounds> <A> <B> [deck]
-     <A> and <B> are strategies (easy, medium, hard, greedy, smart or finish), optionally with
-     overrides for the SMART or FINISH settings in ai.js, for example
+     <A> and <B> are strategies (easy, medium, hard, greedy, smart, finish or planner), optionally with
+     overrides for the SMART, FINISH or PLANNER settings in ai.js, for example
          smart
          "smart:takeMargin=-1,closeMax=5"
      Four CPUs play: A B A B (with --players 2: A B; with 3: A B A, then B A B). Seats AND
@@ -31,6 +31,8 @@
    result is exactly the same as without it, only faster.
    --reshuffles N plays with that reshuffle limit per round (0, 1, 2, ... or "none"; the
    default is the game's own, MAX_RESHUFFLES).
+   --layoff auto lets the players lay off leftovers after a close, as in the browser (the
+   default here is "none", so that results stay comparable with older ones).
    --players N plays at a table of N (2, 3 or 4; default 4). The two sides each get half the
    seats; with 3 players a side has two seats in one play and one in the other, and each
    side's points are averaged over its own seats.
@@ -53,6 +55,7 @@ g.setDeckSize(Number(deck));
 g.newGame(PLAYERS - 1);       // sizes every per-player array in state for this table
 g.clearQueue();
 if (RESHUFFLES !== undefined) g.state.maxReshuffles = RESHUFFLES;
+g.state.layoffMode = args.option("--layoff") ?? "none";
 
 // "smart:takeMargin=-1" style specs become registered strategies (see registerSpec in harness.js)
 const labels = [registerSpec(g, specA), registerSpec(g, specB)];

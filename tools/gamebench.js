@@ -12,6 +12,7 @@
      --reshuffles N   reshuffle limit per round (0, 1, 2, ... or "none"; default the game's own)
      --rounds N       round limit per game (default none: play until one player is left)
      --reentries N    re-entries allowed per player (default none = no limit)
+     --layoff auto    lay off leftovers after a close, as in the browser (default none)
    bench.js scores single rounds, so it cannot see anything that depends on the
    running totals: elimination over SCORE_LIMIT, re-entry, playing safe near the
    limit. This plays whole games instead, with the real scoring code from game.js,
@@ -80,6 +81,7 @@ function runShard([k, n]) {
   if (RESHUFFLES !== undefined) g.state.maxReshuffles = RESHUFFLES;
   g.state.roundLimit = ROUND_LIMIT;
   g.state.maxReentries = REENTRIES;
+  g.state.layoffMode = args.option("--layoff") ?? "none";
   const [labelA, labelB] = [registerSpec(g, specA), registerSpec(g, specB)];
   const result = { dealShares: [], winsA: 0, games: 0, rounds: 0, unfinished: 0 };
   const deals = Math.floor(Number(games) / NUM_PLAYERS);
