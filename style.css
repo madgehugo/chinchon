@@ -1332,6 +1332,12 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   .panel-buttons { bottom: -8px; margin: 0 -12px -8px; padding: 10px 12px; }
 }
 
+/* The narrowest phones: smaller words on the play buttons, so that the longest ("Ordenar mano")
+   stays on one line with a wide system font too (Linux and some Android phones have one) */
+@media (max-width: 375px) {
+  #actions button { font-size: var(--fs-sm); }
+}
+
 /* ---------- A phone held sideways ----------
    Very little height, so everything that was stacked goes side by side: the play buttons in
    a column at the right edge, each name beside (or right above) small cards, the status line
