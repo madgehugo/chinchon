@@ -318,7 +318,7 @@ internet the sheet says it could not reach the server and keeps the text.
 * **Points:** 1-9 count face value, the figures (10, 11, 12) count 10. Lower is better; everyone else adds their
   unmatched points to their total.
 * **Chinchón:** all seven cards form one run in a single suit. It ends the whole game with a win for that player
-  (`CHINCHON_ENDS_GAME` in `rules.js`).
+  (`chinchonEndsGame` in `DEFAULT_RULES`, `rules.js`).
 * **Elimination:** over 100 points you are out. An eliminated player may **re-enter** with the same total as the
   highest-scoring player still in. CPUs re-enter only if that total is 70 or less (with a round limit they always
   re-enter, since a player who stays out cannot win). The re-entry setting limits how many times each player may
@@ -386,6 +386,10 @@ the game also works from `file://`, where browsers block modules.
   in `rules.js` is the table size. `renderSeats()` in `ui.js` places the seats (1 CPU sits opposite you).
 * **`state`** (in `game.js`) holds everything that changes. Game logic writes to it; `render()` in `ui.js` only reads it
   and rebuilds the page. Nearly every action is "check it is allowed, change `state`, call `render()`".
+* **The rules of a game.** The score limit, the closing limit, the close bonus and "a Chinchón ends the game" are data,
+  so that a game can have its own: `DEFAULT_RULES` in `rules.js` holds the usual ones, `state.rules` the ones of this game
+  (always a copy of the defaults for now; there is no setting for them), and `rulesFor(p)` in `game.js` is the one place to ask which apply to player p. The
+  functions in `rules.js` that need them take them as an argument, `getCloseInfo(hand, rules)`, and never read `state`.
 * **Seats and moves.** `state.seats` says who plays each seat: `"human"`, `"cpu"`, or `"away"` (an online player whose
   connection dropped, played by the CPU). On one device it is you in seat 0 and CPUs. A player's moves are the
   `ACTIONS` in `game.js` (draw, discard, close, order, lay off, take back, done, re-enter, next); `ui.js` never calls the
@@ -411,7 +415,8 @@ the game also works from `file://`, where browsers block modules.
   `SAVE_VERSION`, every field present, exactly one full deck) and puts it back; `resumeTurn()` restarts play, including a
   CPU's pending timer. They never touch the page or storage. `saveGame()` / `loadGame()` in `ui.js` keep the JSON in
   `localStorage` and save on `visibilitychange` / `pagehide`. **If you add or rename a field of `state`, bump
-  `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right. Cards are compared as objects
+  `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right, or teach `upgradeSave()` to fill the field in
+  (it does so for `state.rules`, which version 5 did not have). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
   (`state.lastDrawn`, `state.known`), so `restoreGame` re-links those to the card objects in the hands.
 * **Installing and offline.** `index.html` links `manifest.webmanifest` and the iOS icon; `start.js` registers `sw.js` on
   https or localhost only, and not in the store app. Every file the page loads must also be in `APP_FILES` in `sw.js`
@@ -455,8 +460,9 @@ Benchmark (`node tools/bench.js 3200 <A> <B>`, 2 CPUs of each level, seats and s
 
 ## Changing things
 
-All the rule numbers are named constants near the top of `rules.js` (`SCORE_LIMIT`, `MAX_UNMATCHED_TO_CLOSE`,
-`CLOSE_BONUS`, ...). CPU tuning lives in the `SMART`, `FINISH` and `PLANNER` objects in `ai.js`.
+The rule numbers are near the top of `rules.js`: `DEFAULT_RULES` (score limit, closing limit, close bonus, whether a
+Chinchón ends the game) and a few constants that are the same in every game. The help, the tutorial and a few other texts in `i18n.js`
+write some of these numbers out, so change them there too. CPU tuning lives in the `SMART`, `FINISH` and `PLANNER` objects in `ai.js`.
 After changing the closing or scoring rules, remake `hand_values.js` too (`tools/train/README.md`): the hard CPUs' numbers assume them.
 `planner` uses the rules of `finish` at the end of the deck: `finish` is `smart` plus three rules for when the deck runs out under the reshuffle limit
 (take-or-stop when drawing would end the round, draw odds from the known discards when the pile is about to be refilled,
@@ -518,6 +524,7 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
   order, and the round must not start before the last one has.
 * `stress.js` also saves and restores the game at random moments (through JSON, as the browser does) and keeps playing
   from the copy, so a field that does not survive saving shows up there.
+* `stress.js` plays every fifth game by other rules (`OTHER_RULES` there), to check that nothing assumes the default ones.
 * After changing `ui.js` (or the other screen files) or `style.css`, run the browser tests and check the page at phone width (about 390px), in both
   languages (Spanish labels are longer). `tools/stress.js` does not depend on any text: it reads `state.roundResult`.
 

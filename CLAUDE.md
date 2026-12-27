@@ -31,10 +31,16 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * **Online views:** a new field of `state` that is per seat, or that holds a seat number (also inside message vars), must
   be renumbered in `viewFor` in `server/view.js`, and anything secret must be hidden there; `server/test.js` audits every
   view for leaked cards. Nicknames (`state.names`) are user text: escape them before they go into innerHTML.
+* **Rules of a game:** the score limit, closing limit, close bonus and `chinchonEndsGame` are data (`DEFAULT_RULES` in
+  `rules.js`, this game's in `state.rules`). Read them only through `rulesFor(p)` (`game.js`), with the player the rule is
+  about; `rules.js` never reads `state`, so its functions take `rules` as an argument, without a default. Recognise a -10
+  close by `perfect` / `closedPerfectly()`, never by its score. `evalCache` and `plannerCache` are keyed by cards only:
+  a rule that changes melds or card points must go into their keys.
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
 * Files must not contain the text `</script` (the single-file bundler refuses it).
 * **Installable app:** a new file the page loads must also go into `APP_FILES` in `sw.js` (`tests/browser/pwa.js` checks).
   A new or renamed field of `state` needs `SAVE_VERSION` in `game.js` bumped, or old saved games load wrongly.
+  `upgradeSave` there can bring an older save up to date, so that players keep their game (it does for `state.rules`).
 * **Online server (`server/`):** Node, with one pinned dependency (`ws`); it loads the game files through
   `loadEngine` in `tools/harness.js`, one sandbox per room. The game files never load anything from it.
 * **Store apps (`app/`):** dependencies (Capacitor); the game files never load anything from it.

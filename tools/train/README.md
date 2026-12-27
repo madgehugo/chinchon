@@ -2,7 +2,7 @@
 
 The hard CPUs (`planner` in `ai.js`) judge a hand by numbers worked out beforehand. The game never
 needs this folder; it is here so that the numbers can be made again, for instance after a change to
-the rules (`MAX_UNMATCHED_TO_CLOSE`, `CLOSE_BONUS`, the points of a card...). `solve.c` has its own
+the rules (`maxUnmatchedToClose` or `closeBonus` in `DEFAULT_RULES`, the points of a card...). `solve.c` has its own
 short copy of the rules, so change them there too.
 
 1. `solve.c` works out what every 7-card hand is worth on every turn, by dynamic programming, and
