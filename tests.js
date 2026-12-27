@@ -42,7 +42,7 @@ function runTests48() {
   check(r.melds.length === 1 && r.points === 9, "group of 8s leaves the 9");
   check(cardPoints(c(9,"oros")) === 9 && cardPoints(c(12,"oros")) === 10, "9 scores 9, figures score 10");
   const chin = [4,5,6,7,8,9,10].map(v => c(v, "espadas"));
-  check(getCloseInfo(chin).chinchon, "Chinchón across the 7/8 boundary");
+  check(getCloseInfo(chin, DEFAULT_RULES).chinchon, "Chinchón across the 7/8 boundary");
   setDeckSize(40);                                // the groups after this one assume 40 cards
   done();
 }
@@ -52,7 +52,7 @@ function runTests40() {
   const { check, done } = makeChecker("hand-evaluation");
 
   // Run across the 7 -> 10 gap
-  let r = getCloseInfo([c(7,"oros"), c(10,"oros"), c(11,"oros"), c(1,"copas")]);
+  let r = getCloseInfo([c(7,"oros"), c(10,"oros"), c(11,"oros"), c(1,"copas")], DEFAULT_RULES);
   check(r.melds.length === 1 && r.melds[0].type === "run", "7-10-11 is a run");
 
   // No wrap-around: 12, 1, 2 is NOT a run
@@ -65,23 +65,23 @@ function runTests40() {
 
   // Chinchón: 7 consecutive cards of one suit
   const chin = [1,2,3,4,5,6,7].map(v => c(v, "oros"));
-  r = getCloseInfo(chin);
+  r = getCloseInfo(chin, DEFAULT_RULES);
   check(r.chinchon && r.canClose && r.closerScore === null, "Chinchón detected");
 
   // All cards matched but not Chinchón: runs 1-4 oros + 5-7 copas -> -10
-  r = getCloseInfo([1,2,3,4].map(v => c(v,"oros")).concat([5,6,7].map(v => c(v,"copas"))));
+  r = getCloseInfo([1,2,3,4].map(v => c(v,"oros")).concat([5,6,7].map(v => c(v,"copas"))), DEFAULT_RULES);
   check(!r.chinchon && r.canClose && r.closerScore === -10, "no unmatched = -10");
 
   // Close allowed with exactly 7 unmatched points (meld + 3 + 4)
-  r = getCloseInfo([c(1,"oros"), c(2,"oros"), c(3,"oros"), c(3,"copas"), c(4,"espadas")]);
+  r = getCloseInfo([c(1,"oros"), c(2,"oros"), c(3,"oros"), c(3,"copas"), c(4,"espadas")], DEFAULT_RULES);
   check(r.canClose && r.points === 7 && r.closerScore === 7, "close at 7 points");
 
   // Not allowed with 8 unmatched points
-  r = getCloseInfo([c(1,"oros"), c(2,"oros"), c(3,"oros"), c(4,"copas"), c(4,"espadas")]);
+  r = getCloseInfo([c(1,"oros"), c(2,"oros"), c(3,"oros"), c(4,"copas"), c(4,"espadas")], DEFAULT_RULES);
   check(!r.canClose, "cannot close at 8 points");
 
   // Not allowed without a meld, even if points are low
-  r = getCloseInfo([c(1,"oros"), c(2,"copas"), c(3,"espadas")]);
+  r = getCloseInfo([c(1,"oros"), c(2,"copas"), c(3,"espadas")], DEFAULT_RULES);
   check(!r.canClose, "cannot close without a meld");
 
   // The engine picks the best arrangement, not the first one it finds
@@ -97,7 +97,7 @@ function runTests40() {
 
   // findBestClose: 8 cards, discarding the loose 12 allows -10
   const eight = [1,2,3,4].map(v => c(v,"oros")).concat([5,6,7].map(v => c(v,"copas")), [c(12,"bastos")]);
-  const bc = findBestClose(eight);
+  const bc = findBestClose(eight, DEFAULT_RULES);
   check(bc && eight[bc.discardIndex].value === 12 && bc.info.closerScore === -10,
         "findBestClose picks the 12 to discard");
 
@@ -147,7 +147,7 @@ function runTestsAI() {
   state.totals = [0, 0, 0, 0];
   state.turns = 3;                                  // 4 players, only 3 turns played: first lap
   check(!closingAllowed() && cpuBestClose(0) === null, "nobody closes in the first lap");
-  check(closeOptions(eight).length === 0, "the human cannot close in the first lap either");
+  check(closeOptions(0).length === 0, "the human cannot close in the first lap either");
   state.turns = 4;
   check(closingAllowed() && cpuBestClose(0) !== null, "closing allowed once everyone has played");
   state.totals = [SCORE_LIMIT - 7, 0, 0, 0];

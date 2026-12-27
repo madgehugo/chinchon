@@ -405,7 +405,7 @@ function humanDiscard(p, key) {
 function humanCloseWith(p, key) {
   if (state.currentPlayer !== p || !isHuman(p) || state.phase !== "discard") return;
   const index = indexOfKey(p, key);
-  if (!closeOptions(state.hands[p]).some(o => o.index === index)) return;
+  if (!closeOptions(p).some(o => o.index === index)) return;
   closeRound(p, index);
 }
 
@@ -417,13 +417,15 @@ function closingAllowed() {
   return state.turns >= activePlayers().length;
 }
 
-// Every card you could discard to close the round, with what that would score.
-// Returns [{ index, info }, ...] (empty if you cannot close this turn).
-function closeOptions(hand) {
+// Every card player p could discard to close the round, with what that would score.
+// Returns [{ index, info }, ...] (empty if they cannot close this turn). It takes the player,
+// not a hand, because the rules for closing are the player's (rulesFor).
+function closeOptions(p) {
+  const hand = state.hands[p];
   const options = [];
   if (!closingAllowed()) return options;          // still the first lap
   hand.forEach((card, index) => {
-    const info = getCloseInfo(hand.filter((c, j) => j !== index));
+    const info = getCloseInfo(hand.filter((c, j) => j !== index), rulesFor(p));
     if (info.canClose) options.push({ index, info });
   });
   return options;
@@ -502,7 +504,7 @@ function buildRoundDetail(closer, chinchon, points) {
 function closeRound(closer, discardIndex) {
   state.closing = false;
   discardCard(closer, discardIndex);
-  const info = getCloseInfo(state.hands[closer]);
+  const info = getCloseInfo(state.hands[closer], rulesFor(closer));
 
   const points = state.hands.map((hand, p) =>
     p === closer ? info.closerScore : evaluateHand(hand).points);

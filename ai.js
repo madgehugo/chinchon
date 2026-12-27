@@ -47,7 +47,7 @@ const MEDIUM_MISTAKE_CHANCE = 0.16;
 const SMART = {
   chinchonValue: 100,  // how much a Chinchón is worth, in "points saved" (it wins the game)
   takeMargin:    0,    // take the discard only if it beats drawing by more than this
-  closeMax:      7,    // never close above this many unmatched points
+  closeMax:      Infinity, // never close above this many unmatched points (Infinity: whenever the rules allow it)
 };
 
 // ---- Helpers shared by the strategies ----
@@ -132,7 +132,7 @@ const topDiscard = () => state.discardPile[state.discardPile.length - 1];
 // every other way of closing would too.
 function cpuBestClose(p) {
   if (!closingAllowed()) return null;
-  const option = findBestClose(state.hands[p]);
+  const option = findBestClose(state.hands[p], rulesFor(p));
   if (option && !option.info.chinchon &&
       state.totals[p] + option.info.closerScore > SCORE_LIMIT) return null;
   return option;
@@ -334,14 +334,14 @@ function handValue({ points, chinchon, signals }, turn, table) {
 }
 
 // The value of holding these 8 cards on own turn `turn`: the best I can do with them,
-// which is to close or to throw a card and play on
-function valueOfEight(hand8, turn, table) {
+// which is to close (by `rules`, mine) or to throw a card and play on
+function valueOfEight(hand8, turn, table, rules) {
   let best = Infinity;
   for (let i = 0; i < hand8.length; i++) {
     const facts = handFacts(hand8.filter((card, j) => j !== i));
     best = Math.min(best, handValue(facts, turn, table));
-    if (turn > 0 && facts.points <= MAX_UNMATCHED_TO_CLOSE) {  // nobody closes in the first lap
-      best = Math.min(best, (facts.points === 0 ? CLOSE_BONUS : facts.points) - table.othersIfIClose[turn]);
+    if (turn > 0 && facts.points <= rules.maxUnmatchedToClose) {  // nobody closes in the first lap
+      best = Math.min(best, (facts.points === 0 ? rules.closeBonus : facts.points) - table.othersIfIClose[turn]);
     }
   }
   return best;
@@ -352,9 +352,9 @@ function valueOfEight(hand8, turn, table) {
 //   * nobody does: I see the card on the discard pile, and take it if it is better than an
 //     average card from the deck. offerOdds says how likely each number is to be there
 //     (players throw high cards more often).
-function valueAfterDiscard(hand7, turn, pool, table) {
+function valueAfterDiscard(hand7, turn, pool, table, rules) {
   if (pool.length === 0) return handValue(handFacts(hand7), turn, table);
-  const next = pool.map(card => valueOfEight([...hand7, card], turn + 1, table));
+  const next = pool.map(card => valueOfEight([...hand7, card], turn + 1, table, rules));
   const fromDeck = next.reduce((a, b) => a + b, 0) / next.length;
   let sum = 0, odds = 0;
   pool.forEach((card, i) => {
@@ -367,6 +367,11 @@ function valueAfterDiscard(hand7, turn, pool, table) {
   return risk * ifClosed + (1 - risk) * sum / odds;
 }
 
+// (Its numbers assume the closing limit and the close bonus of DEFAULT_RULES, and that a Chinchón
+// wins the game; the score limit does not matter to them. HERE is where a game with other rules
+// should fall back on another strategy: in the two `if`s below that already hand over to finish.
+// Then Medium, Suggest a move and the CPU playing for an away player all follow. The check must
+// look at every player still in, since the values weigh my points against everyone else's.)
 STRATEGIES.planner = {
   ...STRATEGIES.finish,
   chooseSource(p) {
@@ -374,16 +379,16 @@ STRATEGIES.planner = {
     if (state.discardPile.length === 0 || deckIsFinished() || turn >= PLANNED_TURNS) {
       return STRATEGIES.finish.chooseSource(p);
     }
-    const hand = state.hands[p], table = plannerTable();
+    const hand = state.hands[p], table = plannerTable(), rules = rulesFor(p);
     const pool = drawableCards(p, hand);
-    const drawn = pool.reduce((sum, card) => sum + valueOfEight([...hand, card], turn, table), 0) / pool.length;
-    return valueOfEight([...hand, topDiscard()], turn, table) < drawn ? "discard" : "deck";
+    const drawn = pool.reduce((sum, card) => sum + valueOfEight([...hand, card], turn, table, rules), 0) / pool.length;
+    return valueOfEight([...hand, topDiscard()], turn, table, rules) < drawn ? "discard" : "deck";
   },
   chooseDiscard(p) {
     const turn = ownTurn();
     if (drawsLeft(p) <= FINISH.lastDraws || turn >= PLANNED_TURNS) return STRATEGIES.finish.chooseDiscard(p);
-    const hand = state.hands[p], table = plannerTable(), pool = unseenCards(p, hand);
-    const values = hand.map((_, i) => valueAfterDiscard(hand.filter((card, j) => j !== i), turn, pool, table));
+    const hand = state.hands[p], table = plannerTable(), pool = unseenCards(p, hand), rules = rulesFor(p);
+    const values = hand.map((_, i) => valueAfterDiscard(hand.filter((card, j) => j !== i), turn, pool, table, rules));
     return values.indexOf(Math.min(...values));
   },
 };
@@ -473,12 +478,12 @@ function suggestDraw(p) {
 }
 
 function suggestDiscard(p) {
-  const hand = state.hands[p];
+  const hand = state.hands[p], rules = rulesFor(p);
   const without = index => hand.filter((card, j) => j !== index);
 
   const closeIndex = STRATEGIES.hard.chooseClose(p);
   if (closeIndex !== null) {
-    const pick = hand[closeIndex], info = getCloseInfo(without(closeIndex));
+    const pick = hand[closeIndex], info = getCloseInfo(without(closeIndex), rules);
     const key = info.chinchon ? "advice.closeChinchon"
               : info.perfect ? "advice.closePerfect" : "advice.close";
     return { move: "close", card: pick, reason: [msg(key, { pick, n: info.closerScore })] };
@@ -500,7 +505,7 @@ function suggestDiscard(p) {
   } else reason = msg("advice.throw", { pick, n, avg });
 
   // A legal close that the strategy turned down: it would put p over the limit (cpuBestClose)
-  const closeTurnedDown = closingAllowed() && findBestClose(hand) !== null;
+  const closeTurnedDown = closingAllowed() && findBestClose(hand, rules) !== null;
   return { move: "throw", card: pick,
            reason: closeTurnedDown ? [reason, msg("advice.overLimit", { limit: SCORE_LIMIT })] : [reason] };
 }

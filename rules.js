@@ -123,8 +123,6 @@ const DEFAULT_RULES = Object.freeze({
 });
 // (for now, until everything reads the rules of its own game)
 const SCORE_LIMIT            = DEFAULT_RULES.scoreLimit;
-const MAX_UNMATCHED_TO_CLOSE = DEFAULT_RULES.maxUnmatchedToClose;
-const CLOSE_BONUS            = DEFAULT_RULES.closeBonus;
 const CHINCHON_ENDS_GAME     = DEFAULT_RULES.chinchonEndsGame;
 
 // ---- Rules that are the same in every game ----
@@ -241,22 +239,23 @@ function isChinchon(hand) {
          findAllMelds(hand).some(m => m.type === "run" && m.indices.length === CHINCHON_LENGTH);
 }
 
-// Everything the game needs to know about a hand at closing time.
-//   canClose    - at least one meld AND unmatched points <= 7
+// Everything the game needs to know about a hand at closing time, under these `rules`
+// (see DEFAULT_RULES; in a game, the rules of the player closing: rulesFor in game.js).
+//   canClose    - at least one meld AND few enough unmatched points (rules.maxUnmatchedToClose)
 //   chinchon    - 7-card run: wins the round outright
 //   closerScore - what the closer adds to their total
-//                 (-10 if no unmatched cards and not Chinchón)
+//                 (rules.closeBonus if no unmatched cards and not Chinchón)
 //   perfect     - a close with no unmatched cards that is not a Chinchón. Ask this rather than
 //                 comparing closerScore with the bonus: some other close could score the same
-function getCloseInfo(hand) {
+function getCloseInfo(hand, rules) {
   const ev = evaluateHand(hand);
   const chinchon = isChinchon(hand);
   const canClose = chinchon ||
-                   (ev.melds.length >= 1 && ev.points <= MAX_UNMATCHED_TO_CLOSE);
+                   (ev.melds.length >= 1 && ev.points <= rules.maxUnmatchedToClose);
 
   const perfect = canClose && !chinchon && ev.unmatched.length === 0;
   let closerScore = null;
-  if (canClose && !chinchon) closerScore = perfect ? CLOSE_BONUS : ev.points;
+  if (canClose && !chinchon) closerScore = perfect ? rules.closeBonus : ev.points;
   return { ...ev, chinchon, canClose, closerScore, perfect };
 }
 
@@ -264,11 +263,11 @@ function getCloseInfo(hand) {
 // close the round? Tries each discard; prefers Chinchón, then lowest score.
 // Returns { discardIndex, info } or null if no discard allows closing.
 // Used by the "Close round" button and by the CPU strategies.
-function findBestClose(hand) {
+function findBestClose(hand, rules) {
   let best = null;
   for (let i = 0; i < hand.length; i++) {
     const rest = hand.filter((card, j) => j !== i);
-    const info = getCloseInfo(rest);
+    const info = getCloseInfo(rest, rules);
     if (!info.canClose) continue;
     const rank = info.chinchon ? -Infinity : info.closerScore;   // lower = better
     if (best === null || rank < best.rank) best = { discardIndex: i, info, rank };

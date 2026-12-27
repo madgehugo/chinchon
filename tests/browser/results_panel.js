@@ -39,7 +39,7 @@ const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
     state.hands[2] = [1,2,3,4,5,6,7].map(v => c(v, 'copas')).concat([c(12,'oros')]);
     state.currentPlayer = 2; state.phase = 'discard';
     state.turns = 8;   // past the first lap, when closing is allowed
-    closeRound(2, closeOptions(state.hands[2])[0].index);
+    closeRound(2, closeOptions(2)[0].index);
   });
   check(await read(() => state.gameOver && state.winner === 2 && state.roundResult.chinchon), 'B Chinchón ends the game, CPU 2 wins');
   check(await vis('#results-banner'), 'B game-over banner shown');

@@ -33,7 +33,7 @@ const cpu1Closes = page => page.evaluate(() => {
   state.hands[1] = [c(1,'oros'), c(2,'oros'), c(3,'oros'), c(4,'copas'), c(5,'copas'), c(6,'copas'), c(2,'bastos'), c(12,'espadas')];
   state.currentPlayer = 1; state.phase = 'discard';
   state.turns = 8;   // past the first lap, when closing is allowed
-  closeRound(1, closeOptions(state.hands[1])[0].index);
+  closeRound(1, closeOptions(1)[0].index);
 });
 
 module.exports = { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes };

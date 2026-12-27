@@ -132,7 +132,7 @@ for (const size of [40, 48]) {
           }
           if (Math.random() < 0.03) tryRefused("before discard");
           if (p !== 0 && Math.random() < 0.03) { g.seatAway(p); stats.aways++; continue; }   // gone after drawing
-          const options = g.closeOptions(state.hands[p]);
+          const options = g.closeOptions(p);
           if (options.length && Math.random() < 0.9) g.runAction(p, "close", [g.cardKey(state.hands[p][pick(options).index])]);
           else g.runAction(p, "discard", [g.cardKey(pick(state.hands[p]))]);
         }

@@ -202,7 +202,7 @@ function renderHand(playerIndex) {
 
   // In closing mode: a Map from card index -> close info, for the legal cards only
   const closable = (canDiscard && state.closing)
-    ? new Map(closeOptions(state.hands[0]).map(o => [o.index, o.info]))
+    ? new Map(closeOptions(0).map(o => [o.index, o.info]))
     : null;
 
   // Hints on: the cards of each meld in your hand get a coloured bar along the bottom
@@ -393,7 +393,7 @@ function sortMyHand() {
 // not an action; renderStatus explains it while it is on.
 function toggleClosing() {
   if (state.currentPlayer !== 0 || state.phase !== "discard") return;
-  if (!state.closing && closeOptions(state.hands[0]).length === 0) return;
+  if (!state.closing && closeOptions(0).length === 0) return;
   if (!tutorialAllows("closing")) { tutorialNudge(); return; }   // the tutorial wants another move
   state.closing = !state.closing;
   render();
@@ -615,7 +615,7 @@ function renderScoreboard() {
 
 // May you close the round now? (Your turn, a card to discard, and a discard that leaves few enough points.)
 const mayClose = () => state.currentPlayer === 0 && state.phase === "discard" &&
-                       closeOptions(state.hands[0]).length > 0;
+                       closeOptions(0).length > 0;
 
 // Enable/disable the buttons and highlight the piles you can click
 function renderControls() {
@@ -651,7 +651,7 @@ function renderControls() {
 function closeButtonText(closeAllowed) {
   if (state.closing) return t("btn.closeCancel");
   if (!closeAllowed || !state.showHints) return t("btn.close");
-  const options = closeOptions(state.hands[0]);
+  const options = closeOptions(0);
   if (options.some(o => o.info.chinchon)) return t("btn.closeChinchon");
   return t("btn.closeBest", { n: Math.min(...options.map(o => o.info.closerScore)) });
 }
@@ -673,7 +673,7 @@ function renderAnalysis() {
     body.textContent = t("hint.notPlaying");
     return;
   }
-  const info = getCloseInfo(state.hands[0]);
+  const info = getCloseInfo(state.hands[0], rulesFor(0));
 
   // The points also show in the title line, so they can be read while the panel is folded
   const leftover = t("res.leftover", { n: info.points });
@@ -690,7 +690,7 @@ function renderAnalysis() {
     closeText = t("hint.notYet");                 // first lap: nobody may close yet
   } else if (state.hands[0].length > CARDS_PER_HAND) {
     // 8 cards in hand: you must discard one to close, so show the best option
-    const option = findBestClose(state.hands[0]);
+    const option = findBestClose(state.hands[0], rulesFor(0));
     if (option) {
       const discarded = cardHtml(state.hands[0][option.discardIndex]);
       closeText = option.info.chinchon
@@ -1511,7 +1511,7 @@ document.addEventListener("keydown", (e) => {
     const index = Number(key) - 1;
     const el = document.querySelectorAll("#hand-0 .card")[index];
     if (!el || state.currentPlayer !== 0 || state.phase !== "discard") return;
-    if (state.closing && !closeOptions(state.hands[0]).some(o => o.index === index)) return;
+    if (state.closing && !closeOptions(0).some(o => o.index === index)) return;
     discardFrom = el.getBoundingClientRect();        // so the card slides from where it was
     act(state.closing ? "close" : "discard", cardKey(state.hands[0][index]));
   } else if (key === "d") {

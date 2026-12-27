@@ -154,7 +154,9 @@ const rulesEngine = loadGame();
 function closeKeys(view) {
   rulesEngine.state.turns = view.turns;
   rulesEngine.state.inGame = view.inGame;
-  return rulesEngine.closeOptions(view.hands[0]).map(o => key(view.hands[0][o.index]));
+  rulesEngine.state.hands = view.hands;
+  rulesEngine.state.rules = view.rules;
+  return rulesEngine.closeOptions(0).map(o => key(view.hands[0][o.index]));
 }
 const pick = list => list[Math.floor(Math.random() * list.length)];
 

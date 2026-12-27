@@ -70,7 +70,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes } = require('./helper
     state.hands[2] = [1,2,3,4,5,6,7].map(v => c(v, 'copas')).concat([c(12,'oros')]);
     clearTimeout(state.timer);                               // no CPU move left pending behind the test's back
     state.currentPlayer = 2; state.phase = 'discard'; state.turns = 8;   // past the first lap
-    closeRound(2, closeOptions(state.hands[2])[0].index);
+    closeRound(2, closeOptions(2)[0].index);
   });
   await page.evaluate(() => nextRound());           // (the results panel is hidden by now)
   await chinchon(page);

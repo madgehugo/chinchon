@@ -54,7 +54,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
     });
     state.currentPlayer = 1; state.phase = 'discard';
     state.turns = 8;                                       // past the first lap, when closing is allowed
-    closeRound(1, closeOptions(state.hands[1])[0].index);
+    closeRound(1, closeOptions(1)[0].index);
   });
   const scored = await page.evaluate(() => state.totals.join(' '));
   check(scored !== totals, 'the round was scored');
