@@ -601,7 +601,7 @@ function renderScoreboard() {
 
   // "Round 3", "Round 3 of 10", or "Round 11: tie-break" once past the round limit:
   // in full above the table, and the short form in the top bar
-  const vars = { n: state.round, max: state.roundLimit, limit: SCORE_LIMIT };
+  const vars = { n: state.round, max: state.roundLimit, limit: rulesFor(0).scoreLimit };
   const kind = state.roundLimit === null      ? "round"
              : state.round > state.roundLimit ? "tieBreak"
              :                                  "roundOf";
@@ -829,7 +829,7 @@ function resultRow(d) {
   row.className = "res-row" + (d.closer ? " closer" : "");
 
   const pts = d.chinchon ? t("res.chinchon") : (d.points > 0 ? `+${d.points}` : String(d.points));
-  const gameEndedHere = state.roundResult.chinchon && CHINCHON_ENDS_GAME;
+  const gameEndedHere = state.roundResult.chinchon && rulesFor(state.roundResult.closer).chinchonEndsGame;
   // (no total while lay-offs are still going on: the round has not been scored yet)
   const total = gameEndedHere || state.layoff ? "" : t("res.total", { n: state.totals[d.p] });
   const badges = (d.closer && !d.chinchon ? `<span class="badge">${t("res.badgeClosed")}</span>` : "") +

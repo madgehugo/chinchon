@@ -678,7 +678,7 @@ function humanLayoffDone(p) {
    ---------------------------------------------------------
    After every round:
      1. each player's round points are added to their total
-     2. anyone above SCORE_LIMIT is eliminated
+     2. anyone above the score limit (rulesFor(p).scoreLimit) is eliminated
      3. eliminated players may RE-ENTER, starting with the same total as
         the highest-scoring player still in the game (the "entry score").
         CPUs decide automatically; the human is asked.
@@ -690,8 +690,9 @@ function scoreRound(closer, info, points) {
   state.notice = [];            // forget last round's eliminations / re-entries
   state.roundPoints = points.map((pts, p) => state.inGame[p] ? pts : null);
 
-  // Chinchón ends the whole game immediately (traditional rule)
-  if (info.chinchon && CHINCHON_ENDS_GAME) {
+  // Chinchón ends the whole game immediately (traditional rule). Without that rule it scores
+  // nothing for the closer (closerScore is null), and the game goes on.
+  if (info.chinchon && rulesFor(closer).chinchonEndsGame) {
     endGame(closer, "reason.chinchon");
     return;
   }
@@ -704,13 +705,15 @@ function scoreRound(closer, info, points) {
   // 2. Eliminate anyone over the limit
   const busted = [];
   for (let p = 0; p < state.numPlayers; p++) {
-    if (state.inGame[p] && state.totals[p] > SCORE_LIMIT) {
+    if (state.inGame[p] && state.totals[p] > rulesFor(p).scoreLimit) {
       state.inGame[p] = false;
       busted.push(p);
     }
   }
   const notes = [];
-  if (busted.length) notes.push(msg("notice.out", { limit: SCORE_LIMIT, names: busted }));
+  // (one message for them all, since they have the same limit; if players ever have different
+  // limits, this needs one message per limit)
+  if (busted.length) notes.push(msg("notice.out", { limit: rulesFor(busted[0]).scoreLimit, names: busted }));
 
   // Edge case: everyone went over the limit in the same round.
   // The lowest total wins the game.

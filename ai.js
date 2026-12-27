@@ -127,14 +127,14 @@ const topDiscard = () => state.discardPile[state.discardPile.length - 1];
 // The best close for CPU p (findBestClose in rules.js), or null if there is none it
 // will take. On top of the rules (no closing in the first lap, see closingAllowed in
 // game.js), a CPU never closes with a score that would put its own total over
-// SCORE_LIMIT, even when it could re-enter afterwards. A Chinchón is always fine (it
+// its score limit, even when it could re-enter afterwards. A Chinchón is always fine (it
 // wins). findBestClose returns the lowest closing score, so if that one goes over,
 // every other way of closing would too.
 function cpuBestClose(p) {
   if (!closingAllowed()) return null;
   const option = findBestClose(state.hands[p], rulesFor(p));
   if (option && !option.info.chinchon &&
-      state.totals[p] + option.info.closerScore > SCORE_LIMIT) return null;
+      state.totals[p] + option.info.closerScore > rulesFor(p).scoreLimit) return null;
   return option;
 }
 
@@ -507,5 +507,5 @@ function suggestDiscard(p) {
   // A legal close that the strategy turned down: it would put p over the limit (cpuBestClose)
   const closeTurnedDown = closingAllowed() && findBestClose(hand, rules) !== null;
   return { move: "throw", card: pick,
-           reason: closeTurnedDown ? [reason, msg("advice.overLimit", { limit: SCORE_LIMIT })] : [reason] };
+           reason: closeTurnedDown ? [reason, msg("advice.overLimit", { limit: rules.scoreLimit })] : [reason] };
 }

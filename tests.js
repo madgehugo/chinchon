@@ -140,7 +140,7 @@ function runTestsAI() {
   check(unseen.length === 40 - 5 - 1 - 1, "unseen = deck minus hand, discards and known cards");
   check(!unseen.includes("o5") && !unseen.includes("c7") && unseen.includes("e12"), "unseen leaves out exactly the seen cards");
 
-  // cpuBestClose: no closing in the first lap, and never a close that goes over SCORE_LIMIT.
+  // cpuBestClose: no closing in the first lap, and never a close that goes over the score limit.
   // The 8-card hand closes on 7 points at best (discard the 12, keep the 7).
   const eight = [c(1,"oros"), c(2,"oros"), c(3,"oros"), c(4,"copas"), c(5,"copas"), c(6,"copas"), c(7,"bastos"), c(12,"bastos")];
   state.hands = [eight, [], [], []];
@@ -150,9 +150,9 @@ function runTestsAI() {
   check(closeOptions(0).length === 0, "the human cannot close in the first lap either");
   state.turns = 4;
   check(closingAllowed() && cpuBestClose(0) !== null, "closing allowed once everyone has played");
-  state.totals = [SCORE_LIMIT - 7, 0, 0, 0];
+  state.totals = [DEFAULT_RULES.scoreLimit - 7, 0, 0, 0];
   check(cpuBestClose(0) !== null, "a close that lands exactly on the limit is fine");
-  state.totals = [SCORE_LIMIT - 6, 0, 0, 0];
+  state.totals = [DEFAULT_RULES.scoreLimit - 6, 0, 0, 0];
   check(cpuBestClose(0) === null, "a CPU does not close if it would go over the limit");
 
   // planner (the hard CPUs): the value of a hand, lower = better
@@ -183,7 +183,7 @@ function runTestsAI() {
   state.drawPile = createDeck().slice(0, 20); state.maxReshuffles = 2;
   state.totals = [0, 0, 0, 0];
   check(suggests("close", "advice.close", "b12"), "advice: close, throwing the 12");
-  state.totals = [SCORE_LIMIT - 6, 0, 0, 0];
+  state.totals = [DEFAULT_RULES.scoreLimit - 6, 0, 0, 0];
   const declined = suggestMove(0);
   check(declined.move === "throw" && declined.reason[1].key === "advice.overLimit", "advice: no close over the limit, and it says so");
   state.totals = [0, 0, 0, 0];

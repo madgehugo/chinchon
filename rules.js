@@ -121,9 +121,6 @@ const DEFAULT_RULES = Object.freeze({
   closeBonus:          -10,   // score for closing with NO unmatched cards
   chinchonEndsGame:    true,  // traditional rule: a Chinchón wins the whole game
 });
-// (for now, until everything reads the rules of its own game)
-const SCORE_LIMIT            = DEFAULT_RULES.scoreLimit;
-const CHINCHON_ENDS_GAME     = DEFAULT_RULES.chinchonEndsGame;
 
 // ---- Rules that are the same in every game ----
 const CHINCHON_LENGTH        = 7;    // a 7-card run in one suit = Chinchón

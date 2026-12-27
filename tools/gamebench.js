@@ -14,7 +14,7 @@
      --reentries N    re-entries allowed per player (default none = no limit)
      --layoff auto    lay off leftovers after a close, as in the browser (default none)
    bench.js scores single rounds, so it cannot see anything that depends on the
-   running totals: elimination over SCORE_LIMIT, re-entry, playing safe near the
+   running totals: elimination over the score limit, re-entry, playing safe near the
    limit. This plays whole games instead, with the real scoring code from game.js,
    and counts who wins. Every seat (seat 0 included) is run by its strategy, and
    seat 0 re-enters by the same rule as the CPUs (entry score <= CPU_REENTRY_MAX).

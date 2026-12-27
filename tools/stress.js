@@ -202,7 +202,7 @@ for (const size of [40, 48]) {
       }
     }
     if (!state.gameOver && state.roundLimit !== null && rounds >= 300) fail("round-limit game never ended");
-    for (let p = 0; p < state.numPlayers; p++) if (state.inGame[p] && state.totals[p] > g.SCORE_LIMIT) fail("active over limit", p, state.totals[p]);
+    for (let p = 0; p < state.numPlayers; p++) if (state.inGame[p] && state.totals[p] > g.rulesFor(p).scoreLimit) fail("active over limit", p, state.totals[p]);
   }
   console.log(stats);
   totalErrors += stats.errors + stats.stuck + stats.endlessRound;
