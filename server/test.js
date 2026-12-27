@@ -284,10 +284,15 @@ async function main() {
   send(ana, { type: "action", name: "discard", args: [key(luis.view.hands[0][0])] });
   send(ana, { type: "action", name: "bogus", args: [] });
   send(ana, { type: "action", name: "undo", args: [] });          // (Undo is for games on one device)
+  const drawn = key(ana.view.lastDrawn), pile = ana.view.drawPile.length;
+  send(ana, { type: "action", name: "redraw", args: [] });        // (Second Look is for runs: ACTIONS has it, no online rules allow it)
   await sleep(50);
   check(JSON.stringify(luis.view.hands[0]) === before && luis.view.hands[0].length === 7, "a move out of turn changes nothing");
   check(ana.view.phase === "discard" && ana.view.hands[0].length === 8 && ana.view.currentPlayer === 0,
         "discarding a card you do not hold changes nothing");
+  check(key(ana.view.lastDrawn) === drawn && ana.view.drawPile.length === pile && ana.view.redrawsUsed.join() === "0,0,0,0",
+        "the server refuses Second Look");
+  check(ana.view.seatRules === null, "...and everybody has the same rules online");
   check(ana.errors.includes("online.err.badMove"), "an unknown move is reported");
   send(ana, { type: "action", name: "discard", args: [key(toDiscard)] });
   await until(() => luis.view.currentPlayer === 0);

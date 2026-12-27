@@ -372,6 +372,7 @@ const STRINGS = {
     "win.cpu": "{who} wins",
     "reason.chinchon": "Chinchón!",
     "reason.allOut": "everyone went over the limit, lowest total wins",
+    "reason.outLoses": "you went over the limit, and that always loses here",
     "reason.lastStanding": "last player standing",
     "reason.roundLimit": "lowest total after the last round",
 
@@ -837,6 +838,7 @@ const STRINGS = {
     "win.cpu": "{who} ganó",
     "reason.chinchon": "¡Chinchón!",
     "reason.allOut": "todos superaron el límite; gana el total más bajo",
+    "reason.outLoses": "superaste el límite, y aquí eso siempre es perder",
     "reason.lastStanding": "último jugador en pie",
     "reason.roundLimit": "total más bajo tras la última ronda",
 

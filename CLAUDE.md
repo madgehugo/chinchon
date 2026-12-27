@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -20,7 +20,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   `msg(key, data)` (never finished sentences, never player names) so `setLanguage()` + `render()` redraws everything.
   `setStatus()` takes messages, not strings. Every new key goes into BOTH `en` and `es`. Tools and tests must not match on text: read `state`
   (e.g. `state.roundResult`). Console messages in `tests.js` and `tools/` stay English.
-* **Logic vs display:** `rules.js`, `ai.js`, `game.js`, `net.js` never touch the DOM except through `render()` and `setStatus()`
+* **Logic vs display:** `rules.js`, `ai.js`, `game.js`, `run.js`, `net.js` never touch the DOM except through `render()` and `setStatus()`
   (defined in `ui.js`; stubbed in `tools/harness.js`). Keep it that way, because the Node tools and the server rely on it.
 * **Moves go through `ACTIONS`** (`game.js`): `ui.js` calls `act(name, ...)` (`net.js`), never the move functions. Each
   action lists its argument types and checks that the move is allowed: the server passes moves from the network straight
@@ -38,8 +38,12 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * **Rules of a game:** the score limit, closing limit, close bonus and `chinchonEndsGame` are data (`DEFAULT_RULES` in
   `rules.js`, this game's in `state.rules`). Read them only through `rulesFor(p)` (`game.js`), with the player the rule is
   about; `rules.js` never reads `state`, so its functions take `rules` as an argument, without a default. Recognise a -10
-  close by `perfect` / `closedPerfectly()`, never by its score. `evalCache` and `plannerCache` are keyed by cards only:
-  a rule that changes melds or card points must go into their keys.
+  close by `perfect` / `closedPerfectly()`, never by its score. A rule that changes melds or card points must go into
+  `rulesKey` (`rules.js`), which is part of the keys of `evalCache` and `plannerCache`.
+* **Rules per seat:** in a run (`run.js`, design in `ROGUELIKE.md`) `state.seatRules` holds one set of rules per seat; it is null in
+  every other game, and whatever sets `state.rules` for a new table must set it too. A leftover card costs what its
+  holder's rules say; what fits on a meld follows the rules of the player who made it. Charms and rivals are data
+  (`CHARMS`, `RIVALS`): changes to rules, never `if`s on a charm's name. Do not tune their numbers without asking.
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
 * Files must not contain the text `</script` (the single-file bundler refuses it).
 * **Installable app:** a new file the page loads must also go into `APP_FILES` in `sw.js` (`tests/browser/pwa.js` checks).
@@ -69,6 +73,9 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   top discard until you discard; never a deck draw, a close or a lay-off. Accepted: undoing a take although Close lights up meanwhile.
   Practice mode is the exception, by the player's choice: it goes back turn by turn within the round, and the rest of the game
   then does not count (`state.uncounted`). It asks only the first time ever, not once per game. Never online or in the tutorial.
+* Runs ("Abuela Takes No Prisoners"): no Undo at all, no Practice mode, no Suggest a move, never online, and going over the limit
+  always loses, even if the rival goes over too. They do not count for the Classic record or achievements. Until the owner says
+  otherwise they only show with `?run` in the address.
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
 * The Undo counter in Your record and the "Indecisive" achievement (50 undos) count every undo, also in games that do not count.
 * No `alert`/`confirm`/`prompt` (they do not work when the game runs inside a published Claude artifact); use in-page

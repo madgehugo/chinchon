@@ -52,31 +52,37 @@ const SMART = {
 
 // ---- Helpers shared by the strategies ----
 
+// All of them take the `rules` of the player whose hand it is (rulesFor in game.js), because
+// those can change what a run is and what a card costs.
+
 // Is this 7-card hand a Chinchón (one suit, 7 consecutive cards)? Cheap check.
-function isSingleSuitRun(hand) {
+function isSingleSuitRun(hand, rules) {
   if (hand.length !== CHINCHON_LENGTH) return false;
   if (!hand.every(card => card.suit === hand[0].suit)) return false;
   const ranks = hand.map(rankIndex).sort((a, b) => a - b);
-  return ranks.every((r, i) => i === 0 || r === ranks[i - 1] + 1);
+  const gaps = ranks.filter((r, i) => i > 0 && r !== ranks[i - 1] + 1).length;
+  if (gaps === 0) return true;
+  // Round the corner (10-11-12-1-2-3-4): sorted, that has one gap, and both the 1 and the 12
+  return rules.runsWrap && gaps === 1 && ranks[0] === 0 && ranks[ranks.length - 1] === VALUES.length - 1;
 }
 
 // How "bad" a 7-card hand is (lower = better): its unmatched points, or a big
 // negative number for a Chinchón.
-function handCost(hand) {
-  return isSingleSuitRun(hand) ? -SMART.chinchonValue : pointsOf(hand);
+function handCost(hand, rules) {
+  return isSingleSuitRun(hand, rules) ? -SMART.chinchonValue : pointsOf(hand, rules);
 }
 
 // Given 8 cards, the discard that leaves the best 7-card hand right now
 // (ties: throw the higher card). Returns { cost, index }.
 // `costOf` scores a 7-card hand; greedy passes pointsOf instead of the default.
 // (`costOf = handCost` is a default argument, like Python's.)
-function bestAfterDiscard(hand, costOf = handCost) {
+function bestAfterDiscard(hand, rules, costOf = handCost) {
   let best = null;
   for (let i = 0; i < hand.length; i++) {
     const rest = hand.filter((card, j) => j !== i);
-    const cost = costOf(rest);
+    const cost = costOf(rest, rules);
     const better = best === null || cost < best.cost ||
-                   (cost === best.cost && cardPoints(hand[i]) > cardPoints(hand[best.index]));
+                   (cost === best.cost && cardPoints(hand[i], rules) > cardPoints(hand[best.index], rules));
     if (better) best = { cost, index: i };
   }
   return best;
@@ -96,10 +102,10 @@ function unseenCards(p, hand) {
 // One-step lookahead: if I hold this 7-card hand and draw a random card from
 // `pool`, then make the best discard, what is the AVERAGE cost of my hand?
 // This rewards hands that are close to completing melds ("outs").
-function expectedCostAfterDraw(hand7, pool) {
-  if (pool.length === 0) return handCost(hand7);
+function expectedCostAfterDraw(hand7, pool, rules) {
+  if (pool.length === 0) return handCost(hand7, rules);
   let sum = 0;
-  for (const card of pool) sum += bestAfterDiscard([...hand7, card]).cost;
+  for (const card of pool) sum += bestAfterDiscard([...hand7, card], rules).cost;
   return sum / pool.length;
 }
 
@@ -107,14 +113,14 @@ function expectedCostAfterDraw(hand7, pool) {
 // the next draw. A card that is one step from a meld is worth keeping even if it has
 // a high point value. (Ties, within rounding: throw the higher card.)
 function smartDiscard(p) {
-  const hand = state.hands[p];
+  const hand = state.hands[p], rules = rulesFor(p);
   const unseen = unseenCards(p, hand);
   let best = null;
   for (let i = 0; i < hand.length; i++) {
-    const score = expectedCostAfterDraw(hand.filter((card, j) => j !== i), unseen);
+    const score = expectedCostAfterDraw(hand.filter((card, j) => j !== i), unseen, rules);
     const better = best === null || score < best.score - 1e-9 ||
                    (Math.abs(score - best.score) <= 1e-9 &&
-                    cardPoints(hand[i]) > cardPoints(hand[best.index]));
+                    cardPoints(hand[i], rules) > cardPoints(hand[best.index], rules));
     if (better) best = { score, index: i };
   }
   return best.index;
@@ -131,7 +137,7 @@ const topDiscard = () => state.discardPile[state.discardPile.length - 1];
 // wins). findBestClose returns the lowest closing score, so if that one goes over,
 // every other way of closing would too.
 function cpuBestClose(p) {
-  if (!closingAllowed()) return null;
+  if (!closingAllowed(p)) return null;
   const option = findBestClose(state.hands[p], rulesFor(p));
   if (option && !option.info.chinchon &&
       state.totals[p] + option.info.closerScore > rulesFor(p).scoreLimit) return null;
@@ -147,8 +153,8 @@ const STRATEGIES = {
     // Take the top discard only if holding it makes the hand strictly better
     chooseSource(p) {
       if (state.discardPile.length === 0) return "deck";
-      const hand = state.hands[p];
-      return bestAfterDiscard([...hand, topDiscard()], pointsOf).cost < pointsOf(hand) ? "discard" : "deck";
+      const hand = state.hands[p], rules = rulesFor(p);
+      return bestAfterDiscard([...hand, topDiscard()], rules, pointsOf).cost < pointsOf(hand, rules) ? "discard" : "deck";
     },
     // Close as soon as the rules allow it (and it does not put me out, see cpuBestClose)
     chooseClose(p) {
@@ -157,7 +163,7 @@ const STRATEGIES = {
     },
     // Discard the card that leaves the fewest unmatched points
     chooseDiscard(p) {
-      return bestAfterDiscard(state.hands[p], pointsOf).index;
+      return bestAfterDiscard(state.hands[p], rulesFor(p), pointsOf).index;
     },
   },
 
@@ -167,9 +173,9 @@ const STRATEGIES = {
     // random unseen card), using the average result of the gamble.
     chooseSource(p) {
       if (state.discardPile.length === 0) return "deck";
-      const hand = state.hands[p];
-      const takeCost = bestAfterDiscard([...hand, topDiscard()]).cost;
-      const drawCost = expectedCostAfterDraw(hand, unseenCards(p, hand));
+      const hand = state.hands[p], rules = rulesFor(p);
+      const takeCost = bestAfterDiscard([...hand, topDiscard()], rules).cost;
+      const drawCost = expectedCostAfterDraw(hand, unseenCards(p, hand), rules);
       return takeCost < drawCost - SMART.takeMargin ? "discard" : "deck";
     },
 
@@ -232,15 +238,15 @@ STRATEGIES.finish = {
   ...STRATEGIES.smart,
   chooseSource(p) {
     if (state.discardPile.length === 0) return "deck";
-    const hand = state.hands[p];
-    const takeCost = bestAfterDiscard([...hand, topDiscard()]).cost;
+    const hand = state.hands[p], rules = rulesFor(p);
+    const takeCost = bestAfterDiscard([...hand, topDiscard()], rules).cost;
     // Drawing would end the round now: take the discard only if it improves the hand
-    if (deckIsFinished()) return takeCost < handCost(hand) ? "discard" : "deck";
-    const drawCost = expectedCostAfterDraw(hand, drawableCards(p, hand));
+    if (deckIsFinished()) return takeCost < handCost(hand, rules) ? "discard" : "deck";
+    const drawCost = expectedCostAfterDraw(hand, drawableCards(p, hand), rules);
     return takeCost < drawCost - SMART.takeMargin ? "discard" : "deck";
   },
   chooseDiscard(p) {
-    if (drawsLeft(p) <= FINISH.lastDraws) return bestAfterDiscard(state.hands[p]).index;
+    if (drawsLeft(p) <= FINISH.lastDraws) return bestAfterDiscard(state.hands[p], rulesFor(p)).index;
     return smartDiscard(p);
   },
 };
@@ -287,7 +293,7 @@ function addRow(sums, row, factor = 1) {
 // swapping two suits never changes what a hand is worth. Layer 2 combines the results.
 // Between layers every negative number becomes 0 (a "ReLU"): that is what lets a network
 // describe more than straight lines.
-function computeSignals(hand) {
+function computeSignals(hand, rules) {
   const model = HAND_MODEL[DECK_SIZE];
   const shared = [...model.suitBias];                         // from the numbers held in any suit
   const perSuit = SUITS.map(() => shared.map(() => 0));       // from the numbers held in each suit
@@ -303,19 +309,19 @@ function computeSignals(hand) {
     for (const suit of perSuit) sum += Math.max(0, suit[i] + fromNumbers);
     addRow(signals, model.mixWeights[i], sum);
   });
-  addRow(signals, model.mixWeights[shared.length], pointsOf(hand));   // the unmatched points are an input too
+  addRow(signals, model.mixWeights[shared.length], pointsOf(hand, rules));   // the unmatched points are an input too
   return signals.map(x => Math.max(0, x));
 }
 
 // What the functions below need to know about a 7-card hand: { points, chinchon, signals }.
 // Remembered, as evalSummary does in rules.js: looking ahead meets the same hands over and over.
-// (Nothing here may depend on state.rules: see REMEMBERING EVALUATIONS in rules.js.)
+// (The key holds the rules these facts depend on: see REMEMBERING EVALUATIONS in rules.js.)
 const plannerCache = new Map();
-function handFacts(hand) {
-  const key = DECK_SIZE + " " + handKey(hand);
+function handFacts(hand, rules) {
+  const key = DECK_SIZE + " " + rulesKey(rules) + handKey(hand);
   let facts = plannerCache.get(key);
   if (facts === undefined) {
-    facts = { points: pointsOf(hand), chinchon: isSingleSuitRun(hand), signals: computeSignals(hand) };
+    facts = { points: pointsOf(hand, rules), chinchon: isSingleSuitRun(hand, rules), signals: computeSignals(hand, rules) };
     if (plannerCache.size > 50000) plannerCache.clear();      // keep memory bounded
     plannerCache.set(key, facts);
   }
@@ -338,10 +344,11 @@ function handValue({ points, chinchon, signals }, turn, table) {
 function valueOfEight(hand8, turn, table, rules) {
   let best = Infinity;
   for (let i = 0; i < hand8.length; i++) {
-    const facts = handFacts(hand8.filter((card, j) => j !== i));
+    const facts = handFacts(hand8.filter((card, j) => j !== i), rules);
     best = Math.min(best, handValue(facts, turn, table));
-    if (turn > 0 && facts.points <= rules.maxUnmatchedToClose) {  // nobody closes in the first lap
-      best = Math.min(best, (facts.points === 0 ? rules.closeBonus : facts.points) - table.othersIfIClose[turn]);
+    // (turn 0 is the first lap, when closing is not allowed as a rule)
+    if ((turn > 0 || rules.closeInFirstLap) && facts.points <= rules.maxUnmatchedToClose) {
+      best = Math.min(best, closingScore(facts.points, rules) - table.othersIfIClose[turn]);
     }
   }
   return best;
@@ -353,7 +360,7 @@ function valueOfEight(hand8, turn, table, rules) {
 //     average card from the deck. offerOdds says how likely each number is to be there
 //     (players throw high cards more often).
 function valueAfterDiscard(hand7, turn, pool, table, rules) {
-  if (pool.length === 0) return handValue(handFacts(hand7), turn, table);
+  if (pool.length === 0) return handValue(handFacts(hand7, rules), turn, table);
   const next = pool.map(card => valueOfEight([...hand7, card], turn + 1, table, rules));
   const fromDeck = next.reduce((a, b) => a + b, 0) / next.length;
   let sum = 0, odds = 0;
@@ -363,15 +370,18 @@ function valueAfterDiscard(hand7, turn, pool, table, rules) {
     odds += w;
   });
   const risk = table.closeRisk[turn];
-  const ifClosed = table.kept * pointsOf(hand7) - table.othersIfTheyClose[turn];
+  const ifClosed = table.kept * pointsOf(hand7, rules) - table.othersIfTheyClose[turn];
   return risk * ifClosed + (1 - risk) * sum / odds;
 }
 
-// (Its numbers assume the closing limit and the close bonus of DEFAULT_RULES, and that a Chinchón
-// wins the game; the score limit does not matter to them. HERE is where a game with other rules
-// should fall back on another strategy: in the two `if`s below that already hand over to finish.
-// Then Medium, Suggest a move and the CPU playing for an away player all follow. The check must
-// look at every player still in, since the values weigh my points against everyone else's.)
+// (Its numbers assume that everyone plays by DEFAULT_RULES, apart from the score limit, which does
+// not matter to them. With other rules it still counts its own closes by its own rules (valueOfEight),
+// but its idea of how the round will end is a little off. In a run (run.js) La Abuela plays like
+// that: it was measured, and finish did no better in their place, see ROGUELIKE.md. If other rules
+// ever make planner play badly, HERE is where to hand over to another strategy: in the two `if`s
+// below that already hand over to finish. Then Medium, Suggest a move and the CPU playing for an
+// away player all follow. The check must look at every player still in, since the values weigh my
+// points against everyone else's.)
 STRATEGIES.planner = {
   ...STRATEGIES.finish,
   chooseSource(p) {
@@ -441,13 +451,13 @@ STRATEGIES.hard   = STRATEGIES.planner;  // the very same object: hard IS planne
 //   chinchon: could that card complete a Chinchón?
 // (Like expectedCostAfterDraw, but that one counts a Chinchón as -100 points: right for
 // choosing a move, but not a number to show to a player.)
-function outlookAfterDraw(hand7, pool) {
-  if (pool.length === 0) return { avg: pointsOf(hand7), chinchon: false };
+function outlookAfterDraw(hand7, pool, rules) {
+  if (pool.length === 0) return { avg: pointsOf(hand7, rules), chinchon: false };
   let sum = 0, chinchon = false;
   for (const card of pool) {
     const hand8 = [...hand7, card];
-    sum += bestAfterDiscard(hand8, pointsOf).cost;
-    if (bestAfterDiscard(hand8).cost < 0) chinchon = true;     // only a Chinchón costs less than 0
+    sum += bestAfterDiscard(hand8, rules, pointsOf).cost;
+    if (bestAfterDiscard(hand8, rules).cost < 0) chinchon = true;     // only a Chinchón costs less than 0
   }
   return { avg: sum / pool.length, chinchon };
 }
@@ -462,14 +472,14 @@ function suggestMove(p) {
 }
 
 function suggestDraw(p) {
-  const hand = state.hands[p], pick = topDiscard();
+  const hand = state.hands[p], pick = topDiscard(), rules = rulesFor(p);
   const take = STRATEGIES.hard.chooseSource(p) === "discard";
-  const best = bestAfterDiscard([...hand, pick]).cost;         // what taking the visible card leads to
+  const best = bestAfterDiscard([...hand, pick], rules).cost;         // what taking the visible card leads to
   const advise = (key, vars) => ({ move: take ? "discard" : "deck", card: null, reason: [msg(key, vars)] });
 
   if (take && best < 0) return advise("advice.takeChinchon", { pick });
   if (deckIsFinished()) return advise(take ? "advice.lastTake" : "advice.lastStop", { pick, n: best });
-  const { avg, chinchon } = outlookAfterDraw(hand, drawableCards(p, hand));
+  const { avg, chinchon } = outlookAfterDraw(hand, drawableCards(p, hand), rules);
   if (!take && chinchon) return advise("advice.deckChinchon", {});
   // The numbers shown are points after this one draw, but the hard CPU looks further ahead (see
   // PLANNER). When it goes against those numbers, the reason must say so.
@@ -490,22 +500,22 @@ function suggestDiscard(p) {
   }
 
   const index = STRATEGIES.hard.chooseDiscard(p);
-  const pick = hand[index], rest = without(index), n = pointsOf(rest);
+  const pick = hand[index], rest = without(index), n = pointsOf(rest, rules);
   const pool = unseenCards(p, hand);
-  const { avg, chinchon } = outlookAfterDraw(rest, pool);
+  const { avg, chinchon } = outlookAfterDraw(rest, pool, rules);
   // The discard that leaves the fewest points right now: often a tempting mistake, so when the
   // suggestion is another card, explain why
-  const tempting = bestAfterDiscard(hand, pointsOf);
+  const tempting = bestAfterDiscard(hand, rules, pointsOf);
 
   let reason;
   if (drawsLeft(p) <= FINISH.lastDraws) reason = msg("advice.throwLast", { pick, n });
   else if (chinchon) reason = msg("advice.throwChinchon", { pick });
-  else if (tempting.cost < n && outlookAfterDraw(without(tempting.index), pool).avg > avg + 1e-9) {
+  else if (tempting.cost < n && outlookAfterDraw(without(tempting.index), pool, rules).avg > avg + 1e-9) {
     reason = msg("advice.throwNotOther", { pick, other: hand[tempting.index] });
   } else reason = msg("advice.throw", { pick, n, avg });
 
   // A legal close that the strategy turned down: it would put p over the limit (cpuBestClose)
-  const closeTurnedDown = closingAllowed() && findBestClose(hand, rules) !== null;
+  const closeTurnedDown = closingAllowed(p) && findBestClose(hand, rules) !== null;
   return { move: "throw", card: pick,
            reason: closeTurnedDown ? [reason, msg("advice.overLimit", { limit: rules.scoreLimit })] : [reason] };
 }

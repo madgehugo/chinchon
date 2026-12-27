@@ -3,7 +3,7 @@
 /* =========================================================
    tools/harness.js: run the game engine in Node (no browser)
    ---------------------------------------------------------
-   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, tests.js) into a
+   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, tests.js) into a
    sandbox and replaces the page with stand-ins (loadEngine). For the tools the
    stand-ins do nothing and the timers are fake (loadGame), so a whole game (CPU
    turns included) plays out instantly; the online server (server/room.js) uses
@@ -18,7 +18,7 @@ const vm = require("vm");
 const { fork } = require("child_process");          // to start worker processes (for --jobs)
 
 const ROOT  = path.join(__dirname, "..");
-const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "tests.js"];   // same order as index.html
+const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "run.js", "tests.js"];   // same order as index.html
 
 // Load the engine into a fresh sandbox. `hooks` replaces what the page would do:
 //   setTimeout / clearTimeout  the timers the engine uses for CPU turns
@@ -41,6 +41,7 @@ globalThis.__game = {
   drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
+  mayRedraw, CHARMS, RIVALS, charmIds, runRules,
   playHere, undoStep, goBack, thisMoment, runSelfTests,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });

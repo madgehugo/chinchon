@@ -43,6 +43,7 @@ const state = {
   timer: null,       // id of the pending CPU setTimeout (so we can cancel it)
   reshuffles: 0,     // how many times the draw pile has been refilled this round
   turns: 0,          // turns completed so far this round (all players); see closingAllowed
+  redrawsUsed: [0, 0, 0, 0], // how many deck cards each player has put back this round (see mayRedraw)
   closing: false,    // true while you are choosing which card to close with
   lastDrawn: null,   // the card you drew this turn (your hand marks it until you discard)
   sortMode: "number",// how the Sort button orders your hand: "number" or "suit"
@@ -59,6 +60,8 @@ const state = {
   showOnline: false, // is the online panel (create / join a room) open?
   rules: { ...DEFAULT_RULES }, // this game's scoring and closing rules (rules.js). Read them through rulesFor(p) below.
                                // (`{ ...x }` makes a copy of the object x, like dict(x) in Python)
+  seatRules: null,             // in a run each player has their own rules instead: [rules of seat 0, of seat 1]
+                               // (see run.js); null in every other game
   maxReshuffles: MAX_RESHUFFLES, // reshuffles allowed per round (null = no limit); a setting
   roundLimit: null,  // rounds per game (null = no limit: play until one player is left); a setting
   maxReentries: null, // times each player may re-enter after elimination (null = no limit); a setting
@@ -98,11 +101,11 @@ const state = {
   showResults: false,                 // is the results panel open?
 };
 
-// The rules that apply to player p: the one place to ask. For now everybody at the table has
-// the same ones, but always ask for the player the rule is about (the one closing, the one
-// whose total is checked), so that one player can be given different rules here later.
+// The rules that apply to player p: the one place to ask. Always ask for the player the rule is
+// about: the one closing, the one whose total is checked, the holder of a leftover card, the
+// owner of a meld. In most games everybody has the same ones, but not in a run (state.seatRules).
 function rulesFor(p) {
-  return state.rules;
+  return state.seatRules ? state.seatRules[p] : state.rules;
 }
 
 /* ---------------------------------------------------------
@@ -181,6 +184,7 @@ function startRound(deck) {
   state.deals++;
   state.reshuffles = 0;
   state.turns = 0;
+  state.redrawsUsed = Array(state.numPlayers).fill(0);
   state.lastDrawn = null;
   state.known = Array.from({ length: state.numPlayers }, () => []);
   state.currentPlayer = state.inGame[state.startPlayer]
@@ -247,7 +251,7 @@ function isLastRound() {
 // Nobody can close and the deck keeps running out: end the round with no
 // closer. Everyone just scores their own unmatched points (no -10 bonus).
 function endRoundStalemate() {
-  const points = state.hands.map(hand => evaluateHand(hand).points);
+  const points = state.hands.map((hand, p) => evaluateHand(hand, rulesFor(p)).points);
   state.roundResult = { closer: null, chinchon: false, points, seats: [...state.seats] };
   state.roundDetail = buildRoundDetail(null, false, points);
   state.showResults = true;
@@ -398,6 +402,29 @@ function drewMessage(p, source, card) {
                               : msg("msg.drewDeck", { who: p });
 }
 
+// May player p put the card they just drew back and draw again? Their rules must allow it
+// (`redraws`: the Second Look charm in run.js), it must have come from the deck, and the pile must
+// not be empty now: the card would go to the bottom and be the very next one to come up.
+function mayRedraw(p) {
+  return state.currentPlayer === p && state.phase === "discard" && state.lastDrawn !== null &&
+         state.redrawsUsed[p] < rulesFor(p).redraws &&
+         !state.known[p].includes(state.lastDrawn) &&      // (taken from the discard pile: everyone knows it)
+         state.drawPile.length > 0;
+}
+
+// Put the deck card you just drew at the bottom of the deck and draw again
+function humanRedraw(p) {
+  if (!isHuman(p) || !mayRedraw(p)) return;
+  state.redrawsUsed[p]++;
+  const hand = state.hands[p];
+  hand.splice(hand.indexOf(state.lastDrawn), 1);
+  state.drawPile.unshift(state.lastDrawn);     // (unshift adds at the front, and the top of the pile is the end)
+  state.lastDrawn = drawCard(p, "deck");
+  forgetMoves();                               // you have seen one more card, so Undo never goes back past this
+  render();
+  setStatus(drewMessage(p, "deck", state.lastDrawn));
+}
+
 function humanDiscard(p, key) {
   if (state.currentPlayer !== p || !isHuman(p) || state.phase !== "discard") return;
   const index = indexOfKey(p, key);
@@ -418,9 +445,10 @@ function humanCloseWith(p, key) {
 // Nobody may close during the first lap of a round: every player still in the
 // round must have played one turn first. `state.turns` counts the turns completed
 // this round, so with 4 players the starter's second turn (turns = 4) is the first
-// one where closing is allowed. Applies to the human and the CPUs alike.
-function closingAllowed() {
-  return state.turns >= activePlayers().length;
+// one where closing is allowed. Applies to the human and the CPUs alike, except to a player whose
+// own rules let them close at once (closeInFirstLap).
+function closingAllowed(p) {
+  return rulesFor(p).closeInFirstLap || state.turns >= activePlayers().length;
 }
 
 // Every card player p could discard to close the round, with what that would score.
@@ -429,7 +457,7 @@ function closingAllowed() {
 function closeOptions(p) {
   const hand = state.hands[p];
   const options = [];
-  if (!closingAllowed()) return options;          // still the first lap
+  if (!closingAllowed(p)) return options;         // still the first lap
   hand.forEach((card, index) => {
     const info = getCloseInfo(hand.filter((c, j) => j !== index), rulesFor(p));
     if (info.canClose) options.push({ index, info });
@@ -479,21 +507,21 @@ function cpuFinishTurn() {
 // score. (`closer` is null after a stalemate.) A Chinchón is shown as a single
 // run, since the best split for scoring might cut it into 3 + 4.
 function buildRoundDetail(closer, chinchon, points) {
-  const byRank = (a, b) => rankIndex(a) - rankIndex(b);
   return state.hands.map((hand, p) => {
     if (!state.inGame[p]) return null;              // sat this round out
-    const ev = evaluateHand(hand);
+    const ev = evaluateHand(hand, rulesFor(p));
     const isChinchon = chinchon && p === closer;
     const melds = isChinchon
-      ? [{ type: "run", cards: [...hand].sort(byRank) }]
-      : ev.melds.map(m => ({ type: m.type, cards: [...m.cards].sort(byRank) }));
+      ? [{ type: "run", cards: inMeldOrder(hand) }]
+      : ev.melds.map(m => ({ type: m.type, cards: inMeldOrder(m.cards) }));
     return {
       p,
       // `laid`: cards other players laid off onto this meld, as { card, by: player }
       melds: melds.map(m => ({ ...m, laid: [] })),
-      unmatched: isChinchon ? [] : [...ev.unmatched].sort(byRank),
+      unmatched: isChinchon ? [] : [...ev.unmatched].sort((a, b) => rankIndex(a) - rankIndex(b)),
       laidOff: [],                                  // this player's cards that went onto others' melds
       points: points[p],                            // what this player scores this round
+      penalty: 0,                                   // the part of it that the closer's rules add (closePenalty; see finishClose)
       closer: p === closer,
       chinchon: isChinchon,
     };
@@ -513,7 +541,7 @@ function closeRound(closer, discardIndex) {
   const info = getCloseInfo(state.hands[closer], rulesFor(closer));
 
   const points = state.hands.map((hand, p) =>
-    p === closer ? info.closerScore : evaluateHand(hand).points);
+    p === closer ? info.closerScore : evaluateHand(hand, rulesFor(p)).points);
 
   state.roundResult = { closer, chinchon: info.chinchon, points, seats: [...state.seats] };
   state.roundDetail = buildRoundDetail(closer, info.chinchon, points);
@@ -539,6 +567,12 @@ function closedPerfectly() {
 // (the leftovers each player still holds) are final, so announce and score them.
 function finishClose() {
   const { closer, chinchon } = state.roundResult;
+  // The closer's rules may make everyone else pay a little extra (not after a Chinchón, which wins the game)
+  state.roundDetail.forEach((d, p) => {
+    if (!d || p === closer || chinchon) return;
+    d.penalty = rulesFor(closer).closePenalty;
+    d.points += d.penalty;
+  });
   const points = state.roundResult.points.map((pts, p) =>
     state.roundDetail[p] ? state.roundDetail[p].points : pts);
   state.roundResult.points = points;
@@ -598,12 +632,13 @@ function awaitingLayoff(p) {
 }
 
 // Every meld player p may lay off onto: the melds of every other player in the round,
-// each with the cards laid off on it so far. [{ owner, index, cards }, ...]
+// each with the cards laid off on it so far. [{ owner, index, cards, rules }, ...]
+// (rules: the owner's, which say what fits on it; see bestLayoff in rules.js)
 function layoffTargets(p) {
   const targets = [];
   state.roundDetail.forEach((d, owner) => {
     if (!d || owner === p) return;
-    d.melds.forEach((m, index) => targets.push({ owner, index, cards: meldCards(m) }));
+    d.melds.forEach((m, index) => targets.push({ owner, index, cards: meldCards(m), rules: rulesFor(owner) }));
   });
   return targets;
 }
@@ -611,8 +646,8 @@ function layoffTargets(p) {
 // All the cards of a meld on the results screen: its own and the ones laid off on it
 const meldCards = m => [...m.cards, ...m.laid.map(l => l.card)];
 
-// Unmatched points of a list of cards
-const pointsOfCards = cards => cards.reduce((sum, card) => sum + cardPoints(card), 0);
+// Unmatched points of a list of cards, by the rules of whoever holds them
+const pointsOfCards = (cards, rules) => cards.reduce((sum, card) => sum + cardPoints(card, rules), 0);
 
 // Player p lays off leftover card number `cardIndex` onto meld `index` of player `owner`.
 // Returns false, changing nothing, if the card does not fit there.
@@ -620,11 +655,11 @@ function layOff(p, cardIndex, owner, index) {
   const d = state.roundDetail[p];
   const target = owner !== p && state.roundDetail[owner] && state.roundDetail[owner].melds[index];
   const card = d.unmatched[cardIndex];
-  if (!target || !card || !isMeld([...meldCards(target), card])) return false;
+  if (!target || !card || !isMeld([...meldCards(target), card], rulesFor(owner))) return false;
   d.unmatched.splice(cardIndex, 1);
   d.laidOff.push(card);
   target.laid.push({ card, by: p });
-  d.points = pointsOfCards(d.unmatched);
+  d.points = pointsOfCards(d.unmatched, rulesFor(p));
   return true;
 }
 
@@ -635,7 +670,7 @@ function takeBack(p, owner, index, laidIndex) {
   const laid = target && target.laid[laidIndex];
   if (!laid || laid.by !== p) return false;
   const rest = meldCards(target).filter(card => card !== laid.card);
-  if (!isMeld(rest)) return false;                    // another card hangs on this one
+  if (!isMeld(rest, rulesFor(owner))) return false;   // another card hangs on this one
   const d = state.roundDetail[p];
   target.laid.splice(laidIndex, 1);
   // (found by key, not as the same object: after a saved game is restored, the copy in
@@ -643,7 +678,7 @@ function takeBack(p, owner, index, laidIndex) {
   d.laidOff.splice(d.laidOff.findIndex(card => cardKey(card) === cardKey(laid.card)), 1);
   d.unmatched.push(laid.card);
   d.unmatched.sort((a, b) => rankIndex(a) - rankIndex(b));
-  d.points = pointsOfCards(d.unmatched);
+  d.points = pointsOfCards(d.unmatched, rulesFor(p));
   return true;
 }
 
@@ -651,7 +686,7 @@ function takeBack(p, owner, index, laidIndex) {
 function autoLayoff(p) {
   const d = state.roundDetail[p];
   const targets = layoffTargets(p);
-  for (const { card, meld } of bestLayoff(d.unmatched, targets.map(tg => tg.cards))) {
+  for (const { card, meld } of bestLayoff(d.unmatched, targets, rulesFor(p))) {
     layOff(p, d.unmatched.indexOf(card), targets[meld].owner, targets[meld].index);
   }
 }
@@ -721,12 +756,14 @@ function scoreRound(closer, info, points) {
   // limits, this needs one message per limit)
   if (busted.length) notes.push(msg("notice.out", { limit: rulesFor(busted[0]).scoreLimit, names: busted }));
 
-  // Edge case: everyone went over the limit in the same round.
-  // The lowest total wins the game.
+  // Edge case: everyone went over the limit in the same round. The lowest total wins the game,
+  // among the players whose rules let them win like that (in a run you have lost: see run.js).
   const active = activePlayers();
   if (active.length === 0) {
-    const winner = busted.reduce((a, b) => state.totals[a] <= state.totals[b] ? a : b);
-    endGame(winner, "reason.allOut");
+    const eligible = busted.filter(p => rulesFor(p).mayWinWhenOver);
+    const winner = (eligible.length ? eligible : busted).reduce((a, b) => state.totals[a] <= state.totals[b] ? a : b);
+    const byTotal = !eligible.length || eligible.length === busted.length;
+    endGame(winner, byTotal ? "reason.allOut" : "reason.outLoses");
     return;
   }
 
@@ -864,14 +901,15 @@ function nextRound() {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 7;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 8;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
                           //  4: state.ready, for Next round with several people;
                           //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements;
                           //  6: state.rules;
-                          //  7: state.uncounted, for Undo in Practice mode)
+                          //  7: state.uncounted, for Undo in Practice mode;
+                          //  8: state.seatRules and state.redrawsUsed, for runs)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -888,15 +926,18 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 or 6 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5, 6 or 7 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved.
 // (`...undefined` adds nothing, so a save without rules just gets the defaults.)
 // Before version 7 there was no Undo, so those games all count (Boolean(undefined) is false).
+// Before version 8 everybody at the table had the same rules, and nobody could put a card back.
+// (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
   return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules },
-           uncounted: Boolean(saved.uncounted) };
+           uncounted: Boolean(saved.uncounted), seatRules: saved.seatRules ?? null,
+           redrawsUsed: saved.redrawsUsed ?? [0, 0, 0, 0].slice(0, saved.numPlayers) };
 }
 
 // Is `saved` a game we can safely continue? Checks the version, that every field is there,
@@ -1024,6 +1065,7 @@ function seatBack(p) {
    --------------------------------------------------------- */
 const ACTIONS = {
   draw:       { args: ["source"],                run: (p, source) => humanDraw(p, source) },
+  redraw:     { args: [],                        run: (p) => humanRedraw(p) },    // (only in a run: elsewhere no rules allow it)
   discard:    { args: ["card"],                  run: (p, key) => humanDiscard(p, key) },
   close:      { args: ["card"],                  run: (p, key) => humanCloseWith(p, key) },
   order:      { args: ["cards"],                 run: (p, keys) => setHandOrder(p, keys) },
@@ -1066,7 +1108,7 @@ function runAction(p, name, args) {
    one step only:
      - your discard, until the next player draws;
      - taking the top discard, until you discard;
-     - drawing from the deck, closing and laying off: never.
+     - drawing from the deck, putting a deck card back, closing and laying off: never.
    Practice mode (a setting, kept in ui.js) goes back turn by turn, as far as the start of
    the round, and then the game no longer counts (state.uncounted).
 
@@ -1081,7 +1123,7 @@ function runAction(p, name, args) {
 // could switch Hints on, look, undo, and still have played "without help".
 // (tools/stress.js notices if a field is missing here.)
 const TURN_FIELDS = ["drawPile", "discardPile", "hands", "known", "currentPlayer", "phase",
-                     "turns", "reshuffles", "lastDrawn", "status"];
+                     "turns", "reshuffles", "redrawsUsed", "lastDrawn", "status"];
 
 // Your moves in this round, the latest last. Each is
 //   { position,   the TURN_FIELDS as they were before the move

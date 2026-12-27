@@ -13,7 +13,8 @@
    sizes are right and nobody active is over the score limit. Games cycle through
    the reshuffle, re-entry, round-limit and lay-off settings, and it checks those rules too
    (in manual lay-off mode the human lays off random cards, takes some back, then is Done).
-   Every fifth game is played by other rules (OTHER_RULES) than the usual DEFAULT_RULES.
+   Every fifth game is played by other rules (OTHER_RULES) than the usual DEFAULT_RULES, and in
+   another fifth every player has rules of their own: some of the charms of a run (run.js).
    In the games with one human it undoes moves at random moments, normally or as in Practice
    mode, and checks that the game is back exactly where it was.
    Now and then it saves the game and restores it (as the browser does when the
@@ -33,7 +34,7 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0 };
+  const stats = { games: 0, charmGames: 0, redraws: 0, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
@@ -66,14 +67,19 @@ for (const size of [40, 48]) {
     const rr = state.roundResult;
     state.roundDetail.forEach((d, p) => {
       if (!d) return;
+      const rules = g.rulesFor(p);                      // the owner's, for the melds and for the leftovers
       const shown = [...d.melds.flatMap(m => m.cards), ...d.unmatched, ...d.laidOff].map(c => c.suit + c.value).sort();
       if (shown.join() !== state.hands[p].map(c => c.suit + c.value).sort().join()) fail("results lose or repeat a card", p);
-      for (const m of d.melds) if (!g.isMeld([...m.cards, ...m.laid.map(l => l.card)])) fail("laid-off meld is not a meld", p);
+      for (const m of d.melds) if (!g.isMeld([...m.cards, ...m.laid.map(l => l.card)], rules)) fail("laid-off meld is not a meld", p);
       if (d.laidOff.length) {
         stats.layoffs++;
         if (state.layoffMode === "none" || p === rr.closer || g.closedPerfectly()) fail("laid off when not allowed", p);
       }
-      if (p !== rr.closer && rr.points[p] !== d.unmatched.reduce((s, c) => s + g.cardPoints(c), 0)) fail("lay-off points", p);
+      // (and what the closer's rules make them pay: nothing after a Chinchón or when nobody closed)
+      const penalty = rr.closer === null || rr.chinchon || p === rr.closer ? 0 : g.rulesFor(rr.closer).closePenalty;
+      if (d.penalty !== penalty) fail("wrong penalty", p, d.penalty, penalty);
+      if (penalty) stats.penalties++;
+      if (p !== rr.closer && rr.points[p] !== d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty) fail("lay-off points", p);
     });
   };
 
@@ -86,13 +92,26 @@ for (const size of [40, 48]) {
       if (rules.chinchonEndsGame && !state.gameOver) fail("the game went on after a Chinchón", closer);
       return;
     }
-    const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c), 0);
+    const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0);
     if (left > rules.maxUnmatchedToClose) fail("closed with too many points", closer, left);
-    if (points[closer] !== (g.closedPerfectly() ? rules.closeBonus : left)) fail("closer's score", closer, points[closer]);
+    if (points[closer] !== (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? 0 : left)) fail("closer's score", closer, points[closer]);
   };
 
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const human = p => state.seats[p] === "human";
+  // Put the card back that you just drew, if your rules allow it: one card changes, and it cannot be undone
+  const tryRedraw = (p) => {
+    const allowed = g.mayRedraw(p), before = JSON.stringify(g.snapshotGame()), old = state.lastDrawn;
+    g.runAction(p, "redraw", []);
+    if (!allowed) {
+      if (JSON.stringify(g.snapshotGame()) !== before) fail("a redraw that is not allowed changed the game", p);
+      return;
+    }
+    if (state.drawPile[0] !== old || state.lastDrawn === old || !state.hands[p].includes(state.lastDrawn)) fail("the redraw went wrong", p);
+    if (state.redrawsUsed[p] > g.rulesFor(p).redraws) fail("too many redraws", p);
+    if (n1 && g.undoStep(true)) fail("a redraw can be undone");
+    stats.redraws++;
+  };
   // A move that is not allowed must change nothing: try one for a player whose turn it is not
   const tryRefused = (label) => {
     const others = state.seats.map((x, p) => p).filter(p => p !== state.currentPlayer && human(p));
@@ -154,6 +173,10 @@ for (const size of [40, 48]) {
     state.layoffMode = ["auto", "manual", "none"][n % 3];
     state.rules = { ...g.DEFAULT_RULES, ...(n % 5 === 4 ? OTHER_RULES : {}) };
     const cpus = 1 + Math.floor(n / 4) % 3;                // cycle through 1, 2 and 3 CPUs
+    // Rules per seat: everybody gets some of the charms, at random (null: one set of rules for all)
+    state.seatRules = n % 5 === 2
+      ? Array.from({ length: cpus + 1 }, () => g.runRules(g.charmIds().filter(() => Math.random() < 0.5), g.RIVALS[0])[0]) : null;
+    if (state.seatRules) stats.charmGames++;
     if (n % 2) {
       // Several people at the table (an online game): seat 0 and at least one more seat are human
       const seats = Array.from({ length: cpus + 1 }, (_, p) => p === 0 || p === 1 || Math.random() < 0.5 ? "human" : "cpu");
@@ -187,6 +210,7 @@ for (const size of [40, 48]) {
         if (state.phase === "draw") play(p, "draw", [Math.random() < 0.5 ? "deck" : "discard"]);
         audit("draw");
         if (Math.random() < 0.05 && tryUndo("after your draw")) continue;
+        if (Math.random() < 0.3) { tryRedraw(p); audit("redraw"); }
         if (Math.random() < 0.05) { roundTrip("your discard"); audit("restore"); }
         if (state.phase === "discard" && state.currentPlayer === p) {
           if (Math.random() < 0.3) {
@@ -224,7 +248,7 @@ for (const size of [40, 48]) {
       stats.maxRoundTurns = Math.max(stats.maxRoundTurns, turns);
       if (state.roundResult.closer === null) stats.stalemates++;   // no closer = stalemate
       // Nobody may close before everyone in the round has played once (closingAllowed)
-      else if (state.turns < state.roundDetail.filter(Boolean).length) fail("closed in the first lap", state.turns);
+      else if (state.turns < state.roundDetail.filter(Boolean).length && !g.rulesFor(state.roundResult.closer).closeInFirstLap) fail("closed in the first lap", state.turns);
       if (state.maxReshuffles !== null && state.reshuffles > state.maxReshuffles) fail("too many reshuffles", state.reshuffles);
       if (state.maxReentries !== null && state.reentries.some(r => r > state.maxReentries)) fail("too many re-entries", state.reentries);
       if (state.roundLimit !== null && state.round >= state.roundLimit && !state.gameOver) stats.tieBreaks++;   // a tie: one more round

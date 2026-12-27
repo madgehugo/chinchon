@@ -349,6 +349,10 @@ internet the sheet says it could not reach the server and keeps the text.
   Each player's melds are their best split (fewest unmatched points); nobody re-arranges a hand to lay off more.
 * No jokers.
 
+The rules above are those of the normal game. A second mode, **Abuela Takes No Prisoners**, is being built: six short tables
+in a row, with a charm that changes your rules after each win. Its rules and charms are in place (`run.js`), but nothing
+on the page leads to it yet. The design is in `ROGUELIKE.md`.
+
 ## Files
 
 | File | What it contains |
@@ -365,6 +369,8 @@ internet the sheet says it could not reach the server and keeps the text.
 | `ai.js` | The CPU players: base strategies `greedy`, `smart`, `finish` and `planner`, the easy/medium/hard levels built from them, the tunable `SMART` settings, and the advice behind Suggest a move. |
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked, with their results: what worked and what did not. |
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
+| `run.js` | The mode "Abuela Takes No Prisoners" (being built, no screens yet): its rivals and charms, and the rules they give each seat. |
+| `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
 | `tests.js` | Unit tests for the rules and CPU logic; they run on page load while developing (from disk, localhost or with `?test`) and report in the console (F12). |
 | `sound.js` | Sound effects made in code with the Web Audio API (no audio files); only `ui.js` and `effects.js` call it. |
@@ -385,7 +391,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -399,9 +405,13 @@ the game also works from `file://`, where browsers block modules.
   so that a game can have its own: `DEFAULT_RULES` in `rules.js` holds the usual ones, `state.rules` the ones of this game
   (always a copy of the defaults for now; there is no setting for them), and `rulesFor(p)` in `game.js` is the one place to ask which apply to player p. The
   functions in `rules.js` that need them take them as an argument, `getCloseInfo(hand, rules)`, and never read `state`.
+* **Rules per seat.** In a run (`run.js`) each player has rules of their own, in `state.seatRules`, which is null in every other
+  game; `rulesFor(p)` looks there first. A rule can change what a run is (`runsWrap`) or what a card costs (`figurePoints`),
+  so everything that finds melds or counts points takes `rules` too. Whose: a leftover card costs what its holder's rules
+  say, and what fits on a meld is up to the rules of the player who made it (`layoffTargets` passes them on to `bestLayoff`).
 * **Seats and moves.** `state.seats` says who plays each seat: `"human"`, `"cpu"`, or `"away"` (an online player whose
   connection dropped, played by the CPU). On one device it is you in seat 0 and CPUs. A player's moves are the
-  `ACTIONS` in `game.js` (draw, discard, close, order, lay off, take back, done, re-enter, next); `ui.js` never calls the
+  `ACTIONS` in `game.js` (draw, redraw, discard, close, order, lay off, take back, done, re-enter, next); `ui.js` never calls the
   move functions itself but `act(name, ...)` in `net.js`, which runs the action for seat 0 or sends it to the server.
   Cards in moves are named by key (`"o12"`, see `cardKey`), not by position. Closing mode (`state.closing`) is only how
   your screen behaves, so it is not an action.
@@ -425,7 +435,7 @@ the game also works from `file://`, where browsers block modules.
   CPU's pending timer. They never touch the page or storage. `saveGame()` / `loadGame()` in `ui.js` keep the JSON in
   `localStorage` and save on `visibilitychange` / `pagehide`. **If you add or rename a field of `state`, bump
   `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right, or teach `upgradeSave()` to fill the field in
-  (it does so for `state.rules`, which version 5 did not have, and `state.uncounted`, which came with version 7). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
+  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, and `state.seatRules` and `state.redrawsUsed`, which came with version 8). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
   (`state.lastDrawn`, `state.known`), so `restoreGame` re-links those to the card objects in the hands.
 * **Undo** (the last section of `game.js`). `act()` sends your moves on this device through `playHere()`, which remembers the position
   before each draw and discard in `undoHistory`, outside `state`, so it is never saved or sent. `undoStep(practice)` says what Undo

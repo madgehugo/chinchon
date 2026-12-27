@@ -213,12 +213,12 @@ function renderHand(playerIndex) {
   // A Map from card object to the meld numbers it fits; evaluateHand returns the hand's own card objects.
   const meldOf = new Map();
   if (playerIndex === 0 && state.showHints && state.hands[0].length > 0) {
-    const melds = evaluateHand(state.hands[0]).melds;
+    const melds = evaluateHand(state.hands[0], rulesFor(0)).melds;
     melds.forEach((m, k) => m.cards.forEach(c => meldOf.set(c, [k])));
     // A card that could just as well join the other meld (3-3-3-3 with 4-5-6 of the 3's suit:
     // that 3 fits the group or the run) gets both colours, as a striped bar
     melds.forEach((m, k) => m.cards.forEach(c => {
-      melds.forEach((other, j) => { if (j !== k && isMeld([...other.cards, c])) meldOf.get(c).push(j); });
+      melds.forEach((other, j) => { if (j !== k && isMeld([...other.cards, c], rulesFor(0))) meldOf.get(c).push(j); });
     }));
   }
   // ...and when a card you take completes a new meld, its cards glow once (see glowMelds)
@@ -264,7 +264,7 @@ function renderHand(playerIndex) {
 // answer, so asking on every render is cheap.)
 let meldsSeen = { deals: 0, count: 0 };
 function meldGrew() {
-  const count = state.hands[0].length ? evalSummary(state.hands[0]).melds : 0;
+  const count = state.hands[0].length ? evalSummary(state.hands[0], rulesFor(0)).melds : 0;
   const grew = state.deals === meldsSeen.deals && count > meldsSeen.count;
   meldsSeen = { deals: state.deals, count };
   return grew;
@@ -745,7 +745,7 @@ function renderAnalysis() {
   if (info.unmatched.length) cards.append(resultGroup(info.unmatched, leftover, "leftover"));
 
   let closeText = t("hint.no");
-  if (!closingAllowed()) {
+  if (!closingAllowed(0)) {
     closeText = t("hint.notYet");                 // first lap: nobody may close yet
   } else if (state.hands[0].length > CARDS_PER_HAND) {
     // 8 cards in hand: you must discard one to close, so show the best option
@@ -849,23 +849,25 @@ let layoffPick = null;
 // card there, and a click on a card you laid off takes it back.
 function resultMeld(d, m, index) {
   // { card, by, laidIndex }: by and laidIndex are only set for laid-off cards
+  const order = inMeldOrder(meldCards(m));       // (rules.js)
   const all = [...m.cards.map(card => ({ card })),
                ...m.laid.map((l, laidIndex) => ({ card: l.card, by: l.by, laidIndex }))]
-    .sort((a, b) => rankIndex(a.card) - rankIndex(b.card));
+    .sort((a, b) => order.indexOf(a.card) - order.indexOf(b.card));
   const box = resultGroup(all.map(x => x.card), meldName(m.type), "meld", all.map(x => x.by));
   if (!awaitingLayoff(0) || d.p === 0) return box;
 
+  const fits = card => isMeld([...meldCards(m), card], rulesFor(d.p));   // (by the rules of the meld's owner)
   if (layoffPick !== null) {
     box.classList.add("target");
     // Hints on: show which melds your picked card fits (with Hints off you work it out yourself)
-    if (state.showHints && isMeld([...meldCards(m), state.roundDetail[0].unmatched[layoffPick]])) {
+    if (state.showHints && fits(state.roundDetail[0].unmatched[layoffPick])) {
       box.classList.add("fits");
     }
     box.addEventListener("click", () => {
       const card = state.roundDetail[0].unmatched[layoffPick];
       layoffPick = null;
       // A card that does not fit is refused here, with a message, before asking the game
-      if (isMeld([...meldCards(m), card])) act("layOff", cardKey(card), d.p, index);
+      if (fits(card)) act("layOff", cardKey(card), d.p, index);
       else setStatus(msg("msg.layoffNoFit", { card }), msg("msg.layoff", { who: 0 }));
     });
   }
@@ -902,7 +904,7 @@ function resultRow(d) {
   cards.className = "res-cards";
   d.melds.forEach((m, index) => cards.appendChild(resultMeld(d, m, index)));
   if (d.unmatched.length) {
-    const box = resultGroup(d.unmatched, t("res.leftover", { n: pointsOfCards(d.unmatched) }), "leftover");
+    const box = resultGroup(d.unmatched, t("res.leftover", { n: pointsOfCards(d.unmatched, rulesFor(d.p)) }), "leftover");
     // Laying off by hand: a click on one of your leftover cards picks it (a second click drops it)
     if (d.p === 0 && awaitingLayoff(0)) {
       box.querySelectorAll(".card").forEach((el, i) => {
@@ -917,7 +919,7 @@ function resultRow(d) {
     cards.appendChild(box);
   }
   if (d.laidOff.length) {
-    cards.appendChild(resultGroup(d.laidOff, t("res.laidOff", { n: pointsOfCards(d.laidOff) }), "laidoff"));
+    cards.appendChild(resultGroup(d.laidOff, t("res.laidOff", { n: pointsOfCards(d.laidOff, rulesFor(d.p)) }), "laidoff"));
   }
   row.append(head, cards);
   return row;
@@ -1327,6 +1329,7 @@ function loadSettings() {
   practiceOn          = pick("practice") === "on";   // (nor is this in state: Undo never turns it back)
   setDeckSize(Number(pick("deck-size")));
   state.rules         = { ...DEFAULT_RULES };   // (no setting for these; an online room's rules end with its game)
+  state.seatRules     = null;                   // (nor do the rules of a run last longer than the run)
   state.maxReshuffles = optionToLimit(pick("reshuffles"));
   state.maxReentries  = optionToLimit(pick("reentries"));
   state.roundLimit    = optionToLimit(pick("round-limit"));

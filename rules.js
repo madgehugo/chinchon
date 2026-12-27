@@ -120,6 +120,14 @@ const DEFAULT_RULES = Object.freeze({
   maxUnmatchedToClose: 7,     // unmatched points allowed when closing
   closeBonus:          -10,   // score for closing with NO unmatched cards
   chinchonEndsGame:    true,  // traditional rule: a Chinchón wins the whole game
+  // The rules below only change in a run (see run.js), where each player can have their own
+  figurePoints:        10,    // points an unmatched 10, 11 or 12 costs
+  runsWrap:            false, // may a run go on from 12 to 1? (11-12-1-2)
+  freeClosePoints:     null,  // closing on exactly this many unmatched points scores 0 (null = no such number)
+  closePenalty:        0,     // extra points for every other player when this player closes
+  closeInFirstLap:     false, // may this player close before everyone has played once?
+  redraws:             0,     // how often per round this player may put a deck card back and draw again
+  mayWinWhenOver:      true,  // if everyone goes over the score limit in one round, can this player still win?
 });
 
 // ---- Rules that are the same in every game ----
@@ -130,17 +138,32 @@ const MAX_RESHUFFLES         = 5;    // default for state.maxReshuffles: if the 
                                      // (the Node tools use it; the browser starts from the option marked
                                      // `selected` in index.html, which is 2)
 
-// Points an unmatched card costs. Traditional rule: figures (10, 11, 12)
-// are worth 10 points each; 1-7 are worth their face value.
-function cardPoints(card) {
-  return card.value >= 10 ? 10 : card.value;
+// Points an unmatched card costs its holder, by the holder's `rules`. Traditional rule: figures
+// (10, 11, 12) are worth 10 points each; 1-7 are worth their face value.
+function cardPoints(card, rules) {
+  return card.value >= 10 ? rules.figurePoints : card.value;
 }
 
 // Position of a card in the deck order: values 1..7 -> 0..6, 10 -> 7,
 // 11 -> 8, 12 -> 9. Two cards are "consecutive" if their ranks differ by 1.
-// (So 7 and 10 are consecutive, but 12 and 1 are not: no wrap-around.)
+// (So 7 and 10 are consecutive. 12 and 1 are not, unless the player's rules say so: see nextRank.)
 function rankIndex(card) {
   return VALUES.indexOf(card.value);
+}
+
+// The position that follows `rank` in a run. After the 12 comes nothing (a position no card has),
+// or, with rules.runsWrap, the 1 again.
+function nextRank(rank, rules) {
+  return rules.runsWrap && rank === VALUES.length - 1 ? 0 : rank + 1;
+}
+
+// The cards of a meld in the order to show them: by rank, but a run that goes round the corner
+// starts after its gap, so 1-2-11-12 becomes 11-12-1-2. (Only such a run has a gap: in any other
+// meld each rank is the same as the one before it, or the next one.)
+function inMeldOrder(cards) {
+  const sorted = [...cards].sort((a, b) => rankIndex(a) - rankIndex(b));
+  const gap = sorted.findIndex((card, i) => i > 0 && rankIndex(card) > rankIndex(sorted[i - 1]) + 1);
+  return gap < 0 ? sorted : [...sorted.slice(gap), ...sorted.slice(0, gap)];
 }
 
 // All ways to choose `size` items from `items` (like Python's
@@ -156,7 +179,8 @@ function combinations(items, size) {
 
 // Find EVERY possible meld in a hand. Melds are described by the INDICES
 // of the cards in the hand (not copies), so we can check overlaps easily.
-function findAllMelds(hand) {
+// `rules` are those of the player the cards belong to.
+function findAllMelds(hand, rules) {
   const melds = [];
   const allIdx = hand.map((card, i) => i);        // [0, 1, 2, ...]
 
@@ -170,20 +194,21 @@ function findAllMelds(hand) {
     }
   }
 
-  // Runs: per suit, sort by rank, then extend each start point while the
-  // next card is consecutive. Every stretch of 3+ is a valid run.
+  // Runs: per suit, sort by rank, then extend each start point while the next card is
+  // consecutive. Every stretch of 3+ is a valid run. After the last card comes the first one
+  // again (`% n`), for runs round the corner; without rules.runsWrap nextRank never allows that step.
   for (const suit of SUITS) {
     const idx = allIdx
       .filter(i => hand[i].suit === suit)
       .sort((a, b) => rankIndex(hand[a]) - rankIndex(hand[b]));
-    for (let start = 0; start < idx.length; start++) {
-      let end = start;
-      while (end + 1 < idx.length &&
-             rankIndex(hand[idx[end + 1]]) === rankIndex(hand[idx[end]]) + 1) {
-        end++;
-        if (end - start >= 2) {
-          melds.push({ type: "run", indices: idx.slice(start, end + 1) });
-        }
+    const n = idx.length;
+    if (n < 3) continue;
+    const ranks = idx.map(i => rankIndex(hand[i]));
+    for (let start = 0; start < n; start++) {
+      let length = 1;
+      while (length < n && ranks[(start + length) % n] === nextRank(ranks[(start + length - 1) % n], rules)) {
+        length++;
+        if (length >= 3) melds.push({ type: "run", indices: [...idx, ...idx].slice(start, start + length) });
       }
     }
   }
@@ -193,9 +218,10 @@ function findAllMelds(hand) {
 // Find the arrangement of non-overlapping melds that leaves the FEWEST
 // unmatched points. Brute force (try every combination of melds) is fine
 // for 7-8 cards. Returns { melds, unmatched, points }.
-function evaluateHand(hand) {
-  const allMelds = findAllMelds(hand);
-  const totalPoints = hand.reduce((sum, card) => sum + cardPoints(card), 0);
+// `rules`: those of the player holding the hand (they decide what a run is and what a card costs).
+function evaluateHand(hand, rules) {
+  const allMelds = findAllMelds(hand, rules);
+  const totalPoints = hand.reduce((sum, card) => sum + cardPoints(card, rules), 0);
 
   let best = { melds: [], points: totalPoints };  // start: no melds at all
 
@@ -211,7 +237,7 @@ function evaluateHand(hand) {
 
       meld.indices.forEach(i => used.add(i));
       chosen.push(meld);
-      const pts = meld.indices.reduce((s, i) => s + cardPoints(hand[i]), 0);
+      const pts = meld.indices.reduce((s, i) => s + cardPoints(hand[i], rules), 0);
       search(k + 1, used, chosen, meldedPoints + pts);
       chosen.pop();                                         // undo (backtrack)
       meld.indices.forEach(i => used.delete(i));
@@ -231,9 +257,9 @@ function evaluateHand(hand) {
 // Chinchón: the whole 7-card hand is a single run in one suit.
 // Checked separately because a 7-run can also be split as 3+4, which
 // would hide it from the "fewest points" search above.
-function isChinchon(hand) {
+function isChinchon(hand, rules) {
   return hand.length === CHINCHON_LENGTH &&
-         findAllMelds(hand).some(m => m.type === "run" && m.indices.length === CHINCHON_LENGTH);
+         findAllMelds(hand, rules).some(m => m.type === "run" && m.indices.length === CHINCHON_LENGTH);
 }
 
 // Everything the game needs to know about a hand at closing time, under these `rules`
@@ -241,19 +267,26 @@ function isChinchon(hand) {
 //   canClose    - at least one meld AND few enough unmatched points (rules.maxUnmatchedToClose)
 //   chinchon    - 7-card run: wins the round outright
 //   closerScore - what the closer adds to their total
-//                 (rules.closeBonus if no unmatched cards and not Chinchón)
+//                 (closingScore below; null for a Chinchón)
 //   perfect     - a close with no unmatched cards that is not a Chinchón. Ask this rather than
 //                 comparing closerScore with the bonus: some other close could score the same
 function getCloseInfo(hand, rules) {
-  const ev = evaluateHand(hand);
-  const chinchon = isChinchon(hand);
+  const ev = evaluateHand(hand, rules);
+  const chinchon = isChinchon(hand, rules);
   const canClose = chinchon ||
                    (ev.melds.length >= 1 && ev.points <= rules.maxUnmatchedToClose);
 
   const perfect = canClose && !chinchon && ev.unmatched.length === 0;
-  let closerScore = null;
-  if (canClose && !chinchon) closerScore = perfect ? rules.closeBonus : ev.points;
+  const closerScore = canClose && !chinchon ? closingScore(ev.points, rules) : null;
   return { ...ev, chinchon, canClose, closerScore, perfect };
+}
+
+// What closing with `points` unmatched points scores: the bonus for none at all, nothing for the
+// number that is free by these rules (if there is one), and otherwise the points themselves.
+// (Every card costs at least 1 point, so "no points" and "no unmatched cards" are the same.)
+function closingScore(points, rules) {
+  if (points === 0) return rules.closeBonus;
+  return points === rules.freeClosePoints ? 0 : points;
 }
 
 // With 8 cards in hand (after drawing), which card should be discarded to
@@ -273,8 +306,9 @@ function findBestClose(hand, rules) {
 }
 
 // Do these cards make ONE meld, all of them together (one group or one run)?
-function isMeld(cards) {
-  return cards.length >= 3 && findAllMelds(cards).some(m => m.indices.length === cards.length);
+// `rules`: those of the player who made the meld, also when somebody else adds a card to it.
+function isMeld(cards, rules) {
+  return cards.length >= 3 && findAllMelds(cards, rules).some(m => m.indices.length === cards.length);
 }
 
 /* ---------------------------------------------------------
@@ -287,14 +321,16 @@ function isMeld(cards) {
    and a card just laid off can itself be built on: 7 then 10 onto 4-5-6.
    --------------------------------------------------------- */
 
-// The best way to lay off `cards` onto `melds` (an array of card arrays): the placement
-// that gets rid of the most points. Order matters: a group of 5s can take the 5 of
+// The best way to lay off `cards` onto `melds`: the placement that gets rid of the most points.
+// `melds` is a list of { cards, rules }, with the rules of whoever made that meld: they decide what
+// fits on it. `rules` are those of the player laying off: they decide what each card costs.
+// Order matters: a group of 5s can take the 5 of
 // bastos, but so can the run 6-7-10 of bastos, and only the run then takes the 4 too.
 // So this tries every order (a depth-first search like evaluateHand's), skipping
 // placements it has already seen in another order. Returns [{ card, meld }, ...]
 // (meld = index into `melds`) in an order that can be played out one by one.
-function bestLayoff(cards, melds) {
-  const table = melds.map(m => [...m]);       // copies that the search grows and shrinks
+function bestLayoff(cards, melds, rules) {
+  const table = melds.map(m => [...m.cards]);       // copies that the search grows and shrinks
   const seen = new Set();                     // placements already explored, as text keys
   let best = { points: 0, moves: [] };
 
@@ -307,10 +343,10 @@ function bestLayoff(cards, melds) {
 
     left.forEach((card, i) => {
       table.forEach((meld, k) => {
-        if (!isMeld([...meld, card])) return;              // does not fit this meld
+        if (!isMeld([...meld, card], melds[k].rules)) return;   // does not fit this meld
         meld.push(card);
         moves.push({ card, meld: k });
-        search(left.filter((c, j) => j !== i), moves, points + cardPoints(card));
+        search(left.filter((c, j) => j !== i), moves, points + cardPoints(card, rules));
         moves.pop();                                       // undo (backtrack)
         meld.pop();
       });
@@ -327,23 +363,26 @@ function bestLayoff(cards, melds) {
    (especially while the CPUs look ahead). So we remember the answers: a "cache"
    or "memo". The key ignores card order, since the order doesn't change the score.
 
-   Only the cards are in the key, so only answers that depend on nothing but the cards
-   (and the deck: setDeckSize empties the cache) may be kept here. Points and melds do;
-   whether a hand may close, and for what score, depends on the rules (getCloseInfo).
-   If a rule ever changes melds or the points of a card, that rule must go into the key,
-   here and in plannerCache (ai.js). Emptying the cache when the rules change would not do:
-   two players at one table may have different rules.
+   The key must hold everything the answer depends on. That is the cards (and the deck:
+   setDeckSize empties the cache) and the rules that change melds or the points of a card,
+   which rulesKey turns into a letter each. A new rule of that kind must be added to rulesKey;
+   plannerCache (ai.js) uses it too. The other rules (whether a hand may close, and for what
+   score: getCloseInfo) are not remembered here. Emptying the cache when the rules change would
+   not do instead: two players at one table may have different rules.
    --------------------------------------------------------- */
 const cardKey = card => card.suit[0] + card.value;                 // e.g. "o12"
 const handKey = hand => hand.map(cardKey).sort().join(" ");        // order-independent
 
+// The rules that change melds or points, as text for a cache key: "" for the usual ones
+const rulesKey = rules => (rules.runsWrap ? "w" : "") + (rules.figurePoints === 10 ? "" : `f${rules.figurePoints} `);
+
 const evalCache = new Map();
 // Returns { points, melds } where `melds` is how many melds the best split uses.
-function evalSummary(hand) {
-  const key = handKey(hand);
+function evalSummary(hand, rules) {
+  const key = rulesKey(rules) + handKey(hand);
   let summary = evalCache.get(key);
   if (summary === undefined) {
-    const ev = evaluateHand(hand);
+    const ev = evaluateHand(hand, rules);
     summary = { points: ev.points, melds: ev.melds.length };
     if (evalCache.size > 200000) evalCache.clear();                // keep memory bounded
     evalCache.set(key, summary);
@@ -351,4 +390,4 @@ function evalSummary(hand) {
   return summary;
 }
 // Just the unmatched points of a hand (cached)
-function pointsOf(hand) { return evalSummary(hand).points; }
+function pointsOf(hand, rules) { return evalSummary(hand, rules).points; }

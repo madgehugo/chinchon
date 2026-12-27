@@ -13,7 +13,7 @@
 function runSelfTests() {
   const originalDeck = DECK_SIZE;
   setDeckSize(40);                                // the tests below assume the 40-card deck
-  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
+  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
   finally { setDeckSize(originalDeck); }          // always restore the player's choice
 }
 
@@ -36,11 +36,11 @@ function runTests48() {
   const { check, done } = makeChecker("48-card");
 
   check(createDeck().length === 48, "48-card deck has 48 cards");
-  let r = evaluateHand([c(7,"oros"), c(8,"oros"), c(9,"oros"), c(10,"oros")]);
+  let r = evaluateHand([c(7,"oros"), c(8,"oros"), c(9,"oros"), c(10,"oros")], DEFAULT_RULES);
   check(r.melds.length === 1 && r.points === 0, "7-8-9-10 is one run");
-  r = evaluateHand([c(8,"copas"), c(8,"oros"), c(8,"bastos"), c(9,"oros")]);
+  r = evaluateHand([c(8,"copas"), c(8,"oros"), c(8,"bastos"), c(9,"oros")], DEFAULT_RULES);
   check(r.melds.length === 1 && r.points === 9, "group of 8s leaves the 9");
-  check(cardPoints(c(9,"oros")) === 9 && cardPoints(c(12,"oros")) === 10, "9 scores 9, figures score 10");
+  check(cardPoints(c(9,"oros"), DEFAULT_RULES) === 9 && cardPoints(c(12,"oros"), DEFAULT_RULES) === 10, "9 scores 9, figures score 10");
   const chin = [4,5,6,7,8,9,10].map(v => c(v, "espadas"));
   check(getCloseInfo(chin, DEFAULT_RULES).chinchon, "Chinchón across the 7/8 boundary");
   setDeckSize(40);                                // the groups after this one assume 40 cards
@@ -56,11 +56,11 @@ function runTests40() {
   check(r.melds.length === 1 && r.melds[0].type === "run", "7-10-11 is a run");
 
   // No wrap-around: 12, 1, 2 is NOT a run
-  r = evaluateHand([c(12,"oros"), c(1,"oros"), c(2,"oros")]);
+  r = evaluateHand([c(12,"oros"), c(1,"oros"), c(2,"oros")], DEFAULT_RULES);
   check(r.melds.length === 0, "12-1-2 is not a run");
 
   // Group of three
-  r = evaluateHand([c(5,"oros"), c(5,"copas"), c(5,"bastos"), c(2,"espadas")]);
+  r = evaluateHand([c(5,"oros"), c(5,"copas"), c(5,"bastos"), c(2,"espadas")], DEFAULT_RULES);
   check(r.melds.length === 1 && r.points === 2, "group of three 5s");
 
   // Chinchón: 7 consecutive cards of one suit
@@ -85,14 +85,14 @@ function runTests40() {
   check(!r.canClose, "cannot close without a meld");
 
   // The engine picks the best arrangement, not the first one it finds
-  r = evaluateHand([c(6,"oros"), c(6,"copas"), c(6,"bastos"), c(5,"oros"), c(7,"oros")]);
+  r = evaluateHand([c(6,"oros"), c(6,"copas"), c(6,"bastos"), c(5,"oros"), c(7,"oros")], DEFAULT_RULES);
   // The 6 of oros fits the run 5-6-7 OR the group of 6s, but not both.
   // Run leaves 6+6 = 12 points; group leaves 5+7 = 12 points.
   check(r.points === 12 && r.melds.length === 1, "overlapping melds: card used once");
 
   // With four 6s, the best split uses BOTH melds: run 5-6-7 of oros takes
   // the 6 of oros, and the other three 6s form a group -> 0 points left.
-  r = evaluateHand([c(6,"oros"), c(6,"copas"), c(6,"bastos"), c(6,"espadas"), c(5,"oros"), c(7,"oros")]);
+  r = evaluateHand([c(6,"oros"), c(6,"copas"), c(6,"bastos"), c(6,"espadas"), c(5,"oros"), c(7,"oros")], DEFAULT_RULES);
   check(r.points === 0 && r.melds.length === 2, "run + group sharing a value");
 
   // findBestClose: 8 cards, discarding the loose 12 allows -10
@@ -102,20 +102,22 @@ function runTests40() {
         "findBestClose picks the 12 to discard");
 
   // isMeld: all the cards together make one meld
-  check(isMeld([c(3,"oros"), c(3,"copas"), c(3,"bastos"), c(3,"espadas")]), "four 3s are one meld");
-  check(isMeld([c(7,"copas"), c(10,"copas"), c(11,"copas")]), "7-10-11 is one meld");
-  check(!isMeld([c(4,"copas"), c(5,"copas"), c(6,"copas"), c(6,"oros")]), "a run plus a stray card is not one meld");
+  check(isMeld([c(3,"oros"), c(3,"copas"), c(3,"bastos"), c(3,"espadas")], DEFAULT_RULES), "four 3s are one meld");
+  check(isMeld([c(7,"copas"), c(10,"copas"), c(11,"copas")], DEFAULT_RULES), "7-10-11 is one meld");
+  check(!isMeld([c(4,"copas"), c(5,"copas"), c(6,"copas"), c(6,"oros")], DEFAULT_RULES), "a run plus a stray card is not one meld");
 
   // Laying off: a card laid off can be built on (7 then 10 onto 4-5-6 of copas)
   const run456 = [c(4,"copas"), c(5,"copas"), c(6,"copas")];
-  let lo = bestLayoff([c(10,"copas"), c(12,"oros"), c(7,"copas")], [run456]);
+  // (bestLayoff wants to know who made each meld: { cards, rules })
+  const layoff = (cards, ...melds) => bestLayoff(cards, melds.map(m => ({ cards: m, rules: DEFAULT_RULES })), DEFAULT_RULES);
+  let lo = layoff([c(10,"copas"), c(12,"oros"), c(7,"copas")], run456);
   check(lo.length === 2 && lo[0].card.value === 7 && lo[1].card.value === 10, "lay off 7 then 10 onto 4-5-6");
   // The 5 of bastos fits the group of 5s or the run 6-7-10, but only the run then takes the 4 as well
   const fives = [c(5,"oros"), c(5,"copas"), c(5,"espadas")];
   const run67 = [c(6,"bastos"), c(7,"bastos"), c(10,"bastos")];
-  lo = bestLayoff([c(5,"bastos"), c(4,"bastos")], [fives, run67]);
+  lo = layoff([c(5,"bastos"), c(4,"bastos")], fives, run67);
   check(lo.length === 2 && lo.every(m => m.meld === 1), "lay off onto the meld that lets more cards follow");
-  check(bestLayoff([c(12,"oros")], [run456]).length === 0, "nothing to lay off");
+  check(layoff([c(12,"oros")], run456).length === 0, "nothing to lay off");
 
   done();
 }
@@ -130,8 +132,8 @@ function runTestsAI() {
 
   // handCost: the unmatched points, or a big reward for a Chinchón
   const closable = [c(1,"oros"), c(2,"oros"), c(3,"oros"), c(4,"copas"), c(2,"bastos")];   // 6 points
-  check(handCost(closable) === 6, "hand cost is the unmatched points");
-  check(handCost([1,2,3,4,5,6,7].map(v => c(v, "copas"))) === -SMART.chinchonValue, "a Chinchón is worth SMART.chinchonValue");
+  check(handCost(closable, DEFAULT_RULES) === 6, "hand cost is the unmatched points");
+  check(handCost([1,2,3,4,5,6,7].map(v => c(v, "copas")), DEFAULT_RULES) === -SMART.chinchonValue, "a Chinchón is worth SMART.chinchonValue");
 
   // unseenCards: everything except my hand, the discard pile and cards others are known to hold
   state.known = [[], [c(5, "oros")], [], []];
@@ -146,10 +148,10 @@ function runTestsAI() {
   state.hands = [eight, [], [], []];
   state.totals = [0, 0, 0, 0];
   state.turns = 3;                                  // 4 players, only 3 turns played: first lap
-  check(!closingAllowed() && cpuBestClose(0) === null, "nobody closes in the first lap");
+  check(!closingAllowed(0) && cpuBestClose(0) === null, "nobody closes in the first lap");
   check(closeOptions(0).length === 0, "the human cannot close in the first lap either");
   state.turns = 4;
-  check(closingAllowed() && cpuBestClose(0) !== null, "closing allowed once everyone has played");
+  check(closingAllowed(0) && cpuBestClose(0) !== null, "closing allowed once everyone has played");
   state.totals = [DEFAULT_RULES.scoreLimit - 7, 0, 0, 0];
   check(cpuBestClose(0) !== null, "a close that lands exactly on the limit is fine");
   state.totals = [DEFAULT_RULES.scoreLimit - 6, 0, 0, 0];
@@ -165,7 +167,7 @@ function runTestsAI() {
                                tables[n].output.every(row => row.length === mixBias.length + 2)), `${size}-card model: complete tables`);
     check([...suitWeights, ...numberWeights, ...mixWeights].flat().every(Number.isFinite), `${size}-card model: only numbers`);
   }
-  const table = plannerTable(), value = (hand, turn) => handValue(handFacts(hand), turn, table);
+  const table = plannerTable(), value = (hand, turn) => handValue(handFacts(hand, DEFAULT_RULES), turn, table);
   const strong = [1,2,3].map(v => c(v,"oros")).concat([6,7].map(v => c(v,"copas")), [c(2,"bastos"), c(7,"bastos")]);
   const weak   = [c(1,"oros"), c(4,"copas"), c(6,"bastos"), c(10,"espadas"), c(11,"oros"), c(12,"copas"), c(12,"bastos")];
   check([0, 2, 5].every(turn => value(strong, turn) < value(weak, turn)), "planner: a run and near-melds beat loose high cards");
@@ -258,7 +260,202 @@ function runTestsRules() {
   const six = upgradeSave({ version: 6, rules: { scoreLimit: 60 } });
   check(six.version === SAVE_VERSION && six.rules.scoreLimit === 60 && six.uncounted === false, "a version 6 save counts, and keeps its rules");
   check(old.uncounted === false && upgradeSave({ version: SAVE_VERSION, uncounted: true }).uncounted === true, "a game that no longer counts stays so");
+  const seven = upgradeSave({ version: 7, numPlayers: 3, uncounted: true });
+  check(seven.seatRules === null && seven.redrawsUsed.length === 3 && seven.uncounted, "a version 7 save has no rules per seat and nothing put back");
   check(upgradeSave({ version: 4 }).version === 4 && upgradeSave(null) === null, "older saves are not touched");
+  done();
+}
+
+// The charms of a run (run.js), one by one and combined, as rules for a single hand
+function runTestsCharms() {
+  const { check, done } = makeChecker("charm");
+  // Cards from their keys, to keep the hands below short: cards("o1 c12") is the 1 of oros and the 12 of copas
+  const suitOf = Object.fromEntries(SUITS.map(suit => [suit[0], suit]));
+  const cards = keys => keys.split(" ").map(key => ({ suit: suitOf[key[0]], value: Number(key.slice(1)) }));
+  const withCharms = (...ids) => runRules(ids, RIVALS[0])[0];       // your rules with these charms
+  const none = withCharms();
+  const score = (keys, rules) => getCloseInfo(cards(keys), rules).closerScore;   // null = this hand may not close
+  const show = list => list.map(cardKey).join(" ");
+
+  check(none.scoreLimit === 50 && charmIds().every(id => Object.keys(CHARMS[id]).every(rule => rule in DEFAULT_RULES)),
+        "every charm changes a rule that exists");
+  const changed = charmIds().flatMap(id => Object.keys(CHARMS[id]));
+  check(new Set(changed).size === changed.length, "no two charms change the same rule");
+  check(runRules(["heavyHand"], RIVALS[2])[1].closePenalty === 3 && runRules(["openDoor"], RIVALS[0])[1].maxUnmatchedToClose === 7,
+        "a rival has their own rule, and none of your charms");
+
+  // Open Door: up to 10 points
+  check(score("o1 o2 o3 c4 e6", none) === null && score("o1 o2 o3 c4 e6", withCharms("openDoor")) === 10, "Open Door closes on 10");
+  check(score("o1 o2 o3 c5 e6", withCharms("openDoor")) === null, "...but not on 11");
+
+  // Clean Sweep: only a close with nothing left over
+  check(score("o1 o2 o3 o4 c5 c6 c7", withCharms("cleanSweep")) === -25 && score("o1 o2 o3 c2", withCharms("cleanSweep")) === 2, "Clean Sweep");
+
+  // Light Figures: 8 each, and the cheapest split may be another one
+  const light = withCharms("lightFigures");
+  check(pointsOf(cards("o10 c11 e12 b1"), none) === 31 && pointsOf(cards("o10 c11 e12 b1"), light) === 25, "Light Figures: 8 for each figure");
+  check(pointsOf(cards("o10 c11 e12 b1"), none) === 31, "...and the remembered answer for other rules is still right");
+
+  // Round Trip: runs round the corner
+  const trip = withCharms("roundTrip");
+  check(!isMeld(cards("o11 o12 o1"), none) && isMeld(cards("o1 o11 o12"), trip) && isMeld(cards("o12 o1 o2"), trip), "Round Trip: 11-12-1 and 12-1-2");
+  check(!isMeld(cards("o12 o1 c2"), trip) && !isMeld(cards("o11 o1 o2"), trip), "...one suit, and none missing");
+  check(isMeld(cards("o10 o11 o12"), trip) && isMeld(cards("o7 o10 o11"), trip), "...and runs that do not wrap as before");
+  check(isMeld(createDeck().slice(0, 10), trip) && !isMeld(createDeck().slice(0, 11), trip), "a whole suit is one run, whatever was laid off on it");
+  const corner = cards("o10 o11 o12 o1 o2 o3 o4");
+  check(getCloseInfo(corner, trip).chinchon && !getCloseInfo(corner, none).chinchon, "a Chinchón round the corner");
+  check(isSingleSuitRun(corner, trip) && !isSingleSuitRun(corner, none), "...the CPUs' quick check agrees");
+  // (that quick check against the thorough one, for every 7 cards of one suit)
+  check(combinations(createDeck().slice(0, 10), 7).every(hand =>
+          isSingleSuitRun(hand, trip) === isChinchon(hand, trip) && isSingleSuitRun(hand, none) === isChinchon(hand, none)),
+        "...for every seven cards of a suit");
+  check(show(inMeldOrder(cards("o1 o12 o2 o11"))) === "o11 o12 o1 o2" && show(inMeldOrder(cards("o7 o5 o6"))) === "o5 o6 o7" &&
+        inMeldOrder(cards("o3 c3 e3")).length === 3, "a wrapped run is shown in the order it is played");
+
+  // Lucky Seven: exactly 7
+  const lucky = withCharms("luckySeven");
+  check(score("o1 o2 o3 c7", lucky) === 0 && score("o1 o2 o3 c6", lucky) === 6 && score("o1 o2 o3 c5 e2", lucky) === 0, "Lucky Seven: only 7 scores 0");
+  check(!getCloseInfo(cards("o1 o2 o3 c7"), lucky).perfect, "...and it is not a clean close");
+  // The 7 of oros could be left out of its run to leave 7, but the fewest points are what counts
+  check(score("o4 o5 o6 o7 c2", lucky) === 2, "...a meld is not broken up for it");
+  // Throw the 7 and 4 points are left, throw the 4 and it is 7
+  check(findBestClose(cards("o1 o2 o3 c7 e4"), lucky).info.closerScore === 0, "...and the best close is the one that scores 0");
+
+  // Together
+  const doorSeven = withCharms("openDoor", "luckySeven");
+  check(score("o1 o2 o3 c7", doorSeven) === 0 && score("o1 o2 o3 c7 e1", doorSeven) === 8 && score("o1 o2 o3 c4 e6", doorSeven) === 10,
+        "Open Door + Lucky Seven: 7 is free, 8 to 10 are not");
+  const doorLight = withCharms("openDoor", "lightFigures");
+  check(score("o1 o2 o3 c12", doorLight) === 8 && score("o1 o2 o3 c12 e2", doorLight) === 10 && score("o1 o2 o3 c12 e3", doorLight) === null,
+        "Open Door + Light Figures: one loose figure, with up to 2 points more");
+  check(score("o1 o2 o3 c12", withCharms("lightFigures", "luckySeven")) === null && score("o1 o2 o3 c7", withCharms("lightFigures", "luckySeven")) === 0,
+        "Light Figures + Lucky Seven: a figure alone is one point too many");
+  const sweepSeven = withCharms("cleanSweep", "luckySeven");
+  check(score("o1 o2 o3", sweepSeven) === -25 && score("o1 o2 o3 c7", sweepSeven) === 0, "Clean Sweep + Lucky Seven do not touch each other");
+  check(pointsOf(cards("o11 o12 o1 c10"), withCharms("roundTrip", "lightFigures")) === 8, "Round Trip + Light Figures");
+  const all = withCharms(...charmIds());
+  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === 0 && score("o11 o12 o1 c12 e2", all) === 10 && score("o11 o12 o1", all) === -25,
+        "all eight at once");
+  check(rulesKey(DEFAULT_RULES) === "" && new Set([none, light, trip, all].map(rulesKey)).size === 4, "each kind of melds and points has its own cache key");
+  done();
+}
+
+// A table of a run: you and a rival with different rules in the same round (game.js)
+function runTestsRunTable() {
+  const { check, done } = makeChecker("run table");
+  const saved = { ...state }, savedRender = render, savedSetStatus = setStatus;
+  render = () => {};                                 // (as in runTestsUndo)
+  setStatus = (...messages) => { state.status = messages; };
+  try {
+    const suitOf = Object.fromEntries(SUITS.map(suit => [suit[0], suit]));
+    const cards = keys => keys.split(" ").map(key => ({ suit: suitOf[key[0]], value: Number(key.slice(1)) }));
+    // A table with these charms against RIVALS[rival]. The hands may be given; the other cards are the draw pile.
+    const table = (charms, rival, yours, theirs, turns = 4) => {
+      state.maxReentries = 0; state.maxReshuffles = 2; state.roundLimit = null; state.layoffMode = "auto";
+      state.seatRules = runRules(charms, RIVALS[rival]);
+      newGame(1);
+      clearTimeout(state.timer);
+      if (!yours) return;
+      state.hands = [cards(yours), cards(theirs)];
+      const held = new Set(state.hands.flat().map(cardKey));
+      const rest = createDeck().filter(card => !held.has(cardKey(card)));
+      state.discardPile = [rest.pop()]; state.drawPile = rest;
+      state.turns = turns; state.phase = "discard";
+    };
+    // Player p, holding 8 cards, closes by throwing the last one
+    const close = p => { state.currentPlayer = p; closeRound(p, 7); };
+    const scored = () => state.roundPoints.join();
+
+    // Everybody's leftovers cost what their own rules say, and closing follows the closer's
+    table(["lightFigures", "openDoor"], 0, "o1 o2 o3 c5 c6 c7 e12 b11", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(scored() === "8,47", "your 12 costs 8, the rival's figures 10 each");
+    table([], 4, "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b10 b11");
+    close(1);
+    check(scored() === "22,10", "La Alcaldesa closes on 10 (and your 4 went onto their run)");
+    state.hands = [cards("o1 o2 o3 c5 c6 c7 b10 b11"), []]; state.phase = "discard"; state.currentPlayer = 0; state.turns = 4;
+    check(closeOptions(0).length === 0, "...which you may not do");
+
+    // Heavy Hand and the bill: the others pay when that player closes, and only then
+    table(["heavyHand"], 2, "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(scored() === "2,52" && state.roundDetail[1].penalty === 5 && state.gameOver && state.winner === 0, "Heavy Hand: 47 and 5 more, which puts the rival out");
+    table(["heavyHand"], 2, "o1 o2 o3 e5 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
+    close(1);
+    check(scored() === "30,2", "the bill: 27 and 3 more for you, nothing extra for the rival");
+    table(["heavyHand", "cleanSweep"], 0, "o1 o2 o3 o4 c5 c6 c7 b12", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(scored() === "-25,52", "Heavy Hand + Clean Sweep: both on one close");
+    table(["heavyHand"], 0, "o1 o2 o3 c5 c6 c7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    endRoundStalemate();
+    check(scored() === "2,47", "nobody pays extra when nobody closed");
+    table(["heavyHand"], 0, "o1 o2 o3 o4 o5 o6 o7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(state.gameOver && state.winner === 0 && state.totals.join() === "0,0", "a Chinchón wins the table");
+
+    // Laying off: a meld follows the rules of whoever made it
+    table(["roundTrip"], 0, "o11 o12 o1 c5 c6 c7 e2 b12", "o2 o3 c11 e10 b3 c2 e5");
+    close(0);
+    check(state.roundDetail[1].laidOff.map(cardKey).join() === "o2,o3" && scored() === "2,30", "the rival adds 2 and 3 to your 11-12-1");
+    check(state.roundDetail[0].melds.some(m => inMeldOrder(meldCards(m)).map(cardKey).join() === "o11,o12,o1,o2,o3"), "...shown in the order it is played");
+    table(["roundTrip"], 0, "o1 c2 c4 e4 b6 e7 b7", "o10 o11 o12 c5 c6 c7 e2 b12");
+    close(1);
+    check(!state.roundDetail[0].laidOff.some(card => cardKey(card) === "o1"), "you may not add the 1 to the rival's 10-11-12");
+    table(["luckySeven"], 0, "o1 o2 o3 c4 c5 c6 e7 b12", "o4 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(state.roundPoints[0] === 0 && !closedPerfectly() && state.roundDetail[1].laidOff.length > 0, "Lucky Seven scores 0, and the rival still lays off");
+
+    // Early Bird: you may close at once, the rival may not
+    table(["earlyBird"], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "e1 e2 e3 b5 b6 b7 c2", 0);
+    check(closeOptions(0).length > 0 && closingAllowed(0) && !closingAllowed(1), "Early Bird closes in the first lap");
+    table([], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "e1 e2 e3 b5 b6 b7 c2", 0);
+    check(closeOptions(0).length === 0, "...and without it nobody does");
+
+    // Over 50 you lose, whatever the rival has
+    table([], 0, "o12 c12 e11 b10 c5 e3 b7", "o10 c11 e10 b11 o7 e5 b12");
+    state.totals = [20, 40];                                     // you end on 75, the rival on 102
+    endRoundStalemate();
+    check(state.gameOver && state.winner === 1 && state.status[0].vars.reason === "reason.outLoses", "both over: you lose, even with the lower total");
+    state.seatRules = null; state.rules = { ...DEFAULT_RULES };
+    newGame(1); clearTimeout(state.timer);
+    state.hands = [cards("o12 c12 e11 b10 c5 e3 b7"), cards("o10 c11 e10 b11 o7 e5 b12")];
+    state.totals = [80, 90];
+    endRoundStalemate();
+    check(state.winner === 0 && state.status[0].vars.reason === "reason.allOut", "...but in a Classic game the lowest total wins");
+
+    // Second Look
+    const all = () => [...state.drawPile, ...state.discardPile, ...state.hands.flat()].map(cardKey).sort().join();
+    table(["secondLook"], 0);
+    const whole = all(), next = cardKey(state.drawPile[state.drawPile.length - 2]);
+    check(!mayRedraw(0), "Second Look: not before you draw");
+    playHere("draw", ["deck"]);
+    const first = cardKey(state.lastDrawn);
+    check(mayRedraw(0) && !mayRedraw(1), "...only for the player who drew");
+    playHere("order", [state.hands[0].map(cardKey).reverse()]);   // (the card may be anywhere in your hand)
+    playHere("redraw", []);
+    check(cardKey(state.lastDrawn) === next && cardKey(state.drawPile[0]) === first && state.hands[0].length === 8 && all() === whole,
+          "...the card goes to the bottom and you get the next one");
+    check(!undoStep(false) && !undoStep(true), "...and it can never be undone");
+    playHere("redraw", []);
+    check(cardKey(state.lastDrawn) === next && !mayRedraw(0), "...once per round");
+    startRound(); clearTimeout(state.timer);
+    state.currentPlayer = 0;
+    check(state.redrawsUsed.join() === "0,0", "...and again in the next round");
+    playHere("draw", ["discard"]);
+    check(!mayRedraw(0), "...not for a card from the discard pile");
+    table(["secondLook"], 0);
+    state.discardPile.unshift(...state.drawPile.splice(0, state.drawPile.length - 1));
+    playHere("draw", ["deck"]);
+    check(state.drawPile.length === 0 && !mayRedraw(0), "...nor for the last card of the pile");
+    table([], 0);
+    playHere("draw", ["deck"]);
+    check(!mayRedraw(0), "...nor without the charm");
+  } finally {
+    clearTimeout(state.timer);
+    forgetMoves();
+    render = savedRender; setStatus = savedSetStatus;
+    Object.assign(state, saved);
+  }
   done();
 }
 
