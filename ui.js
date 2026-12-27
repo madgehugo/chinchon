@@ -1366,7 +1366,7 @@ function recordStats() {
     if (result.closer === 0) {
       s.closes++;
       if (result.chinchon) s.chinchons++;
-      else if (pts === CLOSE_BONUS) s.perfect++;      // closed with no unmatched cards: -10
+      else if (closedPerfectly()) s.perfect++;        // closed with no unmatched cards: -10
     }
     stats.lastRound = mark;
     changed = true;

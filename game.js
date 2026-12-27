@@ -505,9 +505,17 @@ function closeRound(closer, discardIndex) {
   state.revealed = true;
 
   // Nobody lays off after a Chinchón (the game is over) or a close with no unmatched cards (-10)
-  const layoffs = state.layoffMode !== "none" && !info.chinchon && info.closerScore !== CLOSE_BONUS;
+  const layoffs = state.layoffMode !== "none" && !info.chinchon && !info.perfect;
   state.layoff = layoffs ? { order: layoffOrder(closer), next: 0 } : null;
   continueLayoffs();
+}
+
+// Did the round on the results screen end with a "perfect" close: no unmatched cards, and not a
+// Chinchón? (`perfect` in getCloseInfo, but for a round that is over. The closer never lays
+// off, so their leftover cards on the results screen are the ones they closed with.)
+function closedPerfectly() {
+  const { closer, chinchon } = state.roundResult;
+  return closer !== null && !chinchon && state.roundDetail[closer].unmatched.length === 0;
 }
 
 // The second half of closeRound, once every lay-off is done: the round's points

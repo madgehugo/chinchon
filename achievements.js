@@ -140,7 +140,7 @@ function describeFinish(result, newRound, newGame) {
     online: online.playing,
     friends: online.playing ? result.seats.slice(1).filter(seat => seat !== "cpu").length : 0,   // (one who is away is still a friend)
     round: newRound && Boolean(state.roundDetail && state.roundDetail[0]),   // (null: you sat it out)
-    perfect: closed && result.points[0] === CLOSE_BONUS,
+    perfect: closed && closedPerfectly(),
     chinchon: closed && result.chinchon,
     game: newGame,
     won: newGame && state.winner === 0,

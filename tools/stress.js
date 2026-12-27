@@ -65,7 +65,7 @@ for (const size of [40, 48]) {
       for (const m of d.melds) if (!g.isMeld([...m.cards, ...m.laid.map(l => l.card)])) fail("laid-off meld is not a meld", p);
       if (d.laidOff.length) {
         stats.layoffs++;
-        if (state.layoffMode === "none" || p === rr.closer || rr.points[rr.closer] === -10) fail("laid off when not allowed", p);
+        if (state.layoffMode === "none" || p === rr.closer || g.closedPerfectly()) fail("laid off when not allowed", p);
       }
       if (p !== rr.closer && rr.points[p] !== d.unmatched.reduce((s, c) => s + g.cardPoints(c), 0)) fail("lay-off points", p);
     });

@@ -232,17 +232,18 @@ function isChinchon(hand) {
 //   chinchon    - 7-card run: wins the round outright
 //   closerScore - what the closer adds to their total
 //                 (-10 if no unmatched cards and not Chinchón)
+//   perfect     - a close with no unmatched cards that is not a Chinchón. Ask this rather than
+//                 comparing closerScore with the bonus: some other close could score the same
 function getCloseInfo(hand) {
   const ev = evaluateHand(hand);
   const chinchon = isChinchon(hand);
   const canClose = chinchon ||
                    (ev.melds.length >= 1 && ev.points <= MAX_UNMATCHED_TO_CLOSE);
 
+  const perfect = canClose && !chinchon && ev.unmatched.length === 0;
   let closerScore = null;
-  if (canClose && !chinchon) {
-    closerScore = ev.unmatched.length === 0 ? CLOSE_BONUS : ev.points;
-  }
-  return { ...ev, chinchon, canClose, closerScore };
+  if (canClose && !chinchon) closerScore = perfect ? CLOSE_BONUS : ev.points;
+  return { ...ev, chinchon, canClose, closerScore, perfect };
 }
 
 // With 8 cards in hand (after drawing), which card should be discarded to

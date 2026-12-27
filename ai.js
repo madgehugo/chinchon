@@ -479,7 +479,7 @@ function suggestDiscard(p) {
   if (closeIndex !== null) {
     const pick = hand[closeIndex], info = getCloseInfo(without(closeIndex));
     const key = info.chinchon ? "advice.closeChinchon"
-              : info.closerScore === CLOSE_BONUS ? "advice.closePerfect" : "advice.close";
+              : info.perfect ? "advice.closePerfect" : "advice.close";
     return { move: "close", card: pick, reason: [msg(key, { pick, n: info.closerScore })] };
   }
 
