@@ -947,6 +947,8 @@ function resumeTurn() {
     render();
     setStatus(msg("msg.turn", { who: state.currentPlayer }));
     state.timer = setTimeout(cpuFinishTurn, CPU_PAUSE.discard);
+  } else if (state.phase === "discard") {
+    render();      // you had drawn: the status line that came with the game still asks for a discard
   } else {
     beginTurn();   // your turn, or a CPU about to draw
   }

@@ -31,6 +31,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   check(await page.evaluate(() => state.hands[0].includes(state.lastDrawn)), 'the drawn card is the very card in your hand');
   check((await page.locator('#hand-0 .card.just-drawn').count()) === 1, 'the drawn card is still marked');
   check(await handAnimations() === 0, 'no deal animation when a game is continued');
+  check(await page.evaluate(() => state.status.length === 1 && state.status[0].key === 'msg.drewDeck'), 'the status line asks for a discard, not for a draw');
 
   // Reload while a CPU is between drawing and discarding: it finishes its turn and play comes back to you
   await page.locator('#hand-0 .card').nth(0).click();
