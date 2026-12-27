@@ -130,6 +130,7 @@ function startTutorial() {
   state.showHelp = state.showSettings = state.showScores = state.showOnline = false;
   // The tutorial's table. These fields come back with your game (or your settings) at the end.
   setDeckSize(40);
+  state.rules = { ...DEFAULT_RULES };       // (the coach's texts name these numbers)
   state.cpuLevels = [null, "tutorial", null, null];
   state.layoffMode = "auto";
   state.maxReshuffles = 2;

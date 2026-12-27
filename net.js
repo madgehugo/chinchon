@@ -412,6 +412,9 @@ function applyView(view) {
   for (const key of Object.keys(state)) {
     if (key in view && !VIEWER_FIELDS.includes(key) && key !== "status") state[key] = view[key];
   }
+  // (a server from before games had their own rules sends none: it plays by the defaults, whatever
+  // the game on this device was played by)
+  state.rules = { ...DEFAULT_RULES, ...view.rules };
   relinkCards();                                   // (game.js) cards that are the same card are the same object
 
   // The results panel opens when a round ends, as on one device, and otherwise stays the

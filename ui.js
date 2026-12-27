@@ -1246,6 +1246,7 @@ function loadSettings() {
   state.cpuLevels     = [...CPU_MODES[state.cpuMode]];
   setSoundOn(saved.sound !== "off");          // (sound.js keeps it, not state)
   setDeckSize(Number(pick("deck-size")));
+  state.rules         = { ...DEFAULT_RULES };   // (no setting for these; an online room's rules end with its game)
   state.maxReshuffles = optionToLimit(pick("reshuffles"));
   state.maxReentries  = optionToLimit(pick("reentries"));
   state.roundLimit    = optionToLimit(pick("round-limit"));

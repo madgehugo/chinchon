@@ -53,6 +53,8 @@ const state = {
   showHelp: false,   // is the help panel (rules, settings, keys) open?
   showScores: false, // is the scores panel open?
   showOnline: false, // is the online panel (create / join a room) open?
+  rules: { ...DEFAULT_RULES }, // this game's scoring and closing rules (rules.js). Read them through rulesFor(p) below.
+                               // (`{ ...x }` makes a copy of the object x, like dict(x) in Python)
   maxReshuffles: MAX_RESHUFFLES, // reshuffles allowed per round (null = no limit); a setting
   roundLimit: null,  // rounds per game (null = no limit: play until one player is left); a setting
   maxReentries: null, // times each player may re-enter after elimination (null = no limit); a setting
@@ -91,6 +93,13 @@ const state = {
   roundDetail: null,                  // per-player breakdown of the round that just ended
   showResults: false,                 // is the results panel open?
 };
+
+// The rules that apply to player p: the one place to ask. For now everybody at the table has
+// the same ones, but always ask for the player the rule is about (the one closing, the one
+// whose total is checked), so that one player can be given different rules here later.
+function rulesFor(p) {
+  return state.rules;
+}
 
 /* ---------------------------------------------------------
    2. GAME SETUP: shuffle, deal, flip first discard, set turn
@@ -844,11 +853,13 @@ function nextRound() {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 5;   // bump when the shape of `state` changes: older saves are then ignored
+const SAVE_VERSION = 6;   // bump when the shape of `state` changes: older saves are then ignored,
+                          // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
                           //  4: state.ready, for Next round with several people;
-                          //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements)
+                          //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements;
+                          //  6: state.rules)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -861,6 +872,15 @@ function snapshotGame() {
   saved.version = SAVE_VERSION;
   saved.deckSize = DECK_SIZE;        // lives in rules.js, not in state; a 48-card game must resume on 48
   return saved;
+}
+
+// Bring a save from version 5 up to date (returns a new object; anything else comes back as it is).
+// Those games had no `rules` because everybody played by DEFAULT_RULES, so they can carry on with
+// them. The same line fills in a rule that was added after the game was saved.
+// (`...undefined` adds nothing, so a save without rules just gets the defaults.)
+function upgradeSave(saved) {
+  if (!saved || (saved.version !== 5 && saved.version !== SAVE_VERSION)) return saved;
+  return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules } };
 }
 
 // Is `saved` a game we can safely continue? Checks the version, that every field is there,
@@ -882,6 +902,7 @@ function isValidSave(saved) {
 
 // Put a saved game into `state`. Returns false, changing nothing, if the save is not usable.
 function restoreGame(saved) {
+  saved = upgradeSave(saved);
   if (!isValidSave(saved)) return false;
   clearTimeout(state.timer);
   setDeckSize(saved.deckSize);

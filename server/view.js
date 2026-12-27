@@ -50,6 +50,8 @@ function viewFor(state, me, deckSize) {
   view.lastDrawn = mine ? copy(state.lastDrawn) : null;
 
   // ---- 2. Renumber the seats so that this player is seat 0 ----
+  // (state.rules needs nothing: the same for the whole table, no seat numbers, no secrets. Rules
+  // for single seats would have to join this list, and be hidden above if the others may not know.)
   for (const key of ["hands", "totals", "inGame", "roundPoints", "reentries", "known", "seats", "names", "ready"]) {
     view[key] = turn(view[key]);
   }

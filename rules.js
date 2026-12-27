@@ -109,12 +109,26 @@ function shuffle(deck) {
    A card can only belong to ONE meld at a time.
    --------------------------------------------------------- */
 
-// ---- Rule constants (change here if your house rules change) ----
-const SCORE_LIMIT            = 100;  // player is out when total goes over this
-const MAX_UNMATCHED_TO_CLOSE = 7;    // unmatched points allowed when closing
-const CLOSE_BONUS            = -10;  // score for closing with NO unmatched cards
+// ---- The rules a game may change ----
+// Every game carries its own copy (state.rules in game.js), and rulesFor(p) there says which
+// rules apply to player p. The functions in this file never look them up: those that depend on
+// them take a `rules` object like this one as an argument. The argument has no default on
+// purpose, so that forgetting it is an error instead of quietly playing by these numbers.
+// (Object.freeze makes an object read-only: an attempt to change it is an error.)
+const DEFAULT_RULES = Object.freeze({
+  scoreLimit:          100,   // a player is out when their total goes over this
+  maxUnmatchedToClose: 7,     // unmatched points allowed when closing
+  closeBonus:          -10,   // score for closing with NO unmatched cards
+  chinchonEndsGame:    true,  // traditional rule: a Chinchón wins the whole game
+});
+// (for now, until everything reads the rules of its own game)
+const SCORE_LIMIT            = DEFAULT_RULES.scoreLimit;
+const MAX_UNMATCHED_TO_CLOSE = DEFAULT_RULES.maxUnmatchedToClose;
+const CLOSE_BONUS            = DEFAULT_RULES.closeBonus;
+const CHINCHON_ENDS_GAME     = DEFAULT_RULES.chinchonEndsGame;
+
+// ---- Rules that are the same in every game ----
 const CHINCHON_LENGTH        = 7;    // a 7-card run in one suit = Chinchón
-const CHINCHON_ENDS_GAME     = true; // traditional rule: Chinchón wins the whole game
 const CPU_REENTRY_MAX        = 70;   // a CPU re-enters only if the entry score is <= this
 const MAX_RESHUFFLES         = 5;    // default for state.maxReshuffles: if the deck runs out more
                                      // than this many times in a round, the round ends with no closer
@@ -316,6 +330,13 @@ function bestLayoff(cards, melds) {
    evaluateHand() is the slow part, and the same hands come up again and again
    (especially while the CPUs look ahead). So we remember the answers: a "cache"
    or "memo". The key ignores card order, since the order doesn't change the score.
+
+   Only the cards are in the key, so only answers that depend on nothing but the cards
+   (and the deck: setDeckSize empties the cache) may be kept here. Points and melds do;
+   whether a hand may close, and for what score, depends on the rules (getCloseInfo).
+   If a rule ever changes melds or the points of a card, that rule must go into the key,
+   here and in plannerCache (ai.js). Emptying the cache when the rules change would not do:
+   two players at one table may have different rules.
    --------------------------------------------------------- */
 const cardKey = card => card.suit[0] + card.value;                 // e.g. "o12"
 const handKey = hand => hand.map(cardKey).sort().join(" ");        // order-independent

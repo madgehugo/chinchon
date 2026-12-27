@@ -309,6 +309,7 @@ function computeSignals(hand) {
 
 // What the functions below need to know about a 7-card hand: { points, chinchon, signals }.
 // Remembered, as evalSummary does in rules.js: looking ahead meets the same hands over and over.
+// (Nothing here may depend on state.rules: see REMEMBERING EVALUATIONS in rules.js.)
 const plannerCache = new Map();
 function handFacts(hand) {
   const key = DECK_SIZE + " " + handKey(hand);
