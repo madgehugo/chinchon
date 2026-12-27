@@ -31,6 +31,7 @@ const STRINGS = {
 
     // ---- Buttons ----
     "btn.sort": "Sort hand",
+    "btn.undo": "Undo",
     "btn.close": "Close round",
     "btn.closeCancel": "Cancel closing",
     "btn.closeBest": "Close round ({n}\u00a0pts)",
@@ -80,7 +81,7 @@ const STRINGS = {
     "set.info.reentries": "Over 100 points you are out of the game. A re-entry lets you come back in, with the same total as the highest player still in. This is how many times each player may do that in one game. Starts a new game.",
     "set.info.rounds": "No limit: play until only one player is left. With a number: after that many rounds the lowest total wins (a tie plays one more round). Starts a new game.",
     "set.info.layoff": "After someone closes, the other players may put leftover cards onto the melds on the table (a fourth 5 on three 5s, a 7 on 4-5-6 of the same suit), so they no longer count. Automatic does this for you as well as possible, Manual lets you choose in the round results, Off turns the rule off. Starts a new game.",
-    "set.keys": "Keys: 1-8 discard · D draw pile · T take discard · C close · S sort · Enter next round · H help",
+    "set.keys": "Keys: 1-8 discard · D draw pile · T take discard · C close · S sort · U undo · Enter next round · H help",
     "level.easy": "Easy",
     "level.medium": "Medium",
     "level.hard": "Hard",
@@ -479,7 +480,7 @@ const STRINGS = {
     "help.screen.li4": "New game, in Settings, starts over at any time. When you are out, a bar under the table asks whether you want to re-enter.",
     "help.screen.li5": "Scores (the podium button at the top): every total, the points of the last round, and who is still in.",
     "help.screen.li6": "Sound (the speaker button at the top, or Settings on a phone): turns the card sounds and jingles on or off. They start after your first tap or click.",
-    "help.keys": "Keyboard: 1-8 discard that card · D draw pile · T take the discard · C close · S sort · Enter next round · H help · Escape close this panel.",
+    "help.keys": "Keyboard: 1-8 discard that card · D draw pile · T take the discard · C close · S sort · U undo · Enter next round · H help · Escape close this panel.",
   },
 
   es: {
@@ -488,6 +489,7 @@ const STRINGS = {
 
     // ---- Buttons ----
     "btn.sort": "Ordenar mano",
+    "btn.undo": "Deshacer",
     "btn.close": "Cerrar ronda",
     "btn.closeCancel": "Cancelar cierre",
     "btn.closeBest": "Cerrar ronda ({n}\u00a0pts)",
@@ -537,7 +539,7 @@ const STRINGS = {
     "set.info.reentries": "Con más de 100 puntos quedas fuera de la partida. Un reenganche te deja volver a entrar, con el mismo total que el jugador más alto que sigue dentro. Es cuántas veces puede hacerlo cada jugador en una partida. Empieza una partida nueva.",
     "set.info.rounds": "Sin límite: se juega hasta que queda un solo jugador. Con un número: tras esas rondas gana el total más bajo (si hay empate, se juega una ronda más). Empieza una partida nueva.",
     "set.info.layoff": "Cuando alguien cierra, los demás pueden colocar sus cartas sueltas en las combinaciones de la mesa (un cuarto 5 en tres 5, un 7 en 4-5-6 del mismo palo), y así dejan de contar. Automático lo hace por ti lo mejor posible, Manual te deja elegir en los resultados de la ronda, No desactiva la regla. Empieza una partida nueva.",
-    "set.keys": "Teclado: 1-8 descartar · D mazo · T coger descarte · C cerrar · S ordenar · Intro siguiente ronda · H ayuda",
+    "set.keys": "Teclado: 1-8 descartar · D mazo · T coger descarte · C cerrar · S ordenar · U deshacer · Intro siguiente ronda · H ayuda",
     "level.easy": "Fácil",
     "level.medium": "Medio",
     "level.hard": "Difícil",
@@ -931,7 +933,7 @@ const STRINGS = {
     "help.screen.li4": "Nueva partida, en Ajustes, empieza de nuevo en cualquier momento. Cuando estás eliminado, una barra bajo la mesa te pregunta si quieres volver a entrar.",
     "help.screen.li5": "Puntuaciones (el botón del podio, arriba): todos los totales, los puntos de la última ronda y quién sigue en juego.",
     "help.screen.li6": "Sonido (el botón del altavoz, arriba, o Ajustes en un teléfono): activa o quita los sonidos de las cartas y las melodías. Empiezan tras tu primer toque o clic.",
-    "help.keys": "Teclado: 1-8 descartar esa carta · D mazo · T coger descarte · C cerrar · S ordenar · Intro siguiente ronda · H ayuda · Esc cerrar este panel.",
+    "help.keys": "Teclado: 1-8 descartar esa carta · D mazo · T coger descarte · C cerrar · S ordenar · U deshacer · Intro siguiente ronda · H ayuda · Esc cerrar este panel.",
   },
 };
 

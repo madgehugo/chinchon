@@ -726,6 +726,7 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 /* The play buttons, centred under your hand */
 #actions { width: min(var(--table-w), 100%); display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0 12px; }
 #actions button { margin: 0; min-width: 9em; }
+#undo-btn { gap: 6px; }        /* between the arrow and the word */
 
 /* ---------- Sheets: panels that slide in from the right (from the bottom on a phone) ----------
    .sheet is added to an .overlay (see "Panels over the page" below for .overlay and .panel). */
@@ -1316,7 +1317,9 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
      fits on one line and stays clear of the top CPU's cards */
   .toast { font-size: var(--fs-xs); padding: 5px 12px; border-radius: var(--r-md); max-width: calc(100vw - 56px); }
   #actions { gap: 8px; }
-  #actions button { min-width: 0; flex: 1; }
+  #actions button { min-width: 0; flex: 1; padding: 8px; }   /* (little at the sides, so the labels stay on one line) */
+  #actions #undo-btn { min-width: 44px; flex: none; padding: 6px; }   /* only the arrow: there is no room for the word */
+  #undo-btn span { display: none; }
   .opt { font-size: var(--fs-xs); }
   button { min-height: 44px; padding: 8px 14px; }   /* at least 44px tall: easy to hit with a thumb */
   button.icon { min-width: 44px; }
@@ -1383,5 +1386,6 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
     width: var(--buttons-w); margin: 0;
     flex-direction: column; flex-wrap: nowrap;
   }
-  #actions button { width: 100%; min-width: 0; flex: none; padding: 8px 6px; font-size: var(--fs-sm); }
+  #actions button, #actions #undo-btn { width: 100%; min-width: 0; flex: none; padding: 8px 6px; font-size: var(--fs-sm); }
+  #undo-btn span { display: inline; }          /* (in the column there is room for it) */
 }

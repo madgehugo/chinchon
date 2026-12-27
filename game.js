@@ -1086,26 +1086,28 @@ const TURN_FIELDS = ["drawPile", "discardPile", "hands", "known", "currentPlayer
 // Your moves in this round, the latest last. Each is
 //   { position,   the TURN_FIELDS as they were before the move
 //     move,       "deck" or "take" (a draw), or "discard"
-//     after }     the moment right after it (thisMoment), while a normal Undo may still take it back
+//     after }     the moment right after it, or null once a normal Undo may not take it back any more
 let undoHistory = [];
 function forgetMoves() { undoHistory = []; }
 
 // Where the game is: this deal, this turn, and which half of the turn. It changes with every
 // draw and every discard, whoever makes it.
-const thisMoment = () => `${state.deals}/${state.turns}/${state.phase}`;
+const momentOf = (turns, phase) => `${state.deals}/${turns}/${phase}`;
+const thisMoment = () => momentOf(state.turns, state.phase);
 
 // Do one of the ACTIONS as you (seat 0) in a game on this device, and remember it for Undo.
 // Returns what the action returned.
 function playHere(name, args) {
-  const undoable = name === "draw" || name === "discard";
-  const position = undoable ? turnPosition() : null;
-  const before = thisMoment();
-  const result = runAction(0, name, args);
-  // Not remembered: a move that was not allowed (nothing changed), or one that ended the round
-  if (!undoable || thisMoment() === before || state.phase === "roundOver") return result;
-
+  if (name !== "draw" && name !== "discard") return runAction(0, name, args);
   const move = name === "discard" ? "discard" : args[0] === "deck" ? "deck" : "take";
-  undoHistory.push({ position, move, after: thisMoment() });
+  // Where the move will bring the game: a draw to the second half of this turn, a discard to the next turn
+  const after = move === "discard" ? momentOf(state.turns + 1, "draw") : momentOf(state.turns, "discard");
+  // Remembered before the move is made, because making it draws the table, with the Undo button...
+  undoHistory.push({ position: turnPosition(), move, after });
+  const result = runAction(0, name, args);
+  // ...and forgotten again if it was not allowed (nothing changed) or ended the round
+  if (thisMoment() !== after) { undoHistory.pop(); return result; }
+
   // The next CPU waits a little longer than usual, to leave you time for Undo
   if (move === "discard" && !isHuman(state.currentPlayer)) {
     clearTimeout(state.timer);

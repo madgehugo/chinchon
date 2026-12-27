@@ -29,7 +29,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
     closeRound(p, 7);
   }, [p, keys]);
 
-  await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 200; state.cpuMode = 'hard'; newGame(1); });
+  await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 200; CPU_PAUSE.undo = 0; state.cpuMode = 'hard'; newGame(1); });
   await noCpuClose(page);
   check(await record() === null, 'nothing is recorded before a round ends');
 

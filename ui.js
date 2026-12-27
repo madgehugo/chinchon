@@ -123,6 +123,9 @@ const ICON_SPRITE = `
   <symbol id="ico-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.2 4-2.8M13.5 9.8c1-1.6 2.2-2.8 4-2.8H21M18 4l3 3-3 3M18 14l3 3-3 3"/>
   </symbol>
+  <symbol id="ico-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.5 4L4 8.5 8.5 13M4 8.5h10a5.5 5.5 0 0 1 0 11H8"/>
+  </symbol>
   <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
     <path d="M6 6l12 12M18 6L6 18"/>
   </symbol>
@@ -399,6 +402,20 @@ function toggleClosing() {
   render();
 }
 
+// ---- Undo (the button under your hand, or the U key) ----
+// What may be taken back, and going back, is in game.js (undoStep, goBack). Here: not in an
+// online game or the tutorial, and the table is put back quietly, with nothing sliding or sounding.
+const undoOffered = () => !online.playing && !tutorial.active;
+function undoMove() {
+  if (!undoOffered() || dragFrom !== null) return;      // (not under a card you are holding)
+  const step = undoStep(false);
+  if (!step || !goBack(step)) return;
+  hideToast();                                          // what a CPU drew may not have happened now
+  advice = null;                                        // (it points at a card object that was replaced)
+  settleTable();                                        // (effects.js)
+  resumeTurn();
+}
+
 // Text that came from a person (an online nickname), made safe to put into innerHTML:
 // characters that mean something in HTML are written as entities, so "<b>" shows as
 // itself instead of turning the rest of the page bold.
@@ -636,6 +653,11 @@ function renderControls() {
   document.getElementById("sort-btn").disabled = state.hands[0].length === 0;
   document.getElementById("next-btn").disabled = !(roundCanAdvance() && !state.ready[0]);
   document.getElementById("results-btn").disabled = !(roundOver && state.roundDetail);
+
+  // Undo keeps its place all through the round, greyed out while there is nothing to undo, so
+  // that the other buttons never move
+  document.getElementById("undo-btn").hidden = roundOver || !undoOffered();
+  document.getElementById("undo-btn").disabled = !undoStep(false);
 
   // Re-entry question, shown only while you are out and must choose
   // (while the results panel is open, it asks the question itself)
@@ -975,6 +997,12 @@ function showToast(m) {
   }, CPU_PAUSE.discard + TOAST_EXTRA_MS);
 }
 
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastMessage = null;
+  document.getElementById("toasts").innerHTML = "";
+}
+
 // On a touch screen, a message with a ".touch" version (e.g. "msg.turnDeckDone.you.touch", which
 // says "tap" instead of "click") is shown in that version. "(pointer: coarse)" means the main
 // pointer is a finger rather than a mouse. game.js does not need to know about any of this.
@@ -1021,6 +1049,10 @@ document.getElementById("discard-pile").addEventListener("click", () => act("dra
 document.getElementById("close-btn").addEventListener("click", toggleClosing);
 document.getElementById("next-btn").addEventListener("click", () => act("next"));
 document.getElementById("sort-btn").addEventListener("click", sortMyHand);
+document.getElementById("undo-btn").addEventListener("click", (e) => {
+  undoMove();
+  e.currentTarget.blur();       // it is greyed out now, and some browsers send no keys while such a button has the focus
+});
 document.getElementById("hints-btn").addEventListener("click", () => {
   state.showHints = !state.showHints;
   noteHints();                                // (game.js, for the achievements)
@@ -1275,10 +1307,8 @@ function loadGame() {
   try { saved = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY)); } catch (err) { /* none saved */ }
   if (!restoreGame(saved)) return false;
   // The table is already as it should be: don't play the deal animation, the deal
-  // sound or the score pop-ups again (see animateChanges and queueScorePops)
-  animSeen = { deals: state.deals, drawLen: state.drawPile.length, discardLen: state.discardPile.length,
-               handLen: state.hands.map(hand => hand.length),
-               phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver };
+  // sound or the score pop-ups again (see settleTable, animateChanges and queueScorePops)
+  settleTable();
   // (saved in the middle of your lay-offs: the round is not scored yet, so its pop-ups are still to come)
   scorePops = { deal: state.layoff ? 0 : state.deals, points: null };
   return true;
@@ -1491,7 +1521,7 @@ document.getElementById("res-newgame").addEventListener("click", () => {
 
 // Keyboard play (handy on a desktop). The keys call the same functions as the clicks:
 //   1-8 discard (or, in closing mode, close with) that card, counted from the left
-//   D draw pile, T take the top discard, C close (or cancel closing), S sort,
+//   D draw pile, T take the top discard, C close (or cancel closing), S sort, U undo,
 //   Enter next round, H help, Escape close the open panel or hide the results panel.
 // While a panel (help, settings, scores) is open, only H and Escape work: no moves behind it.
 // Keys are ignored while a dropdown or text box has the focus or Ctrl/Cmd/Alt is held (browser shortcuts).
@@ -1521,6 +1551,8 @@ document.addEventListener("keydown", (e) => {
     toggleClosing();
   } else if (key === "s") {
     sortMyHand();
+  } else if (key === "u") {
+    undoMove();
   } else if (key === "enter") {
     act("next");                                     // does nothing unless a round just ended
   } else {

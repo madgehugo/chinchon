@@ -22,7 +22,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
 
     // A first visit (a new browser page has empty storage): the offer shows
     await page.goto(GAME_URL);
-    await page.evaluate(l => { setLanguage(l); CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 250; }, lang);
+    await page.evaluate(l => { setLanguage(l); CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 250; CPU_PAUSE.undo = 0; }, lang);
     check(await page.isVisible('#tutorial-offer'), label('the first visit offers the tutorial'));
     await shot('offer');
 
@@ -33,7 +33,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     check(!(await page.isVisible('#tutorial-offer')), label('and it does not come back'));
 
     // A game of your own under way: play one turn, so there is something to come back to
-    await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 250;
+    await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 250; CPU_PAUSE.undo = 0;
                                 for (const s of Object.values(STRATEGIES)) if (s !== STRATEGIES.tutorial) s.chooseClose = () => null; });
     await page.waitForFunction(() => state.currentPlayer === 0 && state.phase === 'draw', null, { timeout: 15000 });
     await page.click('#draw-pile');

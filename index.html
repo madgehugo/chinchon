@@ -153,12 +153,15 @@
 </div>
 
 <!-- The play buttons, right under your hand. renderControls (ui.js) shows Close round
-     during play and Next round / Round results once the round is over. -->
+     during play and Next round / Round results once the round is over. Undo is only for games on
+     this device; the smiley, only for online games, has the same place. -->
 <div id="actions">
   <button id="sort-btn" class="secondary" data-i18n="btn.sort">Sort hand</button>
   <button id="close-btn" data-i18n="btn.close" disabled>Close round</button>
   <button id="next-btn" data-i18n="btn.next" disabled>Next round</button>
   <button id="results-btn" class="secondary" data-i18n="btn.results" disabled>Round results</button>
+  <!-- On a phone only the arrow shows (style.css), hence the name in aria-label too -->
+  <button id="undo-btn" class="secondary icon" data-i18n-title="btn.undo" data-i18n-aria="btn.undo" title="Undo" aria-label="Undo" disabled><svg class="ui-icon" aria-hidden="true"><use href="#ico-undo"/></svg><span data-i18n="btn.undo">Undo</span></button>
   <!-- Online only: opens #react-picker, a row of emoji to send the table (REACTIONS in i18n.js) -->
   <button id="react-btn" class="secondary icon" aria-expanded="false" aria-controls="react-picker" data-i18n-title="online.react" data-i18n-aria="online.react" title="Send a reaction" aria-label="Send a reaction" hidden><span aria-hidden="true">😊</span></button>
 </div>
@@ -334,7 +337,7 @@
       <!-- Opens the feedback sheet; hidden when there is no server to send reports through -->
       <button id="feedback-open" class="secondary" data-i18n="fb.open">Report a bug or send an idea</button>
       <!-- Keyboard help: style.css hides it on touch-only devices -->
-      <p class="keys-help" data-i18n="set.keys">Keys: 1-8 discard · D draw pile · T take discard · C close · S sort · Enter next round · H help</p>
+      <p class="keys-help" data-i18n="set.keys">Keys: 1-8 discard · D draw pile · T take discard · C close · S sort · U undo · Enter next round · H help</p>
     </div>
   </div>
 </div>

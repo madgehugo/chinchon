@@ -23,6 +23,17 @@ let animSeen = { deals: 0, drawLen: 0, discardLen: 0, handLen: [],      // what 
                  phase: null, current: null, gameOver: false };
 let discardFrom = null;       // where the card you just tapped was (set by the tap, used once)
 
+// Take the table as it is now for what was on it all along: the next render() slides no cards,
+// plays no sound and lets no meld glow. For when `state` was replaced rather than played: a saved
+// game was loaded, or a move was undone.
+function settleTable() {
+  animSeen = { deals: state.deals, drawLen: state.drawPile.length, discardLen: state.discardPile.length,
+               handLen: state.hands.map(hand => hand.length),
+               phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver };
+  discardFrom = null;
+  meldsSeen = { deals: null, count: 0 };              // (ui.js: as after a new deal, which never glows)
+}
+
 // Slide a card element from `from` (a rectangle) to where it now is.
 // matchSize: also start at the size of `from` (a pile card is bigger than a hand card).
 function slideFrom(el, from, matchSize, delay = 0) {

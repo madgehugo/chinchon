@@ -65,12 +65,19 @@ function measure() {
   for (const b of boxes) {
     if (b.left < table.left || b.right > table.right || b.top < table.top || b.bottom > table.bottom) problems.push(`${b.name} off the table`);
   }
-  for (const id of ['sort-btn', 'close-btn']) {
+  for (const id of ['sort-btn', 'close-btn', 'undo-btn']) {
+    if (document.getElementById(id).hidden) continue;            // (Undo, in the tutorial)
     const r = document.getElementById(id).getBoundingClientRect();
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) problems.push(`${id} off the screen`);
     if (r.left < table.right && r.right > table.left && r.top < table.bottom && r.bottom > table.top) problems.push(`${id} over the table`);
   }
   if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problems.push('scrolls sideways');
+  // Sort and Close stay where they are when Undo turns on or off
+  const undo = document.getElementById('undo-btn'), wasOff = undo.disabled;
+  const places = off => { undo.disabled = off; return ['sort-btn', 'close-btn'].map(id => {
+    const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join(); };
+  if (places(true) !== places(false)) problems.push('Undo moves the other buttons');
+  undo.disabled = wasOff;
   return problems;
 }
 

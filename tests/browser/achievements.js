@@ -16,7 +16,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
       levels: { easy: { games: 12, wins: 9, rounds: 40, points: 300, best: 1, closes: 8, perfect: 0, chinchons: 1 } } }));
   });
   await page.goto(GAME_URL);
-  await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 200; });
+  await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 200; CPU_PAUSE.undo = 0; });
   await noCpuClose(page);
 
   const unlocked = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('chinchon-achievements')).unlocked).sort().join());
