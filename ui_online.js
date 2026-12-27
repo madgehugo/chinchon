@@ -19,8 +19,9 @@
    --------------------------------------------------------- */
 const NAME_STORAGE_KEY = "chinchon-name";   // localStorage: your online nickname
 // Settings that belong to the room in an online game, so they are locked while you play one
+// (and Practice mode, which online games do not have)
 const ROOM_SETTING_IDS = ["cpu-count", "cpu-mode", "deck-size", "deck-tip-btn",
-                          "reshuffles", "reentries", "round-limit", "layoff", "new-game"];
+                          "reshuffles", "reentries", "round-limit", "layoff", "practice", "new-game"];
 const TURN_WARN_MS = 15000;      // the turn bar shows in the last this-many milliseconds of your time
 const TURN_TICK_MS = 250;        // how often the turn bar's countdown is redrawn
 const TURN_BUZZ_MS = 200;        // the buzz when your turn comes while the game is in the background

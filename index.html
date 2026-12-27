@@ -175,6 +175,13 @@
   <button id="reenter-no" data-i18n="btn.stayOut">Stay out</button>
 </div>
 
+<!-- Practice mode: the first time an Undo would stop the game counting, it asks (askUndo in ui.js) -->
+<div id="undo-ask" hidden role="status">
+  <span data-i18n="undo.ask">Go back? This game will then no longer count for your record or achievements.</span>
+  <button id="undo-yes" data-i18n="undo.yes">Go back</button>
+  <button id="undo-no" class="secondary" data-i18n="confirm.no">Keep playing</button>
+</div>
+
 <!-- Online: shown while the connection to the server is lost and being tried again -->
 <div id="conn-bar" hidden data-i18n="online.lost" role="status">Connection lost. Reconnecting...</div>
 <!-- Online: your time for this turn is running out (the room has a time per turn; see renderTurnBar) -->
@@ -266,6 +273,14 @@
            Shown by renderToggles in ui.js; the button switches the deck like the dropdown does. -->
       <p id="deck-tip" hidden><span data-i18n="set.deckTip">With 4 players the 40-card deck runs out quickly. The 48-card deck means fewer reshuffles.</span>
         <button id="deck-tip-btn" class="secondary" data-i18n="set.deckTipBtn">Use 48 cards</button></p>
+      <!-- Undo goes back turn by turn, and then the game does not count (undoMove in ui.js) -->
+      <label class="opt" for="practice"><span class="opt-name"><span data-i18n="set.practice">Practice mode</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-practice" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
+        <select class="segmented" id="practice">
+          <option value="off" data-i18n="set.practice.off" selected>Off</option>
+          <option value="on" data-i18n="set.practice.on">On</option>
+        </select>
+      </label>
+      <p class="opt-info" id="info-practice" data-i18n="set.info.practice" hidden></p>
       <button id="new-game" data-i18n="btn.newGame">New game</button>
 
       <!-- The finer rules are folded away; most players never change them -->
@@ -434,6 +449,7 @@
     <!-- Your record over many games on this device, by CPU level (renderRecord in ui.js) -->
     <section id="record" aria-labelledby="record-title">
       <h3 id="record-title" data-i18n="stats.title">Your record</h3>
+      <p id="record-uncounted" data-i18n="stats.uncounted" hidden></p>
       <div id="record-body"></div>
       <div id="record-confirm" hidden>
         <span data-i18n="stats.resetAsk">Clear your record on this device?</span>

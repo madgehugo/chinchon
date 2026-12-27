@@ -406,15 +406,48 @@ function toggleClosing() {
 // What may be taken back, and going back, is in game.js (undoStep, goBack). Here: not in an
 // online game or the tutorial, and the table is put back quietly, with nothing sliding or sounding.
 const undoOffered = () => !online.playing && !tutorial.active;
+let practiceOn = false;         // the Practice mode setting: Undo goes back turn by turn (see undoStep)
+
 function undoMove() {
-  if (!undoOffered() || dragFrom !== null) return;      // (not under a card you are holding)
-  const step = undoStep(false);
-  if (!step || !goBack(step)) return;
+  if (!undoOffered() || undoQuestionOpen() || dragFrom !== null) return;   // (not under a card you are holding)
+  const step = undoStep(practiceOn);
+  if (!step) return;
+  if (step.uncounts && !state.uncounted && !undoWasAsked()) askUndo();
+  else takeStepBack(step);
+}
+function takeStepBack(step) {
+  if (!goBack(step)) return;
   hideToast();                                          // what a CPU drew may not have happened now
   advice = null;                                        // (it points at a card object that was replaced)
   settleTable();                                        // (effects.js)
   resumeTurn();
 }
+
+// The first time ever that an Undo would stop the game counting, a bar under the buttons says so
+// and asks (#undo-ask). Either answer will do: from then on you know. The CPUs wait meanwhile.
+const UNDO_ASKED_KEY = "chinchon-undo-asked";   // localStorage: set once the question has been asked
+let undoQuestion = null;        // the moment (thisMoment) the question is about, or null. If you play on
+                                // instead of answering, the moment passes, and the question with it.
+const undoQuestionOpen = () => undoOffered() && undoQuestion === thisMoment();
+
+function undoWasAsked() {
+  try { return localStorage.getItem(UNDO_ASKED_KEY) !== null; } catch (err) { return false; }
+}
+function askUndo() {
+  try { localStorage.setItem(UNDO_ASKED_KEY, "asked"); } catch (err) { /* it will ask again; fine */ }
+  clearTimeout(state.timer);
+  undoQuestion = thisMoment();
+  render();
+  document.getElementById("undo-ask").scrollIntoView({ block: "nearest" });   // (on a small phone it is below the screen)
+}
+function answerUndo(yes) {
+  const step = undoStep(practiceOn);
+  undoQuestion = null;
+  if (yes && step) takeStepBack(step);
+  else resumeTurn();                                    // (game.js) the CPU that was waiting moves on
+}
+document.getElementById("undo-yes").addEventListener("click", () => answerUndo(true));
+document.getElementById("undo-no").addEventListener("click", () => answerUndo(false));
 
 // Text that came from a person (an online nickname), made safe to put into innerHTML:
 // characters that mean something in HTML are written as entities, so "<b>" shows as
@@ -657,7 +690,8 @@ function renderControls() {
   // Undo keeps its place all through the round, greyed out while there is nothing to undo, so
   // that the other buttons never move
   document.getElementById("undo-btn").hidden = roundOver || !undoOffered();
-  document.getElementById("undo-btn").disabled = !undoStep(false);
+  document.getElementById("undo-btn").disabled = !undoStep(practiceOn) || undoQuestionOpen();
+  document.getElementById("undo-ask").hidden = !undoQuestionOpen();
 
   // Re-entry question, shown only while you are out and must choose
   // (while the results panel is open, it asks the question itself)
@@ -1075,6 +1109,7 @@ function closeTopPanel() {
   else if (state.showSettings) setSettingsOpen(false);
   else if (state.showScores) setScoresOpen(false);
   else if (state.showResults) setResultsOpen(false);
+  else if (undoQuestionOpen()) answerUndo(false);
   else return false;
   return true;
 }
@@ -1137,6 +1172,14 @@ document.getElementById("cpu-mode").addEventListener("change", (e) => {
   render();                                   // refresh the seat labels
 });
 
+// Practice mode: takes effect at once. Turned off with the question about it open, that is a "no".
+document.getElementById("practice").addEventListener("change", (e) => {
+  if (undoQuestionOpen()) answerUndo(false);
+  practiceOn = e.target.value === "on";
+  saveSettings();
+  render();
+});
+
 // The Sound button and the Sound setting turn sound on or off (sound.js); a card snap confirms that it is on
 function chooseSound(on) {
   setSoundOn(on);
@@ -1170,6 +1213,7 @@ function syncSettingDropdowns() {
   document.getElementById("round-limit").value = limitToOption(state.roundLimit);
   document.getElementById("reentries").value = limitToOption(state.maxReentries);
   document.getElementById("layoff").value = state.layoffMode;
+  document.getElementById("practice").value = practiceOn ? "on" : "off";
   syncSegments();
 }
 
@@ -1235,7 +1279,7 @@ function optionToLimit(value) { return value === "none" ? null : Number(value); 
 const SETTINGS_STORAGE_KEY = "chinchon-settings";   // localStorage key for the settings object
 
 // Save what the game is actually using (state), not what the dropdowns show
-// ("sound" is soundOn in sound.js):
+// ("sound" is soundOn in sound.js, "practice" is practiceOn above):
 // a dropdown can be ahead of the game while its "start a new game?" bar is open
 function saveSettings() {
   const settings = {
@@ -1248,13 +1292,14 @@ function saveSettings() {
     "reentries":   limitToOption(state.maxReentries),
     "round-limit": limitToOption(state.roundLimit),
     "layoff":      state.layoffMode,
+    "practice":    practiceOn ? "on" : "off",
   };
   if (online.playing || tutorial.active) {
     // In an online game (or the tutorial) `state` holds the room's rules, not yours: only remember
-    // the two choices that are yours there (the sort method and sound), on top of what was saved
+    // the choices that are not part of it (the sort method, sound and Practice mode), on top of what was saved
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)) || {}; } catch (err) { /* none */ }
-    Object.assign(settings, saved, { "sort-mode": settings["sort-mode"], "sound": settings.sound });
+    Object.assign(settings, saved, { "sort-mode": settings["sort-mode"], "sound": settings.sound, "practice": settings.practice });
   }
   try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings)); } catch (err) { /* not remembered; fine */ }
 }
@@ -1276,6 +1321,7 @@ function loadSettings() {
   state.cpuMode       = pick("cpu-mode");
   state.cpuLevels     = [...CPU_MODES[state.cpuMode]];
   setSoundOn(saved.sound !== "off");          // (sound.js keeps it, not state)
+  practiceOn          = pick("practice") === "on";   // (nor is this in state: Undo never turns it back)
   setDeckSize(Number(pick("deck-size")));
   state.rules         = { ...DEFAULT_RULES };   // (no setting for these; an online room's rules end with its game)
   state.maxReshuffles = optionToLimit(pick("reshuffles"));
@@ -1306,6 +1352,7 @@ function loadGame() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY)); } catch (err) { /* none saved */ }
   if (!restoreGame(saved)) return false;
+  undoQuestion = null;
   // The table is already as it should be: don't play the deal animation, the deal
   // sound or the score pop-ups again (see settleTable, animateChanges and queueScorePops)
   settleTable();
@@ -1335,7 +1382,8 @@ window.addEventListener("pagehide", saveGame);
    never part of `state`, so the saved game, the server and the tools do not
    know about it. render() calls recordStats(), which looks at `state` and counts
    a round once its points are final and a game once it is over. It counts games
-   against the CPUs on this device only: not online games, not the tutorial.
+   against the CPUs on this device only: not online games, not the tutorial, and not
+   the rest of a game in which Practice mode went back (state.uncounted).
    A round must never be counted twice, not even after a reload that brings the
    same finished round back. So the stats remember a "fingerprint" of the last
    round and game they counted: every card on the table, which is different
@@ -1377,6 +1425,7 @@ const tableFingerprint = () => state.hands.map(hand => hand.map(cardKey).sort().
 // Called by render(): count what has just finished, once
 function recordStats() {
   if (online.playing || tutorial.active || state.phase !== "roundOver") return;
+  if (state.uncounted) return;                        // Practice mode went back in this game (goBack in game.js)
   const result = state.roundResult;
   // Points are final once the lay-offs are done (state.layoff is null again)
   if (!result || state.layoff) return;
@@ -1413,6 +1462,7 @@ function recordStats() {
 
 // The "Your record" part of the Scores sheet: one row per level played
 function renderRecord() {
+  document.getElementById("record-uncounted").hidden = !(state.uncounted && undoOffered());
   const levels = Object.keys(CPU_MODES).filter(level => stats.levels[level]);   // in the Settings order
   document.getElementById("record-reset").hidden = levels.length === 0;
   const box = document.getElementById("record-body");

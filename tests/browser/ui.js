@@ -117,7 +117,7 @@ const closableHand = (page) => page.evaluate(() => {
   await page.evaluate(() => { setResultsOpen(false); setSettingsOpen(true); });
   const infoCount = await page.locator('#settings .info-btn').count();
   const infoTexts = await page.evaluate(() => [...document.querySelectorAll('#settings .opt-info')].every(p => p.textContent.length > 40));
-  check(infoCount === 8 && infoTexts, 'SETTINGS every setting but the language has an (i) button with its text');
+  check(infoCount === 9 && infoTexts, 'SETTINGS every setting but the language has an (i) button with its text');
   check(!(await page.isVisible('#reshuffles')), 'SETTINGS the rules start folded');
   await page.click('#settings .set-group summary');
   await page.click('#settings .info-btn[aria-controls="info-reshuffles"]');

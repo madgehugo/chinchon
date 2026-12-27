@@ -123,6 +123,109 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   }
   await page.evaluate(() => setLanguage('en'));
 
+  // ================= Practice mode =================
+  const record = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('chinchon-stats')) || { levels: {} };
+    return Object.values(s.levels).reduce((sum, l) => ({ rounds: sum.rounds + l.rounds, games: sum.games + l.games }), { rounds: 0, games: 0 }); });
+  const counted = () => page.evaluate(() => JSON.parse(localStorage.getItem('chinchon-achievements')).counts.rounds);
+  const endRound = () => page.evaluate(() => { clearTimeout(state.timer); endRoundStalemate(); setResultsOpen(false); });
+  // Your whole turn (the first card goes), then the CPU's, played by hand
+  const turn = () => page.evaluate(() => { act('draw', 'deck'); act('discard', cardKey(state.hands[0][0])); clearTimeout(state.timer); cpuTurn(); clearTimeout(state.timer); cpuFinishTurn(); });
+  const asks = () => page.isVisible('#undo-ask');
+
+  check(await page.evaluate(() => practiceOn === false), 'Practice mode is off by default');
+  await pauses(1e6, 1e6, 0);
+  await newRound();
+  await turn();
+  check(!(await canUndo()), 'a normal game does not go back past the CPU');
+  await page.evaluate(() => setSettingsOpen(true));
+  await page.click('#practice + .segments button[data-value="on"]');
+  await page.evaluate(() => setSettingsOpen(false));
+  check(await canUndo(), 'with Practice mode on it does, at once');
+
+  // A round before going back counts; a slip put right does not change that, and asks nothing
+  await newRound();
+  const rounds0 = (await record()).rounds, ach0 = await counted();
+  await page.click('#discard-pile .card');
+  await page.click('#undo-btn');
+  check(!(await asks()) && !(await page.evaluate(() => state.uncounted)), 'Practice: a slip is put right without a question, and the game still counts');
+  await endRound();
+  check((await record()).rounds === rounds0 + 1 && await counted() === ach0 + 1, '...and so does its round');
+
+  // Going back further asks, the first time ever; the CPU waits for the answer
+  await page.evaluate(() => act('next'));
+  await slidesDone();
+  await page.evaluate(() => { if (state.currentPlayer !== 0) { clearTimeout(state.timer); cpuTurn(); clearTimeout(state.timer); cpuFinishTurn(); } });
+  const start = await now();
+  await page.evaluate(() => { act('draw', 'deck'); });
+  await pauses(100, 1e6, 0);
+  await page.evaluate(() => act('discard', cardKey(state.hands[0][0])));
+  await page.waitForFunction(() => state.currentPlayer === 1 && state.phase === 'discard');
+  await pauses(100, 100, 0);
+  await page.evaluate(() => { clearTimeout(state.timer); state.timer = setTimeout(cpuFinishTurn, 300); });   // the CPU is about to discard
+  const cpuHolds = await now();
+  await page.click('#undo-btn');
+  check(await asks(), 'Practice: going back further asks first');
+  await page.screenshot({ path: `${OUT}/undo-ask.png` });
+  check(!(await canUndo()), '...and meanwhile the button is grey');
+  await page.waitForTimeout(600);
+  check(JSON.stringify(await now()) === JSON.stringify(cpuHolds), '...and the CPU waits');
+  await page.click('#undo-no');
+  check(!(await asks()) && !(await page.evaluate(() => state.uncounted)), 'Keep playing: the game still counts');
+  await page.waitForFunction(() => state.currentPlayer === 0 && state.phase === 'draw');
+  check(true, '...and the CPU carries on');
+
+  await pauses(1e6, 1e6, 0);
+  await slidesDone(); await noise();
+  await page.keyboard.press('u');
+  check(!(await asks()) && JSON.stringify(await now()) === JSON.stringify(start), 'the next time it goes back at once, to the start of your turn');
+  check(quiet(await noise()) && await page.locator('#toasts .toast').count() === 0, '...quietly, and without the toast of the CPU');
+  check(await page.evaluate(() => state.uncounted), '...and the game no longer counts');
+  await page.evaluate(() => setScoresOpen(true));
+  check(await page.isVisible('#record-uncounted'), '...which the Scores sheet says');
+  await page.evaluate(() => setScoresOpen(false));
+
+  // Several turns back, to the start of the round, and the same cards come again
+  const drawnCards = await page.evaluate(() => state.drawPile.slice(-2).map(cardKey).join());
+  await turn(); await turn(); await turn();
+  for (let i = 0; i < 3; i++) await page.click('#undo-btn');
+  check(JSON.stringify(await now()) === JSON.stringify(start) && !(await canUndo()), 'three turns back: the first turn of the round, and no further');
+  check(await page.evaluate(() => state.drawPile.slice(-2).map(cardKey).join()) === drawnCards, '...with the deck in the same order');
+
+  // Not counted: this round, after a reload too, nor the end of the game; what was counted stays
+  await page.reload();
+  await noCpuClose(page);
+  check(await page.evaluate(() => state.uncounted && practiceOn), 'after a reload the game still does not count, and Practice mode is still on');
+  await endRound();
+  check((await record()).rounds === rounds0 + 1 && await counted() === ach0 + 1, 'its round is not counted, and what was counted before stays');
+  await page.evaluate(() => { nextRound(); clearTimeout(state.timer); state.maxReentries = 0; state.totals = [-500, 200]; endRoundStalemate(); });
+  check(await page.evaluate(() => state.gameOver && state.winner === 0) && (await record()).games === 0, 'nor is a game won that way');
+
+  // The next game counts again, and never asks again
+  await newRound();
+  check(await page.evaluate(() => !state.uncounted), 'a new game counts');
+  await page.evaluate(() => { Object.assign(CPU_PAUSE, { draw: 1e6, discard: 1e6 }); });
+  await page.evaluate(() => act('draw', 'deck'));
+  await page.click('#undo-btn');
+  check(!(await asks()) && await page.evaluate(() => state.uncounted && state.phase === 'draw'), '...and the question does not come back');
+
+  // The question goes away with a "no" when Practice mode is turned off, or with Escape
+  for (const [how, act2] of [['Escape', () => page.keyboard.press('Escape')],
+                             ['turning Practice mode off', () => page.evaluate(() => document.querySelector('#practice + .segments button[data-value="off"]').click())]]) {
+    await page.evaluate(() => { localStorage.removeItem('chinchon-undo-asked'); newGame(1); act('draw', 'deck'); });
+    await page.click('#undo-btn');
+    const open = await asks();
+    await act2();
+    check(open && !(await asks()) && (await now()).phase === 'discard' && await page.evaluate(() => !state.uncounted), `${how} answers "Keep playing"`);
+  }
+
+  // A small phone: the question is on the screen
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.evaluate(() => { localStorage.removeItem('chinchon-undo-asked'); practiceOn = true; setLanguage('es'); newGame(3); clearTimeout(state.timer); act('draw', 'deck'); });
+  await page.click('#undo-btn');
+  const box = await page.locator('#undo-ask').boundingBox();
+  check(box.y >= 0 && box.y + box.height <= 641 && box.x >= 0 && box.x + box.width <= 360, 'the question fits a small phone');
+  await page.screenshot({ path: `${OUT}/undo-ask-small.png` });
+
   await browser.close();
   finish();
 })();

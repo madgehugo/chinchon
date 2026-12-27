@@ -111,6 +111,7 @@ function recordAchievements() {
   const result = state.roundResult;
   // (points are final once the lay-offs are done: state.layoff is null again)
   if (tutorial.active || state.phase !== "roundOver" || !result || state.layoff) return;
+  if (state.uncounted) return;                                // Practice mode went back in this game (goBack in game.js)
   const where = online.playing ? "online" : "local";
   const mark = tableFingerprint();                            // (ui.js)
   const isNew = what => achievements.seen[where][what] !== mark;
