@@ -13,7 +13,7 @@
 function runSelfTests() {
   const originalDeck = DECK_SIZE;
   setDeckSize(40);                                // the tests below assume the 40-card deck
-  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsRoundDetail(); runTestsI18n(); }
+  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
   finally { setDeckSize(originalDeck); }          // always restore the player's choice
 }
 
@@ -255,7 +255,104 @@ function runTestsRules() {
   check(old.version === SAVE_VERSION && old.round === 3 && old.rules.scoreLimit === 100, "a version 5 save gets the default rules");
   const own = upgradeSave({ version: SAVE_VERSION, rules: { scoreLimit: 60 } });
   check(own.rules.scoreLimit === 60 && own.rules.closeBonus === -10, "a save keeps its own rules, and gets the default of one it lacks");
+  const six = upgradeSave({ version: 6, rules: { scoreLimit: 60 } });
+  check(six.version === SAVE_VERSION && six.rules.scoreLimit === 60 && six.uncounted === false, "a version 6 save counts, and keeps its rules");
+  check(old.uncounted === false && upgradeSave({ version: SAVE_VERSION, uncounted: true }).uncounted === true, "a game that no longer counts stays so");
   check(upgradeSave({ version: 4 }).version === 4 && upgradeSave(null) === null, "older saves are not touched");
+  done();
+}
+
+// Undo (game.js): what a normal game may take back, and Practice mode
+function runTestsUndo() {
+  const { check, done } = makeChecker("undo");
+  // These tests play a real round, so nothing may be drawn meanwhile. A function is a variable like
+  // any other in JS: render and setStatus are swapped for quiet ones and put back at the end.
+  const saved = { ...state }, savedRender = render, savedSetStatus = setStatus;
+  render = () => {};
+  setStatus = (...messages) => { state.status = messages; };
+  try {
+    const hand = () => state.hands[0].map(cardKey).join(" ");
+    const top = () => cardKey(state.discardPile[state.discardPile.length - 1]);
+    const undo = practice => { const step = undoStep(practice); return step !== null && goBack(step); };
+    // A CPU's whole turn: it draws from the deck and throws that card away
+    const cpuPlays = () => { drawCard(1, "deck"); state.phase = "discard"; discardCard(1, 7); endTurn(); };
+    const discard = index => playHere("discard", [cardKey(state.hands[0][index])]);
+    const start = () => { state.showHints = false; newGame(1); };
+
+    // A discard can be undone until the next player draws
+    start();
+    check(!undo(false) && !undo(true), "nothing to undo at the start of a round");
+    playHere("draw", ["deck"]);
+    check(!undo(false), "a draw from the deck cannot be undone");
+    const eight = hand();
+    discard(2);
+    check(state.currentPlayer === 1 && undo(false), "a discard can be undone");
+    check(hand() === eight && state.phase === "discard" && state.currentPlayer === 0, "...the card is back in its place, and it is your discard");
+    check(state.hands[0].includes(state.lastDrawn), "...and the card you drew is still marked");
+    check(!state.uncounted && !undo(false), "...the game still counts, and there is no second step");
+    discard(0);
+    cpuTurn();
+    check(state.phase === "discard" && !undo(false), "not once a CPU has drawn");
+
+    // Taking the top discard can be undone until you discard
+    start();
+    const seven = hand(), taken = top();
+    playHere("draw", ["discard"]);
+    check(hand().endsWith(taken) && undo(false), "taking the discard can be undone");
+    check(hand() === seven && top() === taken && state.known[0].length === 0, "...the card is back on the pile, and not known to be yours");
+    playHere("draw", ["discard"]);
+    discard(0);
+    check(undo(false) && state.phase === "discard" && !undo(false), "after your discard only the discard can be undone");
+    playHere("bogus", []); playHere("draw", ["deck"]);          // (you hold 8 cards: not allowed)
+    check(!undo(false), "a move that was refused is not remembered");
+
+    // Practice mode: turn by turn to the start of the round, with the same cards again
+    start();
+    const first = hand(), deck = state.drawPile.map(cardKey).join(" ");
+    for (let turn = 0; turn < 3; turn++) { playHere("draw", ["deck"]); discard(0); cpuPlays(); }
+    playHere("draw", ["deck"]);
+    check(undo(true) && state.turns === 6 && state.phase === "draw", "Practice: first to the start of this turn");
+    check(state.uncounted, "...and from now on the game does not count");
+    check(undo(true) && state.turns === 4 && undo(true) && state.turns === 2 && undo(true) && state.turns === 0, "...then one turn at a time");
+    check(hand() === first && state.drawPile.map(cardKey).join(" ") === deck && !undo(true), "...to the start of the round, with the deck in the same order");
+    playHere("draw", ["deck"]); discard(0);
+    state.uncounted = false;
+    check(undo(true) && state.phase === "discard" && !state.uncounted, "Practice: a slip is put right as in a normal game");
+
+    // Back past a reshuffle: the empty pile, the discards under it and the number of reshuffles
+    start();
+    state.maxReshuffles = 2;
+    state.discardPile.unshift(...state.drawPile.splice(0));     // every card of the draw pile is a discard now
+    playHere("draw", ["deck"]);
+    check(state.reshuffles === 1 && undo(true) && state.reshuffles === 0 && state.drawPile.length === 0, "Practice: a reshuffle is undone too");
+
+    // What is not a move stays as it is now
+    start();
+    state.cpuMode = "easy"; state.levelsUsed = ["easy"];
+    playHere("draw", ["deck"]); discard(0); cpuPlays();
+    state.showHints = true; noteHints();
+    state.cpuMode = "hard"; noteCpuMode();
+    playHere("order", [state.hands[0].map(cardKey).reverse()]);
+    const reversed = state.hands[0].map(cardKey);
+    undo(true);
+    check(state.showHints && state.helped, "Hints stay on, and the game was helped");
+    check(state.cpuMode === "hard" && state.levelsUsed.join() === "easy,hard", "the CPU level and the levels used stay");
+    const still = state.hands[0].map(cardKey).filter(key => reversed.includes(key));
+    check(still.join() === reversed.filter(key => still.includes(key)).join(), "the cards stay in the order you put them in");
+
+    // Nothing goes back into a round that is over, or into the one before
+    start();
+    playHere("draw", ["discard"]);
+    endRoundStalemate();
+    check(!undo(true), "not once the round is over");
+    startRound();
+    check(!undo(true), "nor from the next round");
+  } finally {
+    clearTimeout(state.timer);
+    forgetMoves();
+    render = savedRender; setStatus = savedSetStatus;
+    Object.assign(state, saved);                    // leave the game as we found it
+  }
   done();
 }
 

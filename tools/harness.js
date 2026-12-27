@@ -41,6 +41,7 @@ globalThis.__game = {
   drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
+  playHere, undoStep, goBack, thisMoment, runSelfTests,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });
   return sandbox.__game;
@@ -58,6 +59,7 @@ function loadGame() {
     status: () => {},
   });
   g.clearQueue = () => { queue.length = 0; };
+  g.queued = () => queue.length;                     // how many timers are pending
   // Run queued timers (CPU turns) until there are none left. Returns false if
   // it hit the safety limit, which would mean a turn loop that never ends.
   g.drain = (max = 20000) => {

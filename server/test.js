@@ -283,6 +283,7 @@ async function main() {
   send(ana, { type: "action", name: "discard", args: ["o99"] });
   send(ana, { type: "action", name: "discard", args: [key(luis.view.hands[0][0])] });
   send(ana, { type: "action", name: "bogus", args: [] });
+  send(ana, { type: "action", name: "undo", args: [] });          // (Undo is for games on one device)
   await sleep(50);
   check(JSON.stringify(luis.view.hands[0]) === before && luis.view.hands[0].length === 7, "a move out of turn changes nothing");
   check(ana.view.phase === "discard" && ana.view.hands[0].length === 8 && ana.view.currentPlayer === 0,

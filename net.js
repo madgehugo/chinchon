@@ -81,7 +81,9 @@ function act(name, ...args) {
   // The tutorial allows only the move its coach asks for (tutorialAllows in tutorial.js,
   // which is loaded later but is there by the time anyone clicks)
   if (!tutorialAllows(name, args)) { tutorialNudge(); return false; }
-  if (!online.playing) return runAction(0, name, args);
+  // On this device: playHere (game.js) also remembers the move for Undo, which the tutorial does not have
+  if (tutorial.active) return runAction(0, name, args);
+  if (!online.playing) return playHere(name, args);
   if (online.connection !== "open") return false;
   // A paused game takes no moves, except rearranging your hand (the server refuses them too)
   if (onlinePaused() && name !== "order") return false;
@@ -415,6 +417,7 @@ function applyView(view) {
   // (a server from before games had their own rules sends none: it plays by the defaults, whatever
   // the game on this device was played by)
   state.rules = { ...DEFAULT_RULES, ...view.rules };
+  state.uncounted = false;                         // (there is no Undo online, so an online game always counts)
   relinkCards();                                   // (game.js) cards that are the same card are the same object
 
   // The results panel opens when a round ends, as on one device, and otherwise stays the

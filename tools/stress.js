@@ -14,6 +14,8 @@
    the reshuffle, re-entry, round-limit and lay-off settings, and it checks those rules too
    (in manual lay-off mode the human lays off random cards, takes some back, then is Done).
    Every fifth game is played by other rules (OTHER_RULES) than the usual DEFAULT_RULES.
+   In the games with one human it undoes moves at random moments, normally or as in Practice
+   mode, and checks that the game is back exactly where it was.
    Now and then it saves the game and restores it (as the browser does when the
    app is closed and opened again) and keeps playing from the restored copy.
    Exits with a non-zero code if anything failed.
@@ -31,7 +33,7 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0 };
+  const stats = { games: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
@@ -107,7 +109,44 @@ for (const size of [40, 48]) {
   // Away players come back now and then (the CPU played for them meanwhile)
   const maybeBack = () => state.seats.forEach((x, p) => { if (x === "away" && Math.random() < 0.3) g.seatBack(p); });
 
+  // The game as text, to compare two moments. Without `uncounted` (Undo sets it) and with your hand
+  // sorted (Undo leaves the order of your cards alone); everything else must match.
+  const picture = () => {
+    const { uncounted, ...rest } = g.snapshotGame();      // (...rest: every field but uncounted)
+    rest.hands[0].sort((a, b) => g.cardKey(a) < g.cardKey(b) ? -1 : 1);
+    return JSON.stringify(rest);
+  };
+  // In games with one human, your moves go through playHere, as in the browser. `before` has a
+  // picture of the game before each of them, by the moment it was made.
+  let before = new Map();
+  const play = (p, name, args) => {
+    if (n1) before.set(g.thisMoment(), picture());
+    return n1 ? g.playHere(name, args) : g.runAction(p, name, args);
+  };
+  let n1 = false;                                         // is this a game with one human?
+  // Undo now, if there is anything to undo: the game must be as it was, with no CPU about to move.
+  // Returns true if it did.
+  const tryUndo = (label) => {
+    const practice = Math.random() < 0.5;
+    const step = n1 ? g.undoStep(practice) : null;
+    if (!step) return false;
+    const counted = !state.uncounted;
+    if (!g.goBack(step)) { fail("undo refused by restoreGame", label); return false; }
+    if (picture() !== before.get(g.thisMoment())) fail("undo did not bring the game back as it was", label);
+    if (g.queued() !== 0) fail("a CPU is still about to move after an undo", label);
+    if (!human(state.currentPlayer)) fail("undo went to a CPU's turn", label);
+    if (state.uncounted !== (!counted || step.uncounts)) fail("undo and `uncounted` do not agree", label);
+    if (step.uncounts && !practice) fail("a normal game went back too far", label);
+    if (g.undoStep(false)) fail("a second normal undo in a row", label);
+    g.resumeTurn();
+    audit("undo");
+    if (step.uncounts) stats.practiceUndos++; else stats.undos++;
+    return true;
+  };
+
   for (let n = 0; n < GAMES; n++) {
+    n1 = n % 2 === 0;
+    before = new Map();
     state.cpuLevels = [...g.CPU_MODES[["easy", "medium", "hard", "mixed"][n % 4]]];
     state.maxReshuffles = [5, 0, 1, 2, 3, null][n % 6];       // cycle through the settings menus
     state.roundLimit = [null, 5, 10, 15, 20][Math.floor(n / 6) % 5];
@@ -132,6 +171,8 @@ for (const size of [40, 48]) {
         // CPUs advance through the fake-timer queue; the humans play at random
         const p = state.currentPlayer;
         if (!human(p)) {
+          if (Math.random() < 0.05 && tryUndo("before the CPU draws")) continue;
+          if (Math.random() < 0.05) { g.drain(1); if (state.phase !== "roundOver" && tryUndo("between a CPU's beats")) continue; }
           if (Math.random() < 0.05) { g.drain(1); roundTrip("cpu turn"); }   // part-way through CPU turns
           ok = settle(); if (!ok) break;
           if (state.phase !== "roundOver" && !human(state.currentPlayer)) { stats.stuck++; ok = false; break; }
@@ -141,8 +182,11 @@ for (const size of [40, 48]) {
         if (Math.random() < 0.03) tryRefused("before draw");
         // Now and then a person (not seat 0, which stands for this device) loses their connection
         if (p !== 0 && Math.random() < 0.05) { g.seatAway(p); stats.aways++; continue; }
-        g.runAction(p, "draw", [Math.random() < 0.5 ? "deck" : "discard"]);
+        if (Math.random() < 0.05 && tryUndo("your turn")) continue;
+        // (an undo may bring you back to the second half of your turn: then there is nothing to draw)
+        if (state.phase === "draw") play(p, "draw", [Math.random() < 0.5 ? "deck" : "discard"]);
         audit("draw");
+        if (Math.random() < 0.05 && tryUndo("after your draw")) continue;
         if (Math.random() < 0.05) { roundTrip("your discard"); audit("restore"); }
         if (state.phase === "discard" && state.currentPlayer === p) {
           if (Math.random() < 0.3) {
@@ -153,7 +197,7 @@ for (const size of [40, 48]) {
           if (p !== 0 && Math.random() < 0.03) { g.seatAway(p); stats.aways++; continue; }   // gone after drawing
           const options = g.closeOptions(p);
           if (options.length && Math.random() < 0.9) g.runAction(p, "close", [g.cardKey(state.hands[p][pick(options).index])]);
-          else g.runAction(p, "discard", [g.cardKey(pick(state.hands[p]))]);
+          else play(p, "discard", [g.cardKey(pick(state.hands[p]))]);
         }
         audit("turn");
       }

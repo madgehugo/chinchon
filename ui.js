@@ -712,8 +712,7 @@ function renderAnalysis() {
 // has passed: `advice` remembers that moment and is ignored at any other. Like closing mode it
 // belongs to this screen only, so it is not in `state`. Not in an online game (it would be
 // playing with help against people) nor in the tutorial (its coach says what to do).
-let advice = null;            // { moment, move, card, reason } (see suggestMove), or null
-const thisMoment = () => `${state.deals}/${state.turns}/${state.phase}`;   // this deal, turn and half of the turn
+let advice = null;            // { moment, move, card, reason } (see thisMoment in game.js, suggestMove), or null
 
 function renderAdvice() {
   const offered = state.showHints && !online.playing && !tutorial.active && state.phase !== "roundOver";

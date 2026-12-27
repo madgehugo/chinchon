@@ -12,9 +12,11 @@
 
 // A CPU turn has two beats so you can follow it: first it draws (you see which
 // pile it took from), then, after a pause, it discards. These are the pauses in
-// milliseconds before each beat. (An object, not two constants, so the tests can
-// shorten them: server/room.js and tests/browser/ change the numbers inside.)
-const CPU_PAUSE = { draw: 1200, discard: 1000 };
+// milliseconds before each beat. `undo` is added to the first one after your own discard in
+// a game on this device, so that you have time to notice a slip and undo it (see playHere).
+// (An object, not three constants, so the tests can shorten them: server/room.js and
+// tests/browser/ change the numbers inside.)
+const CPU_PAUSE = { draw: 1200, discard: 1000, undo: 800 };
 
 /* ---------------------------------------------------------
    1. GAME STATE: one object holding everything that changes.
@@ -48,6 +50,8 @@ const state = {
   // How this game was played, for the achievements (achievements.js): see noteCpuMode and noteHints
   levelsUsed: [],    // every cpuMode this game was played at (the level may change during a game)
   helped: false,     // were Hints on at any time in this game?
+  uncounted: false,  // has Practice mode gone back further than a normal game allows? Then the rest of this
+                     // game is left out of your record and the achievements (see goBack)
   showHints: false,  // is the hand analysis table visible? (off by default)
   showSettings: false, // is the settings panel open?
   showHelp: false,   // is the help panel (rules, settings, keys) open?
@@ -132,6 +136,7 @@ function newGame(cpuCount, table, deck) {
   state.notice = [];
   state.levelsUsed = [state.cpuMode];
   state.helped = state.showHints;
+  state.uncounted = false;
   startRound(deck);
 }
 
@@ -171,6 +176,7 @@ function startRound(deck) {
   state.discardPile = [state.drawPile.pop()];
 
   clearTimeout(state.timer);        // cancel any CPU move left from a previous round
+  forgetMoves();                    // and Undo never goes back into it
   state.round++;
   state.deals++;
   state.reshuffles = 0;
@@ -858,13 +864,14 @@ function nextRound() {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 6;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 7;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
                           //  4: state.ready, for Next round with several people;
                           //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements;
-                          //  6: state.rules)
+                          //  6: state.rules;
+                          //  7: state.uncounted, for Undo in Practice mode)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -879,13 +886,17 @@ function snapshotGame() {
   return saved;
 }
 
-// Bring a save from version 5 up to date (returns a new object; anything else comes back as it is).
-// Those games had no `rules` because everybody played by DEFAULT_RULES, so they can carry on with
-// them. The same line fills in a rule that was added after the game was saved.
+const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
+
+// Bring a save from version 5 or 6 up to date (returns a new object; anything else comes back as it is).
+// Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
+// with them. The same line fills in a rule that was added after the game was saved.
 // (`...undefined` adds nothing, so a save without rules just gets the defaults.)
+// Before version 7 there was no Undo, so those games all count (Boolean(undefined) is false).
 function upgradeSave(saved) {
-  if (!saved || (saved.version !== 5 && saved.version !== SAVE_VERSION)) return saved;
-  return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules } };
+  if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
+  return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules },
+           uncounted: Boolean(saved.uncounted) };
 }
 
 // Is `saved` a game we can safely continue? Checks the version, that every field is there,
@@ -918,6 +929,7 @@ function restoreGame(saved) {
   state.closing = false;
   state.showSettings = state.showHelp = state.showScores = state.showOnline = false;
   relinkCards();
+  forgetMoves();                    // the moves before belong to another game (goBack puts its own back)
   return true;
 }
 
@@ -1045,4 +1057,107 @@ function runAction(p, name, args) {
   if (!action || !Array.isArray(args) || args.length !== action.args.length) return false;
   if (!action.args.every((type, i) => isActionArg(type, args[i]))) return false;
   return action.run(p, ...args);
+}
+
+/* ---------------------------------------------------------
+   8. UNDO: taking back a move in a game on this device
+   ---------------------------------------------------------
+   Undo is for mistakes and never gives you information, so in a normal game it goes back
+   one step only:
+     - your discard, until the next player draws;
+     - taking the top discard, until you discard;
+     - drawing from the deck, closing and laying off: never.
+   Practice mode (a setting, kept in ui.js) goes back turn by turn, as far as the start of
+   the round, and then the game no longer counts (state.uncounted).
+
+   Undo is not one of the ACTIONS, because the server runs those for whoever asks. Moves are
+   remembered in playHere(), which only act() in net.js calls, for a game on this device; so
+   an online game never has anything to undo. What is remembered stays out of `state`, so it
+   is never saved or sent.
+   --------------------------------------------------------- */
+
+// The fields of `state` that a turn changes. Going back restores these and nothing else: Hints,
+// `helped`, `levelsUsed`, the CPU level and the settings stay as they are now. Otherwise you
+// could switch Hints on, look, undo, and still have played "without help".
+// (tools/stress.js notices if a field is missing here.)
+const TURN_FIELDS = ["drawPile", "discardPile", "hands", "known", "currentPlayer", "phase",
+                     "turns", "reshuffles", "lastDrawn", "status"];
+
+// Your moves in this round, the latest last. Each is
+//   { position,   the TURN_FIELDS as they were before the move
+//     move,       "deck" or "take" (a draw), or "discard"
+//     after }     the moment right after it (thisMoment), while a normal Undo may still take it back
+let undoHistory = [];
+function forgetMoves() { undoHistory = []; }
+
+// Where the game is: this deal, this turn, and which half of the turn. It changes with every
+// draw and every discard, whoever makes it.
+const thisMoment = () => `${state.deals}/${state.turns}/${state.phase}`;
+
+// Do one of the ACTIONS as you (seat 0) in a game on this device, and remember it for Undo.
+// Returns what the action returned.
+function playHere(name, args) {
+  const undoable = name === "draw" || name === "discard";
+  const position = undoable ? turnPosition() : null;
+  const before = thisMoment();
+  const result = runAction(0, name, args);
+  // Not remembered: a move that was not allowed (nothing changed), or one that ended the round
+  if (!undoable || thisMoment() === before || state.phase === "roundOver") return result;
+
+  const move = name === "discard" ? "discard" : args[0] === "deck" ? "deck" : "take";
+  undoHistory.push({ position, move, after: thisMoment() });
+  // The next CPU waits a little longer than usual, to leave you time for Undo
+  if (move === "discard" && !isHuman(state.currentPlayer)) {
+    clearTimeout(state.timer);
+    state.timer = setTimeout(cpuTurn, CPU_PAUSE.draw + CPU_PAUSE.undo);
+  }
+  return result;
+}
+
+// A copy of the TURN_FIELDS as they are now
+function turnPosition() {
+  const now = snapshotGame();
+  return Object.fromEntries(TURN_FIELDS.map(key => [key, now[key]]));   // (like dict(pairs) in Python)
+}
+
+// What Undo would take back now: { index, uncounts }, or null if there is nothing to undo.
+//   index:    the entry of undoHistory whose position it goes back to
+//   uncounts: true if a normal game would not allow it, so that the game stops counting
+function undoStep(practice) {
+  const last = undoHistory.length - 1;
+  if (last < 0 || state.phase === "roundOver") return null;
+  // A slip that may be put right in any game. Once the next player has drawn (or you have
+  // discarded), the moment is no longer the one right after your move.
+  if (undoHistory[last].move !== "deck" && undoHistory[last].after === thisMoment()) {
+    return { index: last, uncounts: false };
+  }
+  // Practice mode: the start of the last turn you began, before you drew
+  const start = undoHistory.findLastIndex(entry => entry.position.phase === "draw");
+  return practice && start >= 0 ? { index: start, uncounts: true } : null;
+}
+
+// Go back to where `step` (from undoStep) leads. This only changes `state`; call resumeTurn()
+// afterwards to carry on, as after restoreGame(), which does most of the work: it also cancels
+// the CPU's timer, so no CPU plays on a position that was undone.
+function goBack(step) {
+  const { position } = undoHistory[step.index];
+  const earlier = undoHistory.slice(0, step.index);
+  const hands = [keepArrangement(position.hands[0], state.hands[0]), ...position.hands.slice(1)];
+  const restored = restoreGame({ ...snapshotGame(), ...position, hands,
+                                 uncounted: state.uncounted || step.uncounts });
+  if (!restored) return false;
+  undoHistory = earlier;                             // (restoreGame forgot them)
+  // One step only: a normal Undo cannot follow another without a new move between them
+  if (earlier.length > 0) earlier[earlier.length - 1].after = null;
+  return true;
+}
+
+// Your hand as it was (`before`), but in the order you have put the cards in since then (`now`):
+// rearranging your hand is not a move, so Undo leaves it alone. The cards you no longer have
+// go back to their old places.
+function keepArrangement(before, now) {
+  const has = (cards, card) => cards.some(c => cardKey(c) === cardKey(card));
+  const hand = now.filter(card => has(before, card));
+  before.forEach((card, index) => { if (!has(hand, card)) hand.splice(index, 0, card); });
+  return hand;
 }
