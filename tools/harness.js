@@ -8,9 +8,9 @@
    stand-ins do nothing and the timers are fake (loadGame), so a whole game (CPU
    turns included) plays out instantly; the online server (server/room.js) uses
    loadEngine with real timers instead.
-   Also holds what bench.js and gamebench.js share: strategy specs, the turn
+   Also holds what the benchmarks share: strategy specs, the turn
    loop, command-line parsing and splitting the work over processes.
-   Used by bench.js, gamebench.js, stress.js and the server. ui.js and net.js are NOT loaded.
+   Used by bench.js, gamebench.js, runbench.js, stress.js and the server. ui.js and net.js are NOT loaded.
    ========================================================= */
 const fs = require("fs");
 const path = require("path");
@@ -41,7 +41,8 @@ globalThis.__game = {
   drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
-  mayRedraw, CHARMS, RIVALS, charmIds, runRules,
+  mayRedraw, unseenCards, bestAfterDiscard, expectedCostAfterDraw,
+  CHARMS, RIVALS, RUN_PLAYER_RULES, charmIds, runRules, newRun, dealTable, startTable, chooseCharm, charmOffer, runIsOver, isValidRun,
   playHere, undoStep, goBack, thisMoment, runSelfTests,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });
@@ -100,12 +101,15 @@ function registerSpec(g, spec) {
 // Play the current round to the end, every seat (seat 0 included) run by the strategy
 // named in `seat`, as cpuTurn() does in the game. The benchmarks drive the turns
 // themselves, so the CPU timer that endTurn() queues is dropped each time.
-function playTurns(g, seat) {
+// `afterDraw(p, source)` (optional) is called when player p has drawn and not yet played on.
+function playTurns(g, seat, afterDraw = () => {}) {
   const s = g.state;
   for (let guard = 0; s.phase !== "roundOver" && guard < 3000; guard++) {
     const p = s.currentPlayer;
     const strategy = g.STRATEGIES[seat[p]];
-    if (!g.drawCard(p, strategy.chooseSource(p))) return;   // stalemate ended the round
+    const source = strategy.chooseSource(p);
+    if (!g.drawCard(p, source)) return;                     // stalemate ended the round
+    afterDraw(p, source);
     const closeIndex = strategy.chooseClose(p);
     if (closeIndex !== null) { g.closeRound(p, closeIndex); return; }
     g.discardCard(p, strategy.chooseDiscard(p));

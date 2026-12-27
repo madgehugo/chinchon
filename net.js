@@ -417,7 +417,7 @@ function applyView(view) {
   // (a server from before games had their own rules sends none: it plays by the defaults, whatever
   // the game on this device was played by)
   state.rules = { ...DEFAULT_RULES, ...view.rules };
-  state.seatRules = view.seatRules ?? null;        // (always null: online everybody has the same rules)
+  state.seatRules = state.run = null;              // (a run is never online, and online everybody has the same rules)
   state.uncounted = false;                         // (there is no Undo online, so an online game always counts)
   relinkCards();                                   // (game.js) cards that are the same card are the same object
 

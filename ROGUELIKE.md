@@ -83,19 +83,31 @@ one as played and lost, after a confirmation.
 
 ## Balance
 
-`tools/runbench.js` (stage B) lets `finish` play your seat through many runs, choosing charms at random. The aims:
+`tools/runbench.js` lets `finish` play your seat through many runs, choosing charms at random. The aims:
 
 * 15% to 25% of runs won by this bot
 * 3 to 5 rounds per table on average
 * no charm that is useless, and none far stronger than the rest
 
-First numbers, from a throwaway prototype (to be confirmed by `runbench.js`):
+Measured with `runbench.js` in stage B (se: standard error):
 
-* As designed the bot wins about 5% of runs. Starting with one charm: about 12%. A score limit of 65 for you and 50 for the
-  rival: about 20%. (The last two were measured without El Camarero's rule.)
-* Share of tables won with one charm, over all six rivals; without any it is 49%: Second Look 62%, Open Door 60%, Heavy Hand 59%,
-  Lucky Seven 57%, Round Trip 54%, Light Figures 51%, Clean Sweep 51%, Early Bird 51%. The bot closes as soon as it can,
-  so it makes too little of Clean Sweep and Lucky Seven.
+| Runs | Change to the design | Runs won by the bot | Rounds per table |
+| --- | --- | --- | --- |
+| 1500 | none | 5.7% (se 0.6) | 4.5 |
+| 600 | the bot takes the strongest charm on offer | 7.0% (se 1.0) | 4.4 |
+| 2400 | start with 1 charm | 8.1% (se 0.6) | 4.3 |
+| 600 | start with 2 charms | 12.7% (se 1.4) | 4.1 |
+| 2400 | your score limit 65, the rival's 50 | 17.5% (se 0.8) | 4.9 |
+| 2400 | start with 1 charm, your limit 60 | 18.4% (se 0.8) | 4.5 |
+| 2400 | start with 1 charm, your limit 65 | 24.7% (se 0.9) | 4.6 |
+
+As designed, the bot wins 59%, 57%, 57%, 68%, 62% and 71% of the tables, from El Primo to La Abuela: your charms grow faster than the
+rivals do, so the first tables are the hardest.
+
+What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each):
+Open Door +11.2 points, Heavy Hand +10.6, Second Look +8.9, Lucky Seven +6.9, Round Trip +4.9, Clean Sweep +1.1, Early
+Bird +0.6, Light Figures +0.4 (se 0.3 to 1.7). The bot closes as soon as it can, so it makes too little of Clean Sweep and
+Lucky Seven, and it never plans for Early Bird.
 
 The numbers in the design are not tuned without asking the owner.
 

@@ -350,8 +350,8 @@ internet the sheet says it could not reach the server and keeps the text.
 * No jokers.
 
 The rules above are those of the normal game. A second mode, **Abuela Takes No Prisoners**, is being built: six short tables
-in a row, with a charm that changes your rules after each win. Its rules and charms are in place (`run.js`), but nothing
-on the page leads to it yet. The design is in `ROGUELIKE.md`.
+in a row, with a charm that changes your rules after each win. Its rules, charms and record are in place (`run.js`,
+`run_record.js`), but nothing on the page leads to it yet. The design is in `ROGUELIKE.md`.
 
 ## Files
 
@@ -369,7 +369,8 @@ on the page leads to it yet. The design is in `ROGUELIKE.md`.
 | `ai.js` | The CPU players: base strategies `greedy`, `smart`, `finish` and `planner`, the easy/medium/hard levels built from them, the tunable `SMART` settings, and the advice behind Suggest a move. |
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked, with their results: what worked and what did not. |
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
-| `run.js` | The mode "Abuela Takes No Prisoners" (being built, no screens yet): its rivals and charms, and the rules they give each seat. |
+| `run.js` | The mode "Abuela Takes No Prisoners" (being built, no screens yet): its rivals and charms, the rules they give each seat, and the run from table to table (`state.run`). |
+| `run_record.js` | The record and the achievements of that mode, apart from the Classic ones. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
 | `tests.js` | Unit tests for the rules and CPU logic; they run on page load while developing (from disk, localhost or with `?test`) and report in the console (F12). |
@@ -382,8 +383,8 @@ on the page leads to it yet. The design is in `ROGUELIKE.md`.
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: settings, the saved game, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
-| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
-| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
+| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
+| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run and its record, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
 | `app/` | The App Store and Google Play apps (see "Phone app" above). |
@@ -391,7 +392,7 @@ on the page leads to it yet. The design is in `ROGUELIKE.md`.
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -409,6 +410,12 @@ the game also works from `file://`, where browsers block modules.
   game; `rulesFor(p)` looks there first. A rule can change what a run is (`runsWrap`) or what a card costs (`figurePoints`),
   so everything that finds melds or counts points takes `rules` too. Whose: a leftover card costs what its holder's rules
   say, and what fits on a meld is up to the rules of the player who made it (`layoffTargets` passes them on to `bestLayoff`).
+* **A run** is `state.run` (its fields are listed in `run.js`), so it is saved together with the table it is at. It has a place of its own
+  in localStorage (`chinchon-run`; Classic keeps `chinchon-game`), so neither can overwrite the other: `saveGame()` picks the
+  place, and `loadGame(key)` reads one. `newRun`, `startTable` and `chooseCharm` move it on; they are not `ACTIONS`, because
+  the server runs those for anybody who asks. `endGame()` calls `finishTable()`. The three charms on offer follow from the
+  run's `seed` and the table, so a reload cannot change them. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
+  per run id, even if an older save is played again, and saves the run whenever it counted something.
 * **Seats and moves.** `state.seats` says who plays each seat: `"human"`, `"cpu"`, or `"away"` (an online player whose
   connection dropped, played by the CPU). On one device it is you in seat 0 and CPUs. A player's moves are the
   `ACTIONS` in `game.js` (draw, redraw, discard, close, order, lay off, take back, done, re-enter, next); `ui.js` never calls the
@@ -511,6 +518,8 @@ node tools/bench.js 1600 smart greedy             # compare two CPU settings
 node tools/bench.js 3200 smart "smart:takeMargin=-1"   # try a SMART override against the default
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # whole games: one A against three B, on 8 CPU cores
 node tools/gamebench.js 1200 planner finish 40 2 --reshuffles 2 --layoff auto --jobs 8   # with the browser's default rules
+node tools/runbench.js 1500 --jobs 8            # runs of "Abuela Takes No Prisoners" played by a bot: share won per table and per run
+node tools/runbench.js 300 --charms --jobs 8    # ...and what each charm is worth, on the same shuffles with and without it
 node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at most 2 reshuffles (gamebench: also --rounds, --reentries)
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
@@ -553,7 +562,10 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
   from the copy, so a field that does not survive saving shows up there.
 * `stress.js` undoes moves at random in the games with one human, normally or as in Practice mode, also part-way through a CPU's turn,
   and checks that the game is then exactly as it was, with no CPU about to move.
-* `stress.js` plays every fifth game by other rules (`OTHER_RULES` there), to check that nothing assumes the default ones.
+* `stress.js` plays every fifth game by other rules (`OTHER_RULES` there), to check that nothing assumes the default ones, and
+  another fifth with random charms for every player. It also plays whole runs, with saves and restores at the choice of a charm.
+* `runbench.js` can try out a change to the design without editing `run.js` (`--start`, `--you`, `--rival`, `--prefer`; see the
+  top of the file). Do not judge a charm by the results of whoever owns it: they have already won tables. `--charms` compares fairly.
 * After changing `ui.js` (or the other screen files) or `style.css`, run the browser tests and check the page at phone width (about 390px), in both
   languages (Spanish labels are longer). `tools/stress.js` does not depend on any text: it reads `state.roundResult`.
 

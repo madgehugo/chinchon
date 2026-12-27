@@ -36,7 +36,7 @@
        hand_values.js numbers the hard CPUs judge their hands by (generated)
        ai.js      the CPU players
        game.js    game state, turns, rounds and scoring
-       run.js     the mode "Abuela Takes No Prisoners": its rivals and charms (no screens yet)
+       run.js     the mode "Abuela Takes No Prisoners": its rivals, its charms and the run (no screens yet)
        net.js     where your moves go: into the game, or to the online server
        tests.js   self-tests for the rules (results appear in the console)
        sound.js   sound effects, made in code (Web Audio)
@@ -44,6 +44,7 @@
        ui.js      drawing the table, clicks, dragging, startup
        ui_feedback.js the feedback sheet (bug reports and ideas, sent through the online server)
        achievements.js the achievements, in the Scores sheet and the round results
+       run_record.js the record and achievements of that mode
        sw.js      offline copy for the installed app (not a <script> below; ui.js registers it)
        manifest.webmanifest, icons/   the app's name and icons when installed on a phone
      The scripts share one global scope, so the ORDER below matters:
@@ -641,6 +642,7 @@
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>
 <script src="achievements.js"></script>
+<script src="run_record.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

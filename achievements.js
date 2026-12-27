@@ -12,7 +12,8 @@
      - it has its own counters, so Reset record does not touch it (it has its own reset).
        The first time, the counters start from the record you already have;
      - the number of undos goes up in every game, even one that does not count (recordUndo).
-   Loads after ui_feedback.js and before start.js.
+     - runs do not count: they have achievements of their own (run_record.js).
+   Loads after ui_feedback.js and before run_record.js and start.js.
    ========================================================= */
 
 "use strict";
@@ -120,6 +121,7 @@ function recordAchievements() {
     announceUnlocked(mark, unlockedEarly);
     unlockedEarly = [];
   }
+  if (state.run) return;                                      // a run has its own achievements (run_record.js)
   if (state.uncounted) return;                                // Practice mode went back in this game (goBack in game.js)
   const where = online.playing ? "online" : "local";
   const isNew = what => achievements.seen[where][what] !== mark;

@@ -13,7 +13,7 @@
 function runSelfTests() {
   const originalDeck = DECK_SIZE;
   setDeckSize(40);                                // the tests below assume the 40-card deck
-  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
+  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRun(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
   finally { setDeckSize(originalDeck); }          // always restore the player's choice
 }
 
@@ -450,6 +450,96 @@ function runTestsRunTable() {
     table([], 0);
     playHere("draw", ["deck"]);
     check(!mayRedraw(0), "...nor without the charm");
+  } finally {
+    clearTimeout(state.timer);
+    forgetMoves();
+    render = savedRender; setStatus = savedSetStatus;
+    Object.assign(state, saved);
+  }
+  done();
+}
+
+// A run (run.js) from table to table: charms, the end, and saving it part-way
+function runTestsRun() {
+  const { check, done } = makeChecker("run");
+  const saved = { ...state }, savedRender = render, savedSetStatus = setStatus;
+  render = () => {};                                 // (as in runTestsUndo)
+  setStatus = (...messages) => { state.status = messages; };
+  try {
+    // End the table at once: a round nobody closes, after which the rival (or you) is over 50
+    const endTable = (youWin = true) => {
+      state.totals = youWin ? [-200, 200] : [200, -200];
+      endRoundStalemate();
+    };
+    // Play a run with these choices (the first charm on offer each time) and list what was offered
+    const offers = seed => {
+      const seen = [];
+      newRun(seed);
+      while (state.run.table < RIVALS.length) {
+        startTable();
+        endTable();
+        seen.push(state.run.offer.join("+"));
+        chooseCharm(state.run.offer[0]);
+      }
+      return seen;
+    };
+
+    newRun(5);
+    const run = () => state.run;
+    check(run().table === 1 && run().phase === "rival" && run().charms.length === 0 && state.numPlayers === 2 && DECK_SIZE === 40, "a run starts at table 1");
+    check(rulesFor(0).scoreLimit === 50 && rulesFor(1).scoreLimit === 50 && state.currentPlayer === 0, "...to 50 points, and you play first");
+    const hand = state.hands[0].length;
+    playHere("draw", ["deck"]);
+    check(state.hands[0].length === hand && !chooseCharm("openDoor"), "nothing may be played or chosen before you sit down");
+    check(startTable() && !startTable(), "you sit down once");
+    playHere("draw", ["discard"]);
+    check(state.hands[0].length === hand + 1 && !undoStep(false) && !undoStep(true), "...then you play, with no Undo, not even in Practice mode");
+
+    endTable();
+    check(run().phase === "charm" && run().offer.length === CHARMS_OFFERED && new Set(run().offer).size === CHARMS_OFFERED, "a table won: three charms to choose from");
+    playHere("next", []);
+    check(state.gameOver && !chooseCharm("nonsense") && !chooseCharm(charmIds().find(id => !run().offer.includes(id))), "...only one of those on offer may be taken");
+
+    // Saved at the choice: the same offer comes back, and a damaged run is refused
+    const offer = run().offer.join(), save = JSON.stringify(snapshotGame());
+    check(restoreGame(JSON.parse(save)) && run().offer.join() === offer && run().phase === "charm", "a saved run comes back with the same offer");
+    const broken = change => { const copy = JSON.parse(save); change(copy); return !restoreGame(copy); };
+    check(broken(s => { s.run.charms = ["nonsense"]; }) && broken(s => { s.run.table = 7; }) && broken(s => { s.run.phase = "?"; }) &&
+          broken(s => { s.run.offer = null; }) && broken(s => { s.seatRules = null; }), "a damaged run is not continued");
+    const older = JSON.parse(save);
+    delete older.seatRules[0].redraws;               // (as if this rule had been added since)
+    check(restoreGame(older) && rulesFor(0).redraws === 0, "a rule added after a run was saved gets its default");
+
+    const taken = run().offer[1];
+    check(chooseCharm(taken) && !chooseCharm(taken), "one charm per table");
+    check(run().table === 2 && run().charms.join() === taken && run().offer === null && state.totals.join() === "0,0" && !state.gameOver, "...then the next rival, from 0");
+    const [rule, value] = Object.entries(CHARMS[taken])[0];
+    check(rulesFor(0)[rule] === value && rulesFor(1)[rule] === DEFAULT_RULES[rule], "...and the charm holds for you only");
+
+    startTable();
+    endTable(false);
+    check(run().phase === "lost" && runIsOver(run()) && run().offer === null && !startTable(), "lose a table and the run is over");
+
+    const first = offers(77);
+    check(first.length === 5 && first.join() === offers(77).join() && first.join() !== offers(78).join(), "the offers follow from the seed");
+    check(new Set(run().charms).size === 5, "a charm you own is never offered again");
+    check(RIVALS.every(r => STRATEGIES[r.strategy]) && state.cpuLevels[1] === "planner" && rulesFor(1).closeBonus === -25, "La Abuela sits at the last table");
+    startTable();
+    endTable();
+    check(run().phase === "won" && run().offer === null && run().charms.length === 5, "beat all six and the run is won");
+    run().phase = "lost";
+    finishTable();
+    check(run().phase === "lost", "a run given up stays lost");
+
+    // Hints on at any time in the run
+    newRun(5);
+    state.showHints = false;
+    dealTable(); startTable(); endTable(); chooseCharm(run().offer[0]); startTable(); endTable();
+    check(!run().helped, "Hints off so far");
+    chooseCharm(run().offer[0]); startTable();
+    state.helped = true;                             // (what noteHints does when they are switched on)
+    endTable(); chooseCharm(run().offer[0]); startTable(); endTable();
+    check(run().helped, "...and once they were on, the run remembers it");
   } finally {
     clearTimeout(state.timer);
     forgetMoves();

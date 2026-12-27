@@ -15,6 +15,7 @@
    (in manual lay-off mode the human lays off random cards, takes some back, then is Done).
    Every fifth game is played by other rules (OTHER_RULES) than the usual DEFAULT_RULES, and in
    another fifth every player has rules of their own: some of the charms of a run (run.js).
+   Then it plays whole runs (run.js), saving and restoring them also at the choice of a charm.
    In the games with one human it undoes moves at random moments, normally or as in Practice
    mode, and checks that the game is back exactly where it was.
    Now and then it saves the game and restores it (as the browser does when the
@@ -34,7 +35,7 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, charmGames: 0, redraws: 0, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0 };
+  const stats = { games: 0, charmGames: 0, redraws: 0, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
@@ -161,6 +162,66 @@ for (const size of [40, 48]) {
     audit("undo");
     if (step.uncounts) stats.practiceUndos++; else stats.undos++;
     return true;
+  };
+
+  // Whole runs (run.js), one for every four games. You play at random, so most tables get a head
+  // start that makes you win them: otherwise hardly any run would reach the second rival.
+  const playRuns = (count) => {
+    n1 = true;
+    // Moves and choices that are not for this moment must change nothing
+    const refuses = (label, attempt) => {
+      const was = JSON.stringify(g.snapshotGame());
+      attempt();
+      if (JSON.stringify(g.snapshotGame()) !== was) fail("a run let something through", label);
+    };
+    for (let n = 0; n < count; n++) {
+      before = new Map();
+      g.newRun();
+      stats.runs++;
+      for (let steps = 0; !g.runIsOver(state.run) && steps < 5000; steps++) {
+        const run = state.run;
+        if (run.phase === "rival") {
+          audit("a new table");
+          if (run.charms.length !== run.table - 1) fail("charms and tables do not agree", run);
+          refuses("before sitting down", () => { g.playHere("draw", ["deck"]); g.chooseCharm("openDoor"); });
+          if (Math.random() < 0.3) roundTrip("the rival");
+          g.startTable();
+          if (Math.random() < 0.9) state.totals = [-2000, 50];    // (one point more and the rival is out)
+        } else if (run.phase === "charm") {
+          const { offer, charms } = run;
+          if (state.winner !== 0) fail("a charm for a table you lost");
+          if (offer.length !== 3 || new Set([...offer, ...charms]).size !== 3 + charms.length) fail("wrong offer", offer, charms);
+          roundTrip("the charms");
+          if (state.run.offer.join() !== offer.join()) fail("the offer changed after a restore");
+          refuses("at the charms", () => { g.playHere("next", []); g.startTable(); g.chooseCharm("nonsense"); });
+          g.chooseCharm(pick(offer));
+          stats.charmsChosen++;
+        } else if (state.phase === "roundOver") {
+          checkLayoffs(); checkClose(); stats.rounds++;
+          if (state.totals.some(t => t > 50)) fail("the table went on over 50", state.totals);
+          g.playHere("next", []);
+        } else if (state.currentPlayer !== 0) {
+          if (Math.random() < 0.05) roundTrip("the rival plays");
+          if (!settle()) break;
+        } else {
+          if (state.phase === "draw") g.playHere("draw", [Math.random() < 0.5 ? "deck" : "discard"]);
+          if (Math.random() < 0.3) tryRedraw(0);
+          if (Math.random() < 0.05) roundTrip("your turn");
+          if (g.undoStep(false) || g.undoStep(true)) fail("Undo in a run");
+          if (state.phase === "discard") {
+            const options = g.closeOptions(0);
+            if (options.length) g.playHere("close", [g.cardKey(state.hands[0][pick(options).index])]);
+            else g.playHere("discard", [g.cardKey(pick(state.hands[0]))]);
+          }
+          audit("a turn in a run");
+        }
+      }
+      if (!g.runIsOver(state.run)) fail("a run never ended", state.run);
+      if ((state.run.phase === "won") !== (state.winner === 0)) fail("the run and its last table do not agree", state.run.phase, state.winner);
+      if (state.run.phase === "won") { stats.runsWon++; if (state.run.table !== 6) fail("won too early", state.run.table); }
+      if (state.totals[0] > 50 && state.winner === 0 && !state.roundResult.chinchon) fail("won a table with more than 50");
+    }
+    state.run = state.seatRules = null;
   };
 
   for (let n = 0; n < GAMES; n++) {
@@ -291,6 +352,7 @@ for (const size of [40, 48]) {
     if (!state.gameOver && state.roundLimit !== null && rounds >= 300) fail("round-limit game never ended");
     for (let p = 0; p < state.numPlayers; p++) if (state.inGame[p] && state.totals[p] > g.rulesFor(p).scoreLimit) fail("active over limit", p, state.totals[p]);
   }
+  if (size === 40) playRuns(Math.ceil(GAMES / 4));          // (a run is always played with 40 cards)
   console.log(stats);
   totalErrors += stats.errors + stats.stuck + stats.endlessRound;
 }

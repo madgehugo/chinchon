@@ -404,8 +404,8 @@ function toggleClosing() {
 
 // ---- Undo (the button under your hand, or the U key) ----
 // What may be taken back, and going back, is in game.js (undoStep, goBack). Here: not in an
-// online game or the tutorial, and the table is put back quietly, with nothing sliding or sounding.
-const undoOffered = () => !online.playing && !tutorial.active;
+// online game, the tutorial or a run, and the table is put back quietly, with nothing sliding or sounding.
+const undoOffered = () => !online.playing && !tutorial.active && !state.run;
 let practiceOn = false;         // the Practice mode setting: Undo goes back turn by turn (see undoStep)
 
 function undoMove() {
@@ -554,7 +554,8 @@ function renderTurnIndicator() {
     const label = seat.querySelector(".seat-name");
     // Under the name: a CPU's level, "away" for an online player whose seat the CPU is playing
     // for the moment, and nothing for a person
-    const under = state.seats[p] === "cpu"  ? t(`level.${state.cpuLevels[p] || "hard"}`)
+    const under = state.run ? ""      // (a rival in a run has no level)
+                : state.seats[p] === "cpu"  ? t(`level.${state.cpuLevels[p] || "hard"}`)
                 : state.seats[p] === "away" ? t("seat.away") : "";
     const level = under ? `<span class="seat-level">${under}</span>` : "";
     label.innerHTML =
@@ -582,6 +583,7 @@ function render() {
   renderTurnIndicator();
   renderControls();
   renderScoreboard();
+  recordRun();                        // (run_record.js) count what just happened in a run, and save it
   recordStats();                      // count a round or game that just finished (your record)
   renderRecord();
   recordAchievements();               // (achievements.js) the same for the achievements...
@@ -1329,7 +1331,7 @@ function loadSettings() {
   practiceOn          = pick("practice") === "on";   // (nor is this in state: Undo never turns it back)
   setDeckSize(Number(pick("deck-size")));
   state.rules         = { ...DEFAULT_RULES };   // (no setting for these; an online room's rules end with its game)
-  state.seatRules     = null;                   // (nor do the rules of a run last longer than the run)
+  state.seatRules     = state.run = null;       // (these settings are for a Classic game, not for a run: see run.js)
   state.maxReshuffles = optionToLimit(pick("reshuffles"));
   state.maxReentries  = optionToLimit(pick("reentries"));
   state.roundLimit    = optionToLimit(pick("round-limit"));
@@ -1344,20 +1346,29 @@ function loadSettings() {
    starts afresh). snapshotGame / restoreGame in game.js do the real work; this
    part only stores the result, as JSON, in localStorage.
    --------------------------------------------------------- */
-const GAME_STORAGE_KEY = "chinchon-game";   // localStorage key for the saved game
+// Two places, so that a run (run.js) and a Classic game in progress never overwrite each other
+const GAME_STORAGE_KEY = "chinchon-game";   // localStorage key for the saved Classic game
+const RUN_STORAGE_KEY  = "chinchon-run";    // ...and for the run, with the table it is at
+let savedIn = GAME_STORAGE_KEY;             // where the game on this device was last saved or loaded: the one to
+                                            // come back to after the tutorial or an online game
 
 function saveGame() {
   if (online.playing) return;     // an online game lives on the server; keep the game of this device as it was
   if (tutorial.active) return;    // the tutorial's round is not a game to keep (tutorial.js)
-  try { localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(snapshotGame())); } catch (err) { /* not saved; fine */ }
+  savedIn = state.run ? RUN_STORAGE_KEY : GAME_STORAGE_KEY;
+  try { localStorage.setItem(savedIn, JSON.stringify(snapshotGame())); } catch (err) { /* not saved; fine */ }
 }
 
-// Put the saved game into `state`. Returns false if there is none (or it is from an
+// What is saved under `key`, as it was stored (not checked: restoreGame does that), or null
+function readSavedGame(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (err) { return null; }
+}
+
+// Put the game saved under `key` into `state`. Returns false if there is none (or it is from an
 // older version of the game, or damaged), and then `state` is unchanged.
-function loadGame() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY)); } catch (err) { /* none saved */ }
-  if (!restoreGame(saved)) return false;
+function loadGame(key = savedIn) {
+  if (!restoreGame(readSavedGame(key))) return false;
+  savedIn = key;
   undoQuestion = null;
   // The table is already as it should be: don't play the deal animation, the deal
   // sound or the score pop-ups again (see settleTable, animateChanges and queueScorePops)
@@ -1388,7 +1399,7 @@ window.addEventListener("pagehide", saveGame);
    never part of `state`, so the saved game, the server and the tools do not
    know about it. render() calls recordStats(), which looks at `state` and counts
    a round once its points are final and a game once it is over. It counts games
-   against the CPUs on this device only: not online games, not the tutorial, and not
+   against the CPUs on this device only: not online games, not the tutorial, not runs, and not
    the rest of a game in which Practice mode went back (state.uncounted).
    A round must never be counted twice, not even after a reload that brings the
    same finished round back. So the stats remember a "fingerprint" of the last
@@ -1433,6 +1444,7 @@ const tableFingerprint = () => state.hands.map(hand => hand.map(cardKey).sort().
 // Called by render(): count what has just finished, once
 function recordStats() {
   if (online.playing || tutorial.active || state.phase !== "roundOver") return;
+  if (state.run) return;                              // a run has its own record (run_record.js)
   if (state.uncounted) return;                        // Practice mode went back in this game (goBack in game.js)
   const result = state.roundResult;
   // Points are final once the lay-offs are done (state.layoff is null again)
@@ -1515,9 +1527,10 @@ function closeConfirm(accepted) {
   if (accepted && change) { change(); saveSettings(); } else syncSettingDropdowns();
 }
 
-// Is a game under way, worth asking about before it is replaced? (Not a fresh deal before your first move.)
+// Is a game under way, worth asking about before it is replaced? (Not a fresh deal before your
+// first move; but a run always is, because its earlier tables count too.)
 function gameInProgress() {
-  return state.round > 1 || state.totals.some(t => t !== 0) || state.hands[0].length > CARDS_PER_HAND;
+  return state.run !== null || state.round > 1 || state.totals.some(t => t !== 0) || state.hands[0].length > CARDS_PER_HAND;
 }
 
 // `question` is a function returning the text, so the bar can be written again if the

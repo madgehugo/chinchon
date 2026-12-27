@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -44,6 +44,9 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   every other game, and whatever sets `state.rules` for a new table must set it too. A leftover card costs what its
   holder's rules say; what fits on a meld follows the rules of the player who made it. Charms and rivals are data
   (`CHARMS`, `RIVALS`): changes to rules, never `if`s on a charm's name. Do not tune their numbers without asking.
+* **A run** is `state.run` (null in every other game, and whatever sets up another table must set it to null). It is saved in its own
+  place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
+  `newRun`, `startTable` and `chooseCharm` are not actions: the server must never run them.
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
 * Files must not contain the text `</script` (the single-file bundler refuses it).
 * **Installable app:** a new file the page loads must also go into `APP_FILES` in `sw.js` (`tests/browser/pwa.js` checks).
@@ -124,6 +127,7 @@ A against a field of B's), since `bench.js` plays single rounds with all totals 
 node tools/stress.js 20                      # engine: random games on both decks, card audit (must print "stress test passed")
 node tools/bench.js 1600 smart greedy        # CPU strength
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # CPU strength over whole games (~5 min)
+node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --charms: what each charm is worth
 npm run test:browser                         # needs: npm install && npx playwright install chromium, and cd server && npm install
 cd server && npm test                        # online server: whole games, hidden-card audit, disconnects, limits
 ```

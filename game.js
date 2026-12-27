@@ -62,6 +62,7 @@ const state = {
                                // (`{ ...x }` makes a copy of the object x, like dict(x) in Python)
   seatRules: null,             // in a run each player has their own rules instead: [rules of seat 0, of seat 1]
                                // (see run.js); null in every other game
+  run: null,         // the run this table belongs to, with its charms (run.js); null in every other game
   maxReshuffles: MAX_RESHUFFLES, // reshuffles allowed per round (null = no limit); a setting
   roundLimit: null,  // rounds per game (null = no limit: play until one player is left); a setting
   maxReentries: null, // times each player may re-enter after elimination (null = no limit); a setting
@@ -859,6 +860,7 @@ function endGame(winner, reason) {
   state.gameOver = true;
   state.winner = winner;
   state.reentryPending = [];
+  if (state.run) finishTable();       // (run.js) on to a charm, or the end of the run
   render();
   // Short on purpose: the round summary and totals are in the results panel
   setStatus(msg("msg.gameOver", { winner, reason }));
@@ -909,7 +911,7 @@ const SAVE_VERSION = 8;   // bump when the shape of `state` changes: older saves
                           //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements;
                           //  6: state.rules;
                           //  7: state.uncounted, for Undo in Practice mode;
-                          //  8: state.seatRules and state.redrawsUsed, for runs)
+                          //  8: state.seatRules, state.redrawsUsed and state.run, for runs)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -928,15 +930,17 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 
 // Bring a save from version 5, 6 or 7 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
-// with them. The same line fills in a rule that was added after the game was saved.
+// with them. The same line fills in a rule that was added after the game was saved, and so does
+// the one for the rules per seat.
 // (`...undefined` adds nothing, so a save without rules just gets the defaults.)
 // Before version 7 there was no Undo, so those games all count (Boolean(undefined) is false).
-// Before version 8 everybody at the table had the same rules, and nobody could put a card back.
+// Before version 8 there were no runs, so no rules per seat and nobody who could put a card back.
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
-  return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules },
-           uncounted: Boolean(saved.uncounted), seatRules: saved.seatRules ?? null,
+  const seatRules = Array.isArray(saved.seatRules) ? saved.seatRules.map(rules => ({ ...DEFAULT_RULES, ...rules })) : null;
+  return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules }, seatRules,
+           uncounted: Boolean(saved.uncounted), run: saved.run ?? null,
            redrawsUsed: saved.redrawsUsed ?? [0, 0, 0, 0].slice(0, saved.numPlayers) };
 }
 
@@ -949,6 +953,7 @@ function isValidSave(saved) {
   if (!(saved.numPlayers >= MIN_PLAYERS && saved.numPlayers <= MAX_PLAYERS)) return false;
   if (!Array.isArray(saved.hands) || saved.hands.length !== saved.numPlayers) return false;
   if (saved.deckSize !== 40 && saved.deckSize !== 48) return false;
+  if (saved.run !== null && !(isValidRun(saved.run) && saved.seatRules)) return false;     // (run.js)
 
   const values = saved.deckSize === 48 ? VALUES_48 : VALUES_40;
   const cards = [...saved.drawPile, ...saved.discardPile, ...saved.hands.flat()];
@@ -1111,6 +1116,7 @@ function runAction(p, name, args) {
      - drawing from the deck, putting a deck card back, closing and laying off: never.
    Practice mode (a setting, kept in ui.js) goes back turn by turn, as far as the start of
    the round, and then the game no longer counts (state.uncounted).
+   In a run (run.js) there is no Undo at all.
 
    Undo is not one of the ACTIONS, because the server runs those for whoever asks. Moves are
    remembered in playHere(), which only act() in net.js calls, for a game on this device; so
@@ -1140,6 +1146,7 @@ const thisMoment = () => momentOf(state.turns, state.phase);
 // Do one of the ACTIONS as you (seat 0) in a game on this device, and remember it for Undo.
 // Returns what the action returned.
 function playHere(name, args) {
+  if (state.run) return state.run.phase === "playing" ? runAction(0, name, args) : false;   // (no Undo in a run)
   if (name !== "draw" && name !== "discard") return runAction(0, name, args);
   const move = name === "discard" ? "discard" : args[0] === "deck" ? "deck" : "take";
   // Where the move will bring the game: a draw to the second half of this turn, a discard to the next turn
@@ -1169,7 +1176,7 @@ function turnPosition() {
 //   uncounts: true if a normal game would not allow it, so that the game stops counting
 function undoStep(practice) {
   const last = undoHistory.length - 1;
-  if (last < 0 || state.phase === "roundOver") return null;
+  if (last < 0 || state.phase === "roundOver" || state.run) return null;
   // A slip that may be put right in any game. Once the next player has drawn (or you have
   // discarded), the moment is no longer the one right after your move.
   if (undoHistory[last].move !== "deck" && undoHistory[last].after === thisMoment()) {

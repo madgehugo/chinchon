@@ -1,0 +1,149 @@
+/* =========================================================
+   run_record.js: the record and the achievements of "Abuela Takes No Prisoners"
+   ---------------------------------------------------------
+   The same idea as "Your record" (ui.js) and achievements.js, for runs (run.js) instead of Classic
+   games. Both are kept in localStorage on this device, each under its own key, apart from each
+   other and from the Classic ones: resetting one never touches another.
+
+   render() calls recordRun(), which looks at state.run and counts what is new: a table reached, a
+   table finished, a run over. A table or a run must be counted once only, even if the game is
+   closed at a bad moment and the same table is played again. So each of the two stores remembers,
+   for the last few runs, how far it has counted them (`seen`), by the run's id. (Classic looks at
+   the cards on the table instead; here a table played again would have other cards.)
+
+   No screen shows any of this yet (stage D in ROGUELIKE.md).
+   Loads after achievements.js and before start.js.
+   ========================================================= */
+
+"use strict";
+
+const RUN_RECORD_KEY = "chinchon-run-record";              // localStorage keys
+const RUN_ACH_KEY    = "chinchon-run-achievements";
+const RUN_STORE_VERSION = 1;          // bump if the shape of either changes (the old one is then dropped)
+const RUNS_REMEMBERED = 20;           // how many runs `seen` goes back
+
+// `furthest`: the furthest table reached, 1 to 6 (0: none yet)
+const emptyRunRecord = () => ({ version: RUN_STORE_VERSION, seen: [], runs: 0, wins: 0, tables: 0, furthest: 0 });
+// `unlocked`: id -> when (a date as text). `charms`: the ids of every charm you have ever owned.
+const emptyRunAchievements = () => ({ version: RUN_STORE_VERSION, seen: [], unlocked: {}, wins: 0, tables: 0, charms: [] });
+
+// The achievements, in the order to show them. Each has one of (as in achievements.js):
+//   count, goal: unlocked once count(a) reaches the goal, where a is what is stored (above)
+//   when:        a function that gets the news (runNews below) and says whether it earns the achievement
+const RUN_ACHIEVEMENTS = [
+  { id: "regular",    icon: "🍷", count: a => a.tables, goal: 10 },
+  { id: "family",     icon: "👵", count: a => a.wins,   goal: 1 },          // beating La Abuela is winning the run
+  { id: "favourite",  icon: "❤️", count: a => a.wins,   goal: 5 },
+  { id: "noHelp",     icon: "🧠", when: news => news.runWon && !state.run.helped },
+  { id: "cleanSlate", icon: "🧽", when: news => news.tableWon && state.totals[0] <= 0 },
+  { id: "fullCircle", icon: "🔄", when: news => news.tableWon && wrappedChinchon() },
+  { id: "collector",  icon: "🧿", count: a => a.charms.length, goal: charmIds().length },
+];
+
+// Did you just win with a Chinchón that goes round the corner (12 to 1), which only Round Trip allows?
+// (By the same rules without wrapping, those seven cards would not be one.)
+function wrappedChinchon() {
+  const { closer, chinchon } = state.roundResult;
+  return closer === 0 && chinchon && !isChinchon(state.hands[0], { ...rulesFor(0), runsWrap: false });
+}
+
+/* ---------------------------------------------------------
+   What is stored
+   --------------------------------------------------------- */
+// What is saved under `key`, over `empty` (so that a missing field gets its starting value)
+function readRunStore(key, empty) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key)); } catch (err) { /* none saved */ }
+  return saved && saved.version === RUN_STORE_VERSION ? { ...empty, ...saved } : empty;
+}
+function saveRunStore(key, store) {
+  try { localStorage.setItem(key, JSON.stringify(store)); } catch (err) { /* not remembered; fine */ }
+}
+let runRecord       = readRunStore(RUN_RECORD_KEY, emptyRunRecord());
+let runAchievements = readRunStore(RUN_ACH_KEY, emptyRunAchievements());
+let runJustUnlocked = [];             // the ids this table unlocked, for the screen that shows them
+
+// Forget one of the two. `seen` stays, so that the run in progress is not counted again.
+function resetRunRecord() {
+  runRecord = { ...emptyRunRecord(), seen: runRecord.seen };
+  saveRunStore(RUN_RECORD_KEY, runRecord);
+}
+function resetRunAchievements() {
+  runAchievements = { ...emptyRunAchievements(), seen: runAchievements.seen };
+  runJustUnlocked = [];
+  saveRunStore(RUN_ACH_KEY, runAchievements);
+}
+
+/* ---------------------------------------------------------
+   Counting
+   --------------------------------------------------------- */
+// What is new about `run` for a store with this `seen`, or null if there is nothing new. It notes
+// it in `seen`, so asking again gives null. Returns
+//   { reached: a table number, or null;  tableWon, runOver, runWon: true or false }
+function runNews(seen, run) {
+  let entry = seen.find(e => e.id === run.id);
+  if (!entry) {
+    entry = { id: run.id, reached: 0, finished: 0, over: false };
+    seen.push(entry);
+    if (seen.length > RUNS_REMEMBERED) seen.shift();          // (drops the first, which is the oldest)
+  }
+  if (entry.over) return null;                                // counted to the end already
+  const news = { reached: null, tableWon: false, runOver: false, runWon: false };
+  if (run.table > entry.reached) news.reached = entry.reached = run.table;
+  const won = run.phase === "charm" || run.phase === "won";   // the table you are at
+  if (won && run.table > entry.finished) {
+    news.tableWon = true;
+    entry.finished = run.table;
+  }
+  if (runIsOver(run)) {
+    news.runOver = entry.over = true;
+    news.runWon = run.phase === "won";
+  }
+  return news.reached || news.tableWon || news.runOver ? news : null;
+}
+
+// Called by render(): count what is new in the run on the table, and save the run at once, so
+// that what was counted and the saved run agree
+function recordRun() {
+  if (!state.run || online.playing || tutorial.active) return;
+  if (countRun(state.run)) saveGame();                        // (ui.js)
+}
+
+// Count what is new about `run` in both stores. Returns true if there was anything.
+function countRun(run) {
+  // (read again first: another tab may have counted something)
+  runRecord = readRunStore(RUN_RECORD_KEY, runRecord);
+  const news = runNews(runRecord.seen, run);
+  if (news) {
+    if (news.reached) runRecord.furthest = Math.max(runRecord.furthest, news.reached);
+    if (news.tableWon) runRecord.tables++;
+    if (news.runOver) runRecord.runs++;
+    if (news.runWon) runRecord.wins++;
+    saveRunStore(RUN_RECORD_KEY, runRecord);
+  }
+
+  runAchievements = readRunStore(RUN_ACH_KEY, runAchievements);
+  const a = runAchievements, achNews = runNews(a.seen, run);
+  if (achNews) {
+    const newest = run.charms[run.charms.length - 1];         // (chosen just before this table was reached)
+    if (achNews.reached && newest && !a.charms.includes(newest)) a.charms.push(newest);
+    if (achNews.tableWon) a.tables++;
+    if (achNews.runWon) a.wins++;
+    const earned = RUN_ACHIEVEMENTS.filter(x => !(x.id in a.unlocked) &&
+      (x.count ? x.count(a) >= x.goal : x.when(achNews)));
+    for (const x of earned) a.unlocked[x.id] = new Date().toISOString();
+    runJustUnlocked = earned.map(x => x.id);
+    saveRunStore(RUN_ACH_KEY, a);
+  }
+  return Boolean(news || achNews);
+}
+
+// Give up a run that is not over: it counts as played and lost, and its saved game goes. `run` may
+// be the one on the table or one in a saved game (starting a new run over an old one gives that up).
+function giveUpRun(run) {
+  if (runIsOver(run)) return;
+  run.phase = "lost";
+  run.offer = null;
+  countRun(run);
+  try { localStorage.removeItem(RUN_STORAGE_KEY); } catch (err) { /* fine */ }
+}

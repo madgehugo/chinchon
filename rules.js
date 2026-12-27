@@ -89,9 +89,10 @@ function makeSeededRandom(seed) {
 
 // Fisher-Yates shuffle: walk backwards, swapping each card with a
 // randomly chosen card at or before it. Unbiased, unlike sort(random).
-function shuffle(deck) {
+// `rng` (optional): another source of random numbers than the game's own.
+function shuffle(deck, rng = random) {
   for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));   // random int 0..i
+    const j = Math.floor(rng() * (i + 1));   // random int 0..i
     [deck[i], deck[j]] = [deck[j], deck[i]];         // swap
   }
   return deck;
