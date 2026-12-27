@@ -25,6 +25,10 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * **Moves go through `ACTIONS`** (`game.js`): `ui.js` calls `act(name, ...)` (`net.js`), never the move functions. Each
   action lists its argument types and checks that the move is allowed: the server passes moves from the network straight
   in. Cards in moves are named by `cardKey`, not by position. Screen-only modes (closing mode) are not actions.
+* **Undo is not an action:** the server runs `ACTIONS` straight from the network. Your moves on this device go through
+  `playHere` (`game.js`, called by `act()`), which remembers them in `undoHistory`, outside `state`. Going back restores only
+  `TURN_FIELDS`: a new field of `state` that changes during a turn must be added there, and nothing else may be (Hints,
+  `helped`, `levelsUsed` and settings must not turn back). After replacing `state` like this, call `settleTable()` before rendering.
 * **Seats:** never assume seat 0 is the only human; use `isHuman(p)` (`state.seats`: human / cpu / away). On a screen,
   seat 0 is always the viewer (the server renumbers seats per player). A message about a player carries `who`, and if its
   wording differs for "you" it has `.you` / `.cpu` keys, chosen when shown (`messageKey` in `i18n.js`).
@@ -61,6 +65,12 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * Laying off (setting, default automatic): onto ANY other player's melds, not only the closer's; cards laid off
   earlier can be built on, in turn order from the closer; never after a -10 close. In manual mode the step always shows
   while you have leftover cards, even if none fit (the game must not reveal that).
+* Undo fixes mistakes; it never gives the player information. One step only: your discard until the next player draws, taking the
+  top discard until you discard; never a deck draw, a close or a lay-off. Accepted: undoing a take although Close lights up meanwhile.
+  Practice mode is the exception, by the player's choice: it goes back turn by turn within the round, and the rest of the game
+  then does not count (`state.uncounted`). It asks only the first time ever, not once per game. Never online or in the tutorial.
+* After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
+* The Undo counter in Your record and the "Indecisive" achievement (50 undos) count every undo, also in games that do not count.
 * No `alert`/`confirm`/`prompt` (they do not work when the game runs inside a published Claude artifact); use in-page
   bars like `#deck-confirm`.
 

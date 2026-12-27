@@ -241,17 +241,25 @@ internet the sheet says it could not reach the server and keeps the text.
   after **Play with friends**. On a phone that one is an icon too, and Sound is only in Settings.
   Settings and Scores open as sheets (from the side on a desktop, from the bottom on a phone) that close with their
   X button, Escape or a tap on the background. Settings has Play online, then three groups: Game (CPUs, level,
-  deck, and New game, which also closes the sheet), Rules (folded: reshuffles per round, re-entries per player, rounds per
+  deck, Practice mode, and New game, which also closes the sheet), Rules (folded: reshuffles per round, re-entries per player, rounds per
   game, lay off leftovers) and App (language, sort mode, sound). Settings with few choices show as a row of buttons; the
   `<select>` behind them still holds the value (`makeSegments` in `ui.js`).
   Most settings have an (i) button that opens a short explanation under it (the `set.info.*` texts;
   the online create form's copies of the dropdowns have them too). Under your hand are only the play
-  buttons: Sort and Close (Next round and Round results once a round is over). Hints (off by default) shows the hand
+  buttons: Sort, Close and Undo (Next round and Round results once a round is over). Hints (off by default) shows the hand
   analysis under the buttons (a fold-out box with your melds and leftover cards as small cards; folded at first on phones, with
   the leftover points always in its title), a coloured bar under each meld (striped in both colours
   for a card that fits either meld, such as the fourth 3 in 3-3-3-3 with 4-5-6 of that 3's suit), and the best closing score on the Close button.
 * **Suggest a move** (a button in the Hints panel): what the hard CPU would do in your place, and why, with the pile, card or
   Close button to use ringed in gold (`suggestMove` in `ai.js`). It uses only what you can see. Not in online games or the tutorial.
+* **Undo** (the arrow under your hand, or `U`), in games against the CPUs. It is for mistakes and never gives you information, so
+  it goes back one step only: your discard, until the next player draws, or taking the top discard, until you discard. A CPU waits
+  2 seconds instead of 1.2 after your own discard, to leave time for it. The button is greyed out rather than hidden when there is nothing to
+  undo, so the others never move.
+* **Practice mode** (a setting, off by default): Undo also goes back turn by turn, to the start of the round, with the draw pile in the
+  same order (a reshuffle after going back is a new one, and Easy and Medium CPUs may make other mistakes). Once it has gone back
+  further than a normal game allows, the rest of that game no longer counts for Your record or the achievements; the first
+  time ever, a bar asks before that happens, and the CPUs wait for the answer.
 * 1 human vs 1, 2 or 3 CPUs (1 by default; changing "CPUs" starts a new game). With 3 CPUs on the 40-card deck, the Settings panel suggests the 48-card deck (one button switches), since four players empty the 40-card draw pile quickly, with a CPU difficulty setting (easy, medium, hard, or mixed; medium by default). The CPUs pause on each move so you can follow them (`CPU_PAUSE` in `game.js`).
 * **Online play** (Play with friends in the top bar): 2-4 people, each on their own device, with CPUs in the empty
   seats. See "Online play" below.
@@ -274,7 +282,7 @@ internet the sheet says it could not reach the server and keeps the text.
 * Turn cues: the seat whose turn it is has a gold ring on its label and a faint gold light on the felt behind it (a CPU's label also shows animated dots while it plays), the pile
   you may draw from pulses, and the card you just drew has a small gold dot until you discard.
 * Keyboard play: `1`-`8` discard that card (or close with it in closing mode), `D` draws from the pile, `T` takes the
-  top discard, `C` closes, `S` sorts, `Enter` starts the next round, `H` opens the help, `Escape` closes the open panel or hides the results. Game keys do nothing while a panel is open. The help line is in
+  top discard, `C` closes, `S` sorts, `U` undoes, `Enter` starts the next round, `H` opens the help, `Escape` closes the open panel or hides the results. Game keys do nothing while a panel is open. The help line is in
   the Settings panel (hidden on touch screens, where the longer messages say "tap" instead of "click").
 * A short status line under the piles says what to do next, on one line in normal play ("Discard a card or close." when you can
   close).
@@ -293,9 +301,10 @@ internet the sheet says it could not reach the server and keeps the text.
 * **Your record** (in the Scores sheet): games won, rounds, average and best round points by CPU level, and how often
   you closed (with -10, with a Chinchón), over every game against the CPUs on this device. Online games and the
   tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see "YOUR RECORD" in `ui.js`), and each
-  round is counted once, even after a reload; Reset record clears it.
-* **Achievements** (under the record in the Scores sheet, `achievements.js`): 17 goals, such as a first win, a Chinchón,
-  beating Hard CPUs with Hints off, or beating three friends online. The round results say when one is unlocked. Online games
+  round is counted once, even after a reload; Reset record clears it. Under the table it says how many times you have used Undo, in any game (also
+  the ones that do not count).
+* **Achievements** (under the record in the Scores sheet, `achievements.js`): 18 goals, such as a first win, a Chinchón,
+  beating Hard CPUs with Hints off, using Undo 50 times, or beating three friends online. The round results say when one is unlocked. Online games
   count, unless a CPU was playing your seat when the round ended (`state.roundResult.seats`); the last five need a friend
   at the table. The level ones need the whole game at that level (`state.levelsUsed`). They are kept in `localStorage`, never sent, and have their own reset.
   The first time, the counters start from Your record.
@@ -355,7 +364,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `hand_values.js` | The numbers the hard CPUs judge their hands by: the coefficients of a small fitted model. Generated by `tools/train/`; do not edit by hand. |
 | `ai.js` | The CPU players: base strategies `greedy`, `smart`, `finish` and `planner`, the easy/medium/hard levels built from them, the tunable `SMART` settings, and the advice behind Suggest a move. |
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked, with their results: what worked and what did not. |
-| `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, players leaving and coming back (online), and `ACTIONS`, the list of moves a player can make. |
+| `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
 | `tests.js` | Unit tests for the rules and CPU logic; they run on page load while developing (from disk, localhost or with `?test`) and report in the console (F12). |
 | `sound.js` | Sound effects made in code with the Web Audio API (no audio files); only `ui.js` and `effects.js` call it. |
@@ -368,7 +377,7 @@ internet the sheet says it could not reach the server and keeps the text.
 | `start.js` | Startup, run once after every other file has loaded: settings, the saved game, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
 | `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
-| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
+| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
 | `app/` | The App Store and Google Play apps (see "Phone app" above). |
@@ -416,8 +425,16 @@ the game also works from `file://`, where browsers block modules.
   CPU's pending timer. They never touch the page or storage. `saveGame()` / `loadGame()` in `ui.js` keep the JSON in
   `localStorage` and save on `visibilitychange` / `pagehide`. **If you add or rename a field of `state`, bump
   `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right, or teach `upgradeSave()` to fill the field in
-  (it does so for `state.rules`, which version 5 did not have). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
+  (it does so for `state.rules`, which version 5 did not have, and `state.uncounted`, which came with version 7). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
   (`state.lastDrawn`, `state.known`), so `restoreGame` re-links those to the card objects in the hands.
+* **Undo** (the last section of `game.js`). `act()` sends your moves on this device through `playHere()`, which remembers the position
+  before each draw and discard in `undoHistory`, outside `state`, so it is never saved or sent. `undoStep(practice)` says what Undo
+  would take back now, and whether the game would then stop counting; `goBack(step)` does it. It puts back only the
+  `TURN_FIELDS` (piles, hands, whose turn...), so Hints, `helped`, `levelsUsed` and the settings stay as they are, and it does so through
+  `restoreGame()`, which also cancels the CPU's timer. **A new field of `state` that changes during a turn must go into
+  `TURN_FIELDS`**; `stress.js` compares the whole game after an undo and fails if one is missing. `undoMove()` in `ui.js` is the button: it
+  asks first if need be, and calls `settleTable()` (`effects.js`) so that nothing slides or sounds. Undo is not one of the
+  `ACTIONS`, because the server runs those for whoever asks. `state.uncounted` (this game no longer counts) is part of `state`, so it survives closing the game.
 * **Installing and offline.** `index.html` links `manifest.webmanifest` and the iOS icon; `start.js` registers `sw.js` on
   https or localhost only, and not in the store app. Every file the page loads must also be in `APP_FILES` in `sw.js`
   (`tests/browser/pwa.js` checks); `app/copy_web.js` uses the same list.
@@ -488,7 +505,7 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, tutorial, offline, store app, online, feedback
+npm run test:browser              # drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
 node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)
@@ -524,6 +541,8 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
   order, and the round must not start before the last one has.
 * `stress.js` also saves and restores the game at random moments (through JSON, as the browser does) and keeps playing
   from the copy, so a field that does not survive saving shows up there.
+* `stress.js` undoes moves at random in the games with one human, normally or as in Practice mode, also part-way through a CPU's turn,
+  and checks that the game is then exactly as it was, with no CPU about to move.
 * `stress.js` plays every fifth game by other rules (`OTHER_RULES` there), to check that nothing assumes the default ones.
 * After changing `ui.js` (or the other screen files) or `style.css`, run the browser tests and check the page at phone width (about 390px), in both
   languages (Spanish labels are longer). `tools/stress.js` does not depend on any text: it reads `state.roundResult`.
