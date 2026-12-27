@@ -251,12 +251,23 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   await ana.waitForFunction(d => state.deals === d + 1, deals);
   check(true, '...and it starts once he presses it too');
 
+  // ---- The rules of the game come with each view, and stay in the room ----
+  // A view without them is from a server older than they are, which plays by the defaults
+  check(await ana.evaluate(() => {
+    state.rules = { ...DEFAULT_RULES, scoreLimit: 50 };
+    const { rules, ...view } = JSON.parse(JSON.stringify(state));     // (...view: every field but rules)
+    applyView({ ...view, deckSize: DECK_SIZE });
+    return state.rules.scoreLimit === 100;
+  }), 'a view without rules means the default rules');
+  await ana.evaluate(() => { state.rules = { ...DEFAULT_RULES, scoreLimit: 50 }; });   // (a room with a rule of its own; see below)
+
   // ---- Ana leaves: back to her own game; Luis sees her seat played by the CPU ----
   await ana.click('#online-chip');
   await ana.click('#online-leave');
   await ana.waitForFunction(() => !online.playing && !online.code);
   check(await ana.evaluate(() => state.seats.every((s, p) => s === (p === 0 ? 'human' : 'cpu')) && state.names.every(n => n === null)),
         'leaving: Ana is back at her own game on this device');
+  check(await ana.evaluate(() => state.rules.scoreLimit === 100), '...by her own rules, not the room\'s');
   check(!(await ana.isDisabled('#deck-size')), '...with her settings unlocked');
   await luis.waitForFunction(() => state.seats[3] === 'away');
   check((await luis.locator('#seat-3 .seat-level').textContent()).includes('CPU'), "Luis sees Ana's seat played by the CPU");

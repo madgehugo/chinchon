@@ -13,7 +13,7 @@
 function runSelfTests() {
   const originalDeck = DECK_SIZE;
   setDeckSize(40);                                // the tests below assume the 40-card deck
-  try { runTests40(); runTests48(); runTestsAI(); runTestsRoundDetail(); runTestsI18n(); }
+  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsRoundDetail(); runTestsI18n(); }
   finally { setDeckSize(originalDeck); }          // always restore the player's choice
 }
 
@@ -208,6 +208,54 @@ function runTestsAI() {
   // leave the game state as we found it
   state.hands = savedHands; state.totals = savedTotals; state.turns = savedTurns;
   state.known = savedKnown; state.inGame = savedIn; state.discardPile = savedDiscards;
+  done();
+}
+
+// Games with other rules than DEFAULT_RULES, and saved games from before they had any
+// (what happens after a Chinchón that does not end the game is in tests/browser/results_panel.js)
+function runTestsRules() {
+  const c = (value, suit) => ({ value, suit });
+  const { check, done } = makeChecker("rules");
+  // DEFAULT_RULES with some of them changed: withRules({ closeBonus: -25 })
+  const withRules = changes => ({ ...DEFAULT_RULES, ...changes });
+  const run = [c(1,"oros"), c(2,"oros"), c(3,"oros")];          // every hand below has this meld
+
+  // A closing limit of 5
+  const limit5 = withRules({ maxUnmatchedToClose: 5 });
+  const canClose = (rest, rules) => getCloseInfo([...run, ...rest], rules).canClose;
+  check(canClose([c(5,"copas")], limit5), "limit 5: close on 5 points");
+  check(!canClose([c(6,"copas")], limit5) && canClose([c(6,"copas")], DEFAULT_RULES), "limit 5: no close on 6 points");
+  check(!canClose([c(3,"copas"), c(4,"espadas")], limit5), "limit 5: no close on 7 points");
+  // findBestClose passes the rules on: without the 12, 6 points are left
+  const loose6 = [...run, c(6,"copas"), c(12,"bastos")];
+  check(findBestClose(loose6, limit5) === null && findBestClose(loose6, DEFAULT_RULES) !== null, "limit 5: findBestClose follows it");
+
+  // Another close bonus
+  const bonus = getCloseInfo(run, withRules({ closeBonus: -25 }));
+  check(bonus.perfect && bonus.closerScore === -25, "a close with no unmatched cards scores the bonus of these rules");
+  const plus3 = withRules({ closeBonus: 3 });
+  check(getCloseInfo(run, plus3).perfect && !getCloseInfo([...run, c(3,"copas")], plus3).perfect,
+        "a close on 3 points is not a perfect one, even when that scores 3 too");
+
+  // In a game: closeOptions and the CPUs go by state.rules. This hand closes on 6 points at best.
+  const saved = { rules: state.rules, hands: state.hands, totals: state.totals, turns: state.turns, inGame: state.inGame };
+  state.inGame = [true, true, true, true]; state.turns = 8;
+  state.hands = [[...run, c(4,"copas"), c(5,"copas"), c(6,"copas"), c(6,"bastos"), c(12,"bastos")], [], [], []];
+  state.totals = [45, 0, 0, 0];
+  state.rules = withRules({});
+  check(closeOptions(0).length === 1 && cpuBestClose(0) !== null, "default rules: this hand can close");
+  state.rules = limit5;
+  check(closeOptions(0).length === 0 && cpuBestClose(0) === null, "limit 5: neither you nor a CPU can close with it");
+  state.rules = withRules({ scoreLimit: 50 });
+  check(closeOptions(0).length === 1 && cpuBestClose(0) === null, "score limit 50: a CPU does not close to 51");
+  Object.assign(state, saved);                      // (copies the saved fields back into state)
+
+  // Saved games: version 5 had no rules and gets the defaults; later ones keep their own
+  const old = upgradeSave({ version: 5, round: 3 });
+  check(old.version === SAVE_VERSION && old.round === 3 && old.rules.scoreLimit === 100, "a version 5 save gets the default rules");
+  const own = upgradeSave({ version: SAVE_VERSION, rules: { scoreLimit: 60 } });
+  check(own.rules.scoreLimit === 60 && own.rules.closeBonus === -10, "a save keeps its own rules, and gets the default of one it lacks");
+  check(upgradeSave({ version: 4 }).version === 4 && upgradeSave(null) === null, "older saves are not touched");
   done();
 }
 

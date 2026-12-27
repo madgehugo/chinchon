@@ -13,6 +13,7 @@
    sizes are right and nobody active is over the score limit. Games cycle through
    the reshuffle, re-entry, round-limit and lay-off settings, and it checks those rules too
    (in manual lay-off mode the human lays off random cards, takes some back, then is Done).
+   Every fifth game is played by other rules (OTHER_RULES) than the usual DEFAULT_RULES.
    Now and then it saves the game and restores it (as the browser does when the
    app is closed and opened again) and keeps playing from the restored copy.
    Exits with a non-zero code if anything failed.
@@ -23,6 +24,9 @@ const GAMES = Number(process.argv[2] || 40);
 const g = loadGame();
 const state = g.state;
 let totalErrors = 0;
+
+// Rules as different from DEFAULT_RULES (rules.js) as a house might play them
+const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, chinchonEndsGame: false };
 
 for (const size of [40, 48]) {
   g.setDeckSize(size);
@@ -71,6 +75,20 @@ for (const size of [40, 48]) {
     });
   };
 
+  // The close was allowed by this game's rules, and scored by them
+  const checkClose = () => {
+    const { closer, chinchon, points } = state.roundResult;
+    if (closer === null) return;
+    const rules = g.rulesFor(closer);
+    if (chinchon) {
+      if (rules.chinchonEndsGame && !state.gameOver) fail("the game went on after a Chinchón", closer);
+      return;
+    }
+    const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c), 0);
+    if (left > rules.maxUnmatchedToClose) fail("closed with too many points", closer, left);
+    if (points[closer] !== (g.closedPerfectly() ? rules.closeBonus : left)) fail("closer's score", closer, points[closer]);
+  };
+
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const human = p => state.seats[p] === "human";
   // A move that is not allowed must change nothing: try one for a player whose turn it is not
@@ -95,6 +113,7 @@ for (const size of [40, 48]) {
     state.roundLimit = [null, 5, 10, 15, 20][Math.floor(n / 6) % 5];
     state.maxReentries = [null, 0, 1, 2][Math.floor(n / 2) % 4];
     state.layoffMode = ["auto", "manual", "none"][n % 3];
+    state.rules = { ...g.DEFAULT_RULES, ...(n % 5 === 4 ? OTHER_RULES : {}) };
     const cpus = 1 + Math.floor(n / 4) % 3;                // cycle through 1, 2 and 3 CPUs
     if (n % 2) {
       // Several people at the table (an online game): seat 0 and at least one more seat are human
@@ -157,7 +176,7 @@ for (const size of [40, 48]) {
         g.runAction(p, "layoffDone", []);
       }
       if (state.layoff) fail("lay-offs never finished", state.layoffMode);
-      if (ok && state.roundDetail) checkLayoffs();
+      if (ok && state.roundDetail) { checkLayoffs(); checkClose(); }
       stats.maxRoundTurns = Math.max(stats.maxRoundTurns, turns);
       if (state.roundResult.closer === null) stats.stalemates++;   // no closer = stalemate
       // Nobody may close before everyone in the round has played once (closingAllowed)
@@ -193,7 +212,7 @@ for (const size of [40, 48]) {
     }
     if (state.gameOver) { stats.games++; stats.winners[state.winner]++; if (state.roundResult.chinchon) stats.chinchon++; }
     // A game with a round limit must not end early by that rule, nor run past it except to break a tie
-    if (state.gameOver && state.roundLimit !== null && !state.roundResult.chinchon) {
+    if (state.gameOver && state.roundLimit !== null && !(state.roundResult.chinchon && state.rules.chinchonEndsGame)) {
       const active = state.totals.map((t, p) => p).filter(p => state.inGame[p]);
       const lowest = Math.min(...active.map(p => state.totals[p]));
       if (active.length > 1 && state.round < state.roundLimit) fail("ended before the round limit", state.round);

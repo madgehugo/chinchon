@@ -108,6 +108,10 @@ function auditView(state, me, view) {
   if (rr && rr.seats.some((seat, p) => view.roundResult.seats[(p - me + rr.seats.length) % rr.seats.length] !== seat) && auditFailures++ < 5) {
     console.error("FAIL roundResult.seats is not renumbered for seat", me);
   }
+  // The rules go along unchanged: the page needs them to know which closes are allowed
+  if (JSON.stringify(view.rules) !== JSON.stringify(state.rules) && auditFailures++ < 5) {
+    console.error("FAIL the view for seat", me, "has other rules than the game");
+  }
   if ((leaked.length || !hiddenOk) && auditFailures++ < 5) {
     console.error("FAIL hidden-card audit: seat", me, "was sent", leaked.join(" ") || "an unhidden hand or pile");
   }
@@ -267,6 +271,7 @@ async function main() {
         "each player is seat 0 in their own view, the others in table order");
   check(JSON.stringify(ana.view.seats) === '["human","human","cpu","cpu"]' && luis.view.seats[3] === "human",
         "people first, CPUs in the empty seats");
+  check(JSON.stringify(ana.view.rules) === JSON.stringify(rulesEngine.DEFAULT_RULES), "a room plays by the default rules, and the view says so");
   check(luis.view.currentPlayer === 3 && ana.view.currentPlayer === 0, "whose turn it is, seen from each side");
 
   // A move out of turn, and a card Luis does not hold, change nothing

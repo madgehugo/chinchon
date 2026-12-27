@@ -71,6 +71,17 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   check(await page.evaluate(() => state.round === 1 && state.totals.every(t => t === 0)), 'New game started a fresh game');
   check(await handKeys() === fresh, 'and that game is the one continued');
 
+  // A save from version 5, before games had their own rules: the game goes on, by the default ones
+  await page.evaluate(() => {
+    saveGame();
+    removeEventListener('pagehide', saveGame);        // so leaving the page does not overwrite it
+    const { rules, ...old } = JSON.parse(localStorage.getItem('chinchon-game'));   // (...old: every field but rules)
+    localStorage.setItem('chinchon-game', JSON.stringify({ ...old, version: 5 }));
+  });
+  await reload();
+  check(await handKeys() === fresh, 'a version 5 save is continued');
+  check(await page.evaluate(() => JSON.stringify(state.rules) === JSON.stringify(DEFAULT_RULES)), '...by the default rules');
+
   // A damaged save is ignored: a new game starts
   await page.evaluate(() => {
     removeEventListener('pagehide', saveGame);        // so leaving the page does not overwrite the bad save

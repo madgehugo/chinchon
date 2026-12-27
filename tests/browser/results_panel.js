@@ -55,6 +55,22 @@ const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
   await page.keyboard.press('Escape');
   check(!(await vis('#results')), 'C Escape hides the panel');
 
+  // --- D: with other rules, a Chinchón ends only the round ---
+  await page.evaluate(() => {
+    const c = (value, suit) => ({ value, suit });
+    newGame(3);
+    state.rules = { ...DEFAULT_RULES, chinchonEndsGame: false };
+    state.totals = [10, 20, 30, 40];
+    state.hands[2] = [1,2,3,4,5,6,7].map(v => c(v, 'copas')).concat([c(12,'oros')]);
+    state.currentPlayer = 2; state.phase = 'discard'; state.turns = 8;
+    closeRound(2, closeOptions(2)[0].index);
+  });
+  check(await read(() => !state.gameOver && state.roundResult.chinchon && state.totals[2] === 30), 'D the game goes on, and the Chinchón scores nothing');
+  check(await read(() => state.totals[0] === 10 + state.roundResult.points[0]), 'D the others add their points');
+  check((await page.locator('.res-total').allTextContents()).every(text => text.trim() !== ''), 'D the totals are shown');
+  await page.click('#res-next');
+  check(await read(() => state.round === 2 && state.phase !== 'roundOver'), 'D the next round starts');
+
   await browser.close();
   finish();
 })();
