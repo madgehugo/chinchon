@@ -417,6 +417,9 @@ function undoMove() {
 }
 function takeStepBack(step) {
   if (!goBack(step)) return;
+  stats.undos++;                                        // (your record; it counts these in every game)
+  saveStats();
+  recordUndo();                                         // (achievements.js)
   hideToast();                                          // what a CPU drew may not have happened now
   advice = null;                                        // (it points at a card object that was replaced)
   settleTable();                                        // (effects.js)
@@ -1393,7 +1396,8 @@ const STATS_STORAGE_KEY = "chinchon-stats";   // localStorage key for the record
 const STATS_VERSION = 1;                      // bump if the shape of the record changes (old records are then dropped)
 
 // An empty record. `levels` gets one entry per CPU level played (state.cpuMode), made by levelStats.
-const emptyStats = () => ({ version: STATS_VERSION, lastRound: null, lastGame: null, levels: {} });
+// `undos` is how many times Undo was used, at any level, Practice mode and games that do not count included.
+const emptyStats = () => ({ version: STATS_VERSION, lastRound: null, lastGame: null, levels: {}, undos: 0 });
 
 // The record kept for one level: counts, plus the sum of your round points (for the
 // average) and your best (lowest) round
@@ -1405,7 +1409,8 @@ let stats = loadStats();
 function loadStats() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY)); } catch (err) { /* none saved */ }
-  return saved && saved.version === STATS_VERSION && saved.levels ? saved : emptyStats();
+  // (the empty record goes first, so a field added since it was saved gets its starting value)
+  return saved && saved.version === STATS_VERSION && saved.levels ? { ...emptyStats(), ...saved } : emptyStats();
 }
 function saveStats() {
   try { localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats)); } catch (err) { /* not remembered; fine */ }
@@ -1464,9 +1469,10 @@ function recordStats() {
 function renderRecord() {
   document.getElementById("record-uncounted").hidden = !(state.uncounted && undoOffered());
   const levels = Object.keys(CPU_MODES).filter(level => stats.levels[level]);   // in the Settings order
-  document.getElementById("record-reset").hidden = levels.length === 0;
+  document.getElementById("record-reset").hidden = levels.length === 0 && stats.undos === 0;
   const box = document.getElementById("record-body");
-  if (levels.length === 0) { box.textContent = t("stats.none"); return; }
+  const undos = stats.undos ? `<p id="record-undos">${t("stats.undos", { n: stats.undos })}</p>` : "";
+  if (levels.length === 0) { box.innerHTML = t("stats.none") + undos; return; }
 
   const all = emptyLevelStats();                        // the sums over every level, for the line under the table
   const rows = levels.map(level => {
@@ -1480,7 +1486,7 @@ function renderRecord() {
   box.innerHTML =
     `<table><tr><th>${t("stats.level")}</th><th>${t("stats.won")}</th><th>${t("stats.rounds")}</th>` +
     `<th>${t("stats.avg")}</th><th>${t("stats.best")}</th></tr>${rows}</table>` +
-    `<p>${t("stats.closes", { n: all.closes, perfect: all.perfect, chinchons: all.chinchons })}</p>`;
+    `<p>${t("stats.closes", { n: all.closes, perfect: all.perfect, chinchons: all.chinchons })}</p>${undos}`;
 }
 
 // "Reset record" asks first, with a bar in the sheet (no browser pop-ups; see #deck-confirm)

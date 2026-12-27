@@ -91,6 +91,26 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   await reload();
   check(Object.keys((await record()).levels).length === 0, 'and the finished game is not counted again after a reload');
 
+  // Undos: each one adds one, in Practice mode too; a record from before there was Undo keeps its numbers
+  const undoOnce = () => page.evaluate(() => { newGame(1); clearTimeout(state.timer); act('draw', 'discard'); undoMove(); });
+  await undoOnce(); await undoOnce();
+  await page.evaluate(() => { localStorage.setItem('chinchon-undo-asked', 'asked'); practiceOn = true; act('draw', 'deck'); undoMove(); undoMove(); practiceOn = false; });
+  check((await record()).undos === 3 && await page.evaluate(() => state.uncounted), 'three undos are counted, the Practice one too, and not a fourth with nothing to undo');
+  await page.evaluate(() => { newGame(1); setScoresOpen(true); });
+  check((await page.textContent('#record-undos')).includes('3') && await page.isVisible('#record-reset'), 'the record shows them, with no round in it yet');
+  await page.click('#record-reset');
+  await page.click('#record-yes');
+  check(!(await page.isVisible('#record-undos')) && (await record()).undos === 0, 'Reset record clears them');
+  check(await page.evaluate(() => achievements.counts.undos) === 3, '...but not the counter of the achievement');
+  await page.evaluate(() => {
+    const { undos, ...old } = stats;                       // (...old: every field but undos)
+    old.levels = { hard: { ...emptyLevelStats(), games: 2, rounds: 9, points: 90 } };
+    localStorage.setItem('chinchon-stats', JSON.stringify(old));
+  });
+  await reload();
+  check(await page.evaluate(() => stats.undos === 0 && stats.levels.hard.rounds === 9 && stats.levels.hard.games === 2), 'an older record starts at no undos and loses nothing');
+  await page.evaluate(() => { stats = emptyStats(); saveStats(); });
+
   // The tutorial does not count
   await page.evaluate(() => { state.showScores = false; startTutorial(); });
   await page.waitForFunction(() => tutorial.active);

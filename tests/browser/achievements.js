@@ -101,7 +101,29 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(await has('deck48'), '...and now with it');
   check(!(await unlocked()).includes('online'), 'none of this unlocks an online achievement');
 
+  // ---- Indecisive: 50 undos, also in games that do not count; announced with the next results ----
+  await page.evaluate(() => {
+    localStorage.setItem('chinchon-undo-asked', 'asked');            // (so Practice mode does not stop to ask)
+    setDeckSize(40);
+    achievements.counts.undos = 48;
+    saveAchievements();
+    practiceOn = true;
+    newGame(1);
+    act('draw', 'deck'); undoMove();
+  });
+  check((await counts()).undos === 49 && !(await has('indecisive')), '49 undos are not enough');
+  await page.evaluate(() => { act('draw', 'deck'); undoMove(); });
+  check(await has('indecisive') && await page.isHidden('#results-achievements'), 'the 50th unlocks Indecisive, at once but quietly');
+  const says = async () => (await page.textContent('#results-achievements')).includes(await page.evaluate(() => t('ach.indecisive.name')));
+  const roundsBefore = (await counts()).rounds;
+  await page.evaluate(() => { clearTimeout(state.timer); endRoundStalemate(); });
+  check(await says() && (await counts()).rounds === roundsBefore, '...and the round results say so, though this game does not count');
+  await page.evaluate(() => { practiceOn = false; act('next'); clearTimeout(state.timer); endRoundStalemate(); });
+  check(!(await says()), '...once');
+
   // ---- Online: views as net.js would put them into `state` (nothing is really connected) ----
+  await page.evaluate(() => { setDeckSize(48); newGame(1); });
+  await endGameWon();                                               // (a finished game of your own, to come back to)
   await clear();
   await page.evaluate(() => { saveGame(); setDeckSize(40); });    // (going online saves your own game first)
   const onlineGame = (seats, { winner = 0, code = 'ABCD' } = {}) => page.evaluate(([seats, winner, code]) => {
@@ -140,7 +162,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await endGameWon();
   for (const lang of ['en', 'es']) {
     await page.evaluate(lang => { setLanguage(lang); state.showResults = false; setScoresOpen(true); }, lang);
-    check(await page.locator('#ach-list li').count() === 17, `all 17 are listed (${lang})`);
+    check(await page.locator('#ach-list li').count() === 18, `all 18 are listed (${lang})`);
     check(await page.evaluate(() => { const p = document.querySelector('#scores .panel'); return p.scrollWidth <= p.clientWidth; }),
           `the list fits at 390px (${lang})`);
     await page.locator('#achievements').screenshot({ path: `${OUT}/achievements-${lang}-390.png` });

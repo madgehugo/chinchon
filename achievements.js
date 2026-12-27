@@ -10,7 +10,8 @@
      - online games count too (and some achievements are only for them), but only rounds and
        games you finished yourself, not ones a CPU finished for you while you were away;
      - it has its own counters, so Reset record does not touch it (it has its own reset).
-       The first time, the counters start from the record you already have.
+       The first time, the counters start from the record you already have;
+     - the number of undos goes up in every game, even one that does not count (recordUndo).
    Loads after ui_feedback.js and before start.js.
    ========================================================= */
 
@@ -31,6 +32,7 @@ const ACHIEVEMENTS = [
   { id: "rounds100", icon: "📅", count: "rounds",    goal: 100 },
   { id: "perfect",   icon: "✨", count: "perfect",   goal: 1 },
   { id: "chinchon",  icon: "🎆", count: "chinchons", goal: 1 },
+  { id: "indecisive", icon: "🤔", count: "undos",    goal: 50 },
   { id: "comeback",  icon: "💪", when: f => f.won && state.reentries[0] > 0 },
   { id: "deck48",    icon: "🎴", when: f => f.won && DECK_SIZE === 48 },
   // Against the CPUs, on this device
@@ -53,7 +55,7 @@ const playedOnlyAt = levels => state.levelsUsed.length > 0 && state.levelsUsed.e
    What is stored
    --------------------------------------------------------- */
 // roomWins: games won with friends in the online room `room` (below), so far
-const emptyCounts = () => ({ rounds: 0, wins: 0, streak: 0, perfect: 0, chinchons: 0, roomWins: 0 });
+const emptyCounts = () => ({ rounds: 0, wins: 0, streak: 0, perfect: 0, chinchons: 0, roomWins: 0, undos: 0 });
 // unlocked: id -> when (a date as text). seen: the last round and game counted, by where they
 // were played, as a fingerprint of the cards (tableFingerprint in ui.js). Two places, because
 // your own game waits on this device while you play online: coming back to it, finished, must
@@ -81,6 +83,7 @@ function achievementsFromRecord() {
   for (const level of Object.values(stats.levels)) {
     for (const key of ["rounds", "wins", "perfect", "chinchons"]) a.counts[key] += level[key];
   }
+  a.counts.undos = stats.undos;
   a.seen.local = { round: stats.lastRound, game: stats.lastGame };
   return a;
 }
@@ -92,6 +95,7 @@ if (!achievements) {
   saveAchievements();
 }
 let justUnlocked = { mark: null, ids: [] };   // what the round on the table unlocked (for its results panel)
+let unlockedEarly = [];                       // unlocked in the middle of a round: shown with its results
 
 /* ---------------------------------------------------------
    Counting and unlocking
@@ -111,9 +115,13 @@ function recordAchievements() {
   const result = state.roundResult;
   // (points are final once the lay-offs are done: state.layoff is null again)
   if (tutorial.active || state.phase !== "roundOver" || !result || state.layoff) return;
+  const mark = tableFingerprint();                            // (ui.js)
+  if (unlockedEarly.length > 0) {
+    announceUnlocked(mark, unlockedEarly);
+    unlockedEarly = [];
+  }
   if (state.uncounted) return;                                // Practice mode went back in this game (goBack in game.js)
   const where = online.playing ? "online" : "local";
-  const mark = tableFingerprint();                            // (ui.js)
   const isNew = what => achievements.seen[where][what] !== mark;
   if (!isNew("round") && !(state.gameOver && isNew("game"))) return;
 
@@ -124,10 +132,22 @@ function recordAchievements() {
   if (state.gameOver) seen.game = mark;
   if (finish) {
     countFinish(finish);
-    const ids = unlockEarned(finish);
-    // The end of a round and the end of the game are two renders: add to what the first one unlocked
-    justUnlocked = { mark, ids: justUnlocked.mark === mark ? [...justUnlocked.ids, ...ids] : ids };
+    announceUnlocked(mark, unlockEarned(finish));
   }
+  saveAchievements();
+}
+
+// Show these achievements in the results of the round with this fingerprint. The end of a round
+// and the end of the game are two renders: the second one adds to what the first one unlocked.
+function announceUnlocked(mark, ids) {
+  justUnlocked = { mark, ids: justUnlocked.mark === mark ? [...justUnlocked.ids, ...ids] : ids };
+}
+
+// Called after every Undo (takeStepBack in ui.js)
+function recordUndo() {
+  achievements = readAchievements() || achievements;          // (another tab may have unlocked something)
+  achievements.counts.undos++;
+  unlockedEarly.push(...unlockEarned(null));
   saveAchievements();
 }
 
@@ -223,6 +243,7 @@ document.getElementById("ach-yes").addEventListener("click", () => {
   // Keep the fingerprints, so the round on the table now is not counted again
   achievements = { ...emptyAchievements(), seen: achievements.seen };
   justUnlocked = { mark: null, ids: [] };
+  unlockedEarly = [];
   saveAchievements();
   document.getElementById("ach-confirm").hidden = true;
   render();
