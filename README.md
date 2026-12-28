@@ -297,7 +297,7 @@ internet the sheet says it could not reach the server and keeps the text.
 * A short status line under the piles says what to do next, on one line in normal play ("Discard a card or close." when you can
   close).
 * The end of a game opens the results with a banner: the winner and the final standings (who was knocked out last ranks highest;
-  knocked out in the same round, the lower total does: `finalStandings` in `game.js`). A few suit symbols float up
+  knocked out in the same round, the lower total does: `finalStandings` in `game.js`), with the round in which each went out. A few suit symbols float up
   when you win or someone makes a Chinchón (not with reduced motion).
 * Easter egg: a Chinchón (anyone's) fills the whole screen with fireworks and emojis for about six seconds, with a
   boom and crackle per burst (`launchFireworks` in `effects.js`, a particle system on a `<canvas>` that taps go through;

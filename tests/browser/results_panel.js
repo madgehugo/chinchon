@@ -96,7 +96,26 @@ const { OUT, makeChecker, cpu1Closes, openTable } = require('./helpers');
   check(await read(() => stats.levels[state.cpuMode].games) === gamesBefore + 1, 'E it counts as one game in your record');
   check(await read(() => [...document.querySelectorAll('.standings li')].length === 4 &&
         document.querySelector('.standings li').classList.contains('winner')), 'E the standings are shown');
+  check(await read(() => [...document.querySelectorAll('.standings li')].every((li, i) => {
+    const p = finalStandings()[i], label = li.querySelector('.out-round');
+    return state.outRound[p] === null ? !label : label.textContent === t('res.outRound', { n: state.outRound[p] });
+  })), 'E who is out has the round they went out in beside their name');
   await page.screenshot({ path: OUT + '/skipped.png' });
+  // A long nickname, at the width of a small phone, in both languages
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const lang of ['en', 'es']) {
+    const fits = await page.evaluate(lang => {
+      state.names[finalStandings()[1]] = 'W'.repeat(16); state.outRound = state.outRound.map(round => round && 12);
+      setLanguage(lang);
+      const box = document.querySelector('.standings').getBoundingClientRect();
+      return [...document.querySelectorAll('.standings li span')].every(el => {
+        const r = el.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right; });
+    }, lang);
+    check(fits, `E the standings fit a small phone (${lang})`);
+    await page.screenshot({ path: OUT + `/standings-${lang}.png` });
+  }
+  await page.evaluate(() => { state.names.fill(null); setLanguage('en'); });
+  await page.setViewportSize({ width: 1000, height: 1100 });
 
   // Straight from the results, and stopped half-way by the title screen: the game waits there as it was
   await goOut();

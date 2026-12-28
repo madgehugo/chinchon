@@ -529,6 +529,7 @@ const STRINGS = {
     "res.noticeWin.cpu": "{who} wins the game!",
     "res.gameOver": "Game over",
     "res.standings": "Final standings",
+    "res.outRound": "out in round {n}",             // beside the name of a player who was knocked out
 
     // ---- Help panel (the ? button) ----
     "btn.help": "Help",
@@ -1096,6 +1097,7 @@ const STRINGS = {
     "res.noticeWin.cpu": "¡{who} ganó la partida!",
     "res.gameOver": "Partida terminada",
     "res.standings": "Clasificación final",
+    "res.outRound": "fuera en la ronda {n}",
 
     // ---- Help panel (the ? button) ----
     "btn.help": "Ayuda",

@@ -1031,9 +1031,12 @@ function renderGameOverBanner() {
   banner.hidden = !state.gameOver;
   if (!state.gameOver) { banner.innerHTML = ""; return; }
 
+  // Who is out also says since when, because that is what ranks them. (No round is known, 0, for who
+  // was out already in a game saved before it was noted: see upgradeSave.)
+  const outText = p => state.outRound[p] ? `<span class="out-round">${t("res.outRound", { n: state.outRound[p] })}</span>` : "";
   const rows = finalStandings().map((p, i) =>
     `<li class="${p === state.winner ? "winner" : ""}${state.inGame[p] ? "" : " out"}">` +
-    `<span>${i + 1}. ${escapeHtml(playerName(p))}</span><span>${state.totals[p]}</span></li>`).join("");
+    `<span>${i + 1}. ${escapeHtml(playerName(p))}</span>${outText(p)}<span>${state.totals[p]}</span></li>`).join("");
 
   const celebrate = state.winner === 0 || (state.roundResult && state.roundResult.chinchon);
   const pips = celebrate
