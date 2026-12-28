@@ -162,5 +162,5 @@ one rival at a table.
 
 * **A.** Rules per seat and the charms, with tests and no screens.
 * **B.** The run, its record and achievements, and `runbench.js`, without screens.
-* **C.** The title screen, with the Classic game complete.
+* **C.** The title screen, with the Classic game complete. This mode does not show in it yet, not even with `?run`.
 * **D.** The screens for this mode.

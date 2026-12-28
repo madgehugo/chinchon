@@ -51,7 +51,7 @@ function feedbackDetails() {
     layoff: state.layoffMode,
     round: state.deals,
     turn: state.turns,
-    phase: state.phase,
+    phase: home.open ? "title" : state.phase,          // (on the title screen there is no game: ui_home.js)
   };
 }
 

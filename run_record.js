@@ -145,5 +145,5 @@ function giveUpRun(run) {
   run.phase = "lost";
   run.offer = null;
   countRun(run);
-  try { localStorage.removeItem(RUN_STORAGE_KEY); } catch (err) { /* fine */ }
+  forget(RUN_STORAGE_KEY);                                    // (ui.js)
 }

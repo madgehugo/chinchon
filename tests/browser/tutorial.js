@@ -1,7 +1,7 @@
 // Browser test: the tutorial (tutorial.js) — the first-visit offer, the fixed deal, the coach
 // refusing other moves, a whole guided round, and getting your own game back (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker } = require('./helpers');
+const { GAME_URL, OUT, makeChecker, newGameFromTitle, reloadTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -33,6 +33,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     check(!(await page.isVisible('#tutorial-offer')), label('and it does not come back'));
 
     // A game of your own under way: play one turn, so there is something to come back to
+    await newGameFromTitle(page);
     await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 250; CPU_PAUSE.undo = 0;
                                 for (const s of Object.values(STRATEGIES)) if (s !== STRATEGIES.tutorial) s.chooseClose = () => null; });
     await page.waitForFunction(() => state.currentPlayer === 0 && state.phase === 'draw', null, { timeout: 15000 });
@@ -120,7 +121,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     await page.click('#tutorial-start');                     // started again: still knows your game
     check(await page.evaluate(() => tutorial.active && tutorial.step === 0 && tutorial.hadGame),
           label('starting again from Help begins at step 1'));
-    await page.reload();
+    await reloadTable(page);
     check(await page.evaluate(() => !tutorial.active) && await handKeys(0) === ownHand, label('a reload brings back your game'));
     await page.click('#help-btn');
     await page.click('#tutorial-start');
@@ -129,16 +130,21 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     await page.close();
   }
 
-  // The offer's Start button starts it; with no game of yours under way, the end starts a new one
+  // The offer's Start button starts it from the title screen, and it ends there too
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(GAME_URL);
   await page.click('#tutorial-yes');
   check(await page.evaluate(() => tutorial.active && !tutorial.hadGame), 'offer: Start begins the tutorial');
-  check(!(await page.isVisible('#tutorial-offer')), 'offer: the bar is gone');
+  check(!(await page.isVisible('#tutorial-offer')) && await page.isVisible('#table'), 'offer: the table takes the place of the title screen');
+  await page.click('#settings-btn');
+  check(!(await page.isVisible('#game-settings')) && await page.isVisible('#lang'), "Settings has nothing to change in the tutorial's game");
+  await page.keyboard.press('Escape');
   await page.click('#coach-skip');
-  check(await page.evaluate(() => !tutorial.active && state.numPlayers === 2 && state.cpuLevels[1] !== 'tutorial'),
-        'offer: Skip starts a game with your settings');
+  check(await page.evaluate(() => !tutorial.active) && await page.isVisible('#home-title') && !(await page.isVisible('#tutorial-offer')),
+        'offer: Skip goes back to the title screen, which does not offer it again');
+  check(!(await page.isVisible('#home-continue')) && await page.evaluate(() => localStorage.getItem('chinchon-game') === null),
+        "...and the tutorial's round is not a game to continue");
   check(await page.evaluate(() => localStorage.getItem('chinchon-settings') === null),
         'the tutorial saved no settings of its own');
 

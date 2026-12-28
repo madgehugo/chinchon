@@ -2,7 +2,7 @@
 // once in its own record and achievements (needs Playwright; see README). There are no screens for it
 // yet, so the test calls the functions of run.js directly.
 const { chromium } = require('playwright');
-const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
+const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -10,7 +10,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(GAME_URL);
+  await openTable(page);
   await noCpuClose(page);
 
   const stored = key => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
@@ -20,7 +20,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   const run = () => page.evaluate(() => state.run);
   // Leave the page and come back, then continue the run (the page itself opens the Classic game)
   const reloadRun = async () => {
-    await page.reload();
+    await reloadTable(page);
     await noCpuClose(page);
     return page.evaluate(() => { const ok = loadGame(RUN_STORAGE_KEY); if (ok) resumeTurn(); return ok; });
   };
@@ -55,7 +55,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
 
   // ---- Reload during the table ----
   const held = await handKeys();
-  await page.reload();
+  await reloadTable(page);
   await noCpuClose(page);
   check(await handKeys() === classicHand && await page.evaluate(() => state.run === null && state.seatRules === null && state.numPlayers === 3),
         'after a reload the Classic game is back as it was');
@@ -148,7 +148,7 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   check(await unlocked() === '' && JSON.stringify(await stored('chinchon-stats')) === classicStats, 'resetting the achievements keeps the rest');
 
   // ---- Back to Classic ----
-  await page.reload();
+  await reloadTable(page);
   check(await handKeys() === classicHand, 'the Classic game is still there');
 
   await browser.close();

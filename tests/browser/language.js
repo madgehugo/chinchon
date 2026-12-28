@@ -3,7 +3,7 @@
 // remembered choice, the default from the browser language, and no overflow at phone width.
 const { chromium } = require('playwright');
 const path = require('path');
-const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
+const { OUT, makeChecker, cpu1Closes, openTable, reloadTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -14,7 +14,7 @@ const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(GAME_URL);
+  await openTable(page);
   const text = sel => page.locator(sel).innerText();
   // The language dropdown is in the Settings sheet: open it, choose, close it again
   const chooseLanguage = async (code) => {
@@ -40,7 +40,7 @@ const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
   await page.screenshot({ path: path.join(OUT, 'lang-en-390.png') });
 
   // The choice is remembered across a reload (it beats the browser language)
-  await page.reload();
+  await reloadTable(page);
   check(await page.evaluate(() => document.documentElement.lang) === 'en', 'saved choice wins after reload');
 
   // End a round and check the results panel and its notice follow the language
@@ -77,7 +77,7 @@ const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
   // An unsupported browser language falls back to English
   const ctx2 = await browser.newContext({ locale: 'fr-FR' });
   const page2 = await ctx2.newPage();
-  await page2.goto(GAME_URL);
+  await openTable(page2);
   check(await page2.evaluate(() => document.documentElement.lang) === 'en', 'unsupported language falls back to English');
   await browser.close();
   finish();

@@ -1,6 +1,6 @@
 // Browser test: mouse drag, touch drag, taps, results panel, phone layout (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
+const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
 
 const handNames = (page) => page.evaluate(() => state.hands[0].map(c => c.value + c.suit[0]).join(' '));
 const center = async (page, i) => { const b = await page.locator('#hand-0 .card').nth(i).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
@@ -20,7 +20,7 @@ const closableHand = (page) => page.evaluate(() => {
   // ================= DESKTOP: mouse =================
   let page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1000, height: 1150 } });
   page.on('pageerror', e => errors.push('desktop: ' + e.message));
-  await page.goto(GAME_URL);
+  await openTable(page);
   await page.evaluate(() => newGame(3));   // a full table, as these checks expect (the page starts with 1 CPU)
   await noCpuClose(page);
   await page.click('#settings-btn');            // settings live in a collapsible panel
@@ -71,7 +71,7 @@ const closableHand = (page) => page.evaluate(() => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   page = await ctx.newPage();
   page.on('pageerror', e => errors.push('phone: ' + e.message));
-  await page.goto(GAME_URL);
+  await openTable(page);
   await page.evaluate(() => newGame(3));
   await noCpuClose(page);
   await page.click('#settings-btn');

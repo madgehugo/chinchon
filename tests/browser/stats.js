@@ -1,6 +1,6 @@
 // Browser test: "Your record" in the Scores sheet counts each round and game once (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
+const { makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -8,9 +8,10 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(GAME_URL);
+  await openTable(page);
 
-  const reload = async () => { await page.reload(); await noCpuClose(page); };
+  // (the title screen does not offer to continue a finished game)
+  const reload = async () => { await (await page.evaluate(() => state.gameOver) ? reloadFinished : reloadTable)(page); await noCpuClose(page); };
   const record = () => page.evaluate(() => JSON.parse(localStorage.getItem('chinchon-stats')));
   const hard = async () => ((await record()) || { levels: {} }).levels.hard;
 

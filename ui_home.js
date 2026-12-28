@@ -1,0 +1,203 @@
+/* =========================================================
+   ui_home.js: the title screen
+   ---------------------------------------------------------
+   What you see when the game opens: Continue, New game, Play with friends, your records, Settings
+   and Help. ("home" in the code, because renderTitle in ui_online.js is about the browser tab.)
+
+   The page shows either the title screen or the table, never both: home.open says which, and
+   render() (ui.js) draws only that one. While the title screen is open
+     - no game is in `state`: it holds your settings, ready for a new game (openHome loads them).
+       The game you left is in localStorage, and Continue reads it from there;
+     - so nothing is dealt, no CPU timer runs, and saveGame() must do nothing: it would put this
+       empty table over your game.
+   `home` belongs to this screen, like closing mode, so it is not part of `state`.
+
+   Loads after ui_feedback.js; start.js opens the title screen when the page loads.
+   ========================================================= */
+
+"use strict";
+
+const home = {
+  open: true,          // the title screen (true) or the table (false)?
+  step: "title",       // "title": the menu. "classic": a new Classic game, with its settings
+  optionsOpen: false,  // step "classic": are the settings unfolded?
+};
+
+// The cards fanned out over the title: one of each suit
+const HOME_FAN = [{ value: 1, suit: "oros" }, { value: 12, suit: "copas" }, { value: 11, suit: "espadas" }, { value: 10, suit: "bastos" }];
+
+/* ---------------------------------------------------------
+   From the table to the title screen and back
+   --------------------------------------------------------- */
+
+// Show the title screen in place of the table. This SAVES NOTHING: whoever calls it has saved the
+// game on the table, or knows that it is not one to keep (an online game, the tutorial's round).
+function openHome() {
+  clearTimeout(state.timer);                      // no CPU plays behind the title screen
+  state.timer = null;
+  if (pendingChange) closeConfirm(false);         // (ui.js) an open "Start a new game?" counts as no
+  home.open = true;
+  home.step = "title";
+  state.showSettings = state.showHelp = state.showScores = state.showOnline = state.showResults = false;
+  state.closing = false;
+  undoQuestion = null;
+  forgetMoves();                                  // (game.js)
+  hideToast();
+  stopFireworks();                                // (effects.js)
+  state.numPlayers = loadSettings() + 1;          // from here on, `state` is your settings
+  syncSettingDropdowns();
+  render();
+}
+
+// The table takes the title screen's place. The caller puts a game on it, and draws it.
+function closeHome() {
+  home.open = false;
+  document.activeElement.blur();                  // (the button you pressed is gone: Enter must not press it again)
+  window.scrollTo(0, 0);
+}
+
+// The button in the table's top bar (and Android's back button, start.js). Your game is saved;
+// an online game goes on without you, so that one asks first.
+function leaveTable() {
+  if (online.playing) { askToLeave(true); return; }
+  if (tutorial.active) quitTutorial();            // (tutorial.js; a game of yours was saved when it began)
+  else saveGame();
+  openHome();
+  focusHeading();
+}
+
+let leaveAsked = false;          // is the bar "Go to the title screen? Your seat is kept" (#home-ask) open?
+function askToLeave(open) {
+  leaveAsked = open;
+  render();
+  if (open) document.getElementById("home-ask").scrollIntoView({ block: "nearest" });   // (on a small phone it is below the screen)
+}
+document.getElementById("home-btn").addEventListener("click", leaveTable);
+document.getElementById("home-no").addEventListener("click", () => askToLeave(false));
+document.getElementById("home-yes").addEventListener("click", () => {
+  restOnline();                                   // (net.js) lets go of the connection, and keeps the seat
+  openHome();
+  focusHeading();
+});
+
+/* ---------------------------------------------------------
+   The menu
+   --------------------------------------------------------- */
+
+// The saved Classic game if there is one to go on with, else null
+function gameToContinue() {
+  const saved = upgradeSave(readSavedGame(GAME_STORAGE_KEY));      // (game.js, ui.js)
+  return isValidSave(saved) && !saved.gameOver ? saved : null;
+}
+
+function continueGame() {
+  if (!gameToContinue()) { render(); return; }    // (gone meanwhile, for instance finished in another tab)
+  closeHome();
+  loadGame(GAME_STORAGE_KEY);
+  syncSettingDropdowns();
+  resumeTurn();                                   // (game.js; it draws the table)
+}
+
+// Start a new Classic game with your settings, which are in `state` already (openHome)
+function startClassic() {
+  closeHome();
+  tutorialOffered = false;                        // (you know enough to play; Help still has the tutorial)
+  newGame();
+  saveGame();
+}
+
+function showStep(step) {
+  home.step = step;
+  home.optionsOpen = false;
+  render();
+  window.scrollTo(0, 0);
+  focusHeading();
+}
+// Escape and Android's back button: from a step back to the menu. False if you are there already.
+function homeBack() {
+  if (home.step === "title") return false;
+  showStep("title");
+  return true;
+}
+// Move the keyboard's focus (and a screen reader) to the top of what just appeared
+function focusHeading() {
+  document.getElementById(home.step === "title" ? "home-heading" : "home-classic-heading").focus();
+}
+
+/* ---------------------------------------------------------
+   Drawing it (called by render() on every redraw, also at the table)
+   --------------------------------------------------------- */
+function renderHome() {
+  if (!online.playing) leaveAsked = false;
+  document.getElementById("home-ask").hidden = !leaveAsked;
+  document.getElementById("home").hidden = !home.open;
+
+  // The Game settings are in the page only once. They move into the step for a new game while that is
+  // open, and back into the Settings sheet at the table. (append moves an element that is already in the page.)
+  const choosing = home.open && home.step === "classic";
+  const settings = document.getElementById("game-settings");
+  const place = document.getElementById(choosing ? "home-options" : "settings-game");
+  if (settings.parentNode !== place) place.append(settings);
+  if (!home.open) return;
+
+  document.getElementById("home-title").hidden = home.step !== "title";
+  document.getElementById("home-classic").hidden = home.step !== "classic";
+  const game = gameToContinue();
+  if (choosing) renderClassicStep(game); else renderMenu(game);
+}
+
+function renderMenu(game) {
+  // The fan of cards (redrawn only when the language changes, because the figures have names)
+  const fan = document.getElementById("home-fan");
+  if (fan.dataset.lang !== currentLang) {
+    fan.dataset.lang = currentLang;
+    fan.replaceChildren(...HOME_FAN.map(card => createCardElement(card, true)));
+  }
+
+  // The room you are in comes first
+  const room = document.getElementById("home-room");
+  room.hidden = !online.code;
+  if (online.code) {
+    room.querySelector(".home-main").textContent = t("home.room", { code: online.code });
+    room.querySelector(".home-sub").textContent =
+      online.resting ? t("home.roomResting") : online.connection === "open" ? t("home.roomOpen") : t("online.connecting");
+  }
+
+  const resume = document.getElementById("home-continue");
+  resume.hidden = !game;
+  if (game) resume.querySelector(".home-sub").textContent = t("home.classicAt", { n: game.round });
+  // One gold button: the first thing you would want to press (on a first visit, the tutorial's)
+  document.getElementById("home-new").classList.toggle("secondary", Boolean(game || online.code || tutorialOffered));
+  resume.classList.toggle("secondary", Boolean(online.code));
+  document.getElementById("home-friends").hidden = !serverUrl() || Boolean(online.code);
+}
+
+// A new Classic game: how it will be played, and a warning if it replaces an unfinished one
+function renderClassicStep(game) {
+  document.getElementById("home-summary").textContent =
+    [plural("home.cpus", state.numPlayers - 1), t(`level.${state.cpuMode}`), t(`set.deck.${DECK_SIZE}`)].join(" · ");
+  document.getElementById("home-change").setAttribute("aria-expanded", String(home.optionsOpen));
+  document.getElementById("home-options").hidden = !home.optionsOpen;
+  const replaces = Boolean(game && gameInProgress(game));          // (ui.js; a deal nobody has played in is no loss)
+  const note = document.getElementById("home-replaces");
+  note.hidden = !replaces;
+  if (replaces) note.textContent = t("home.replaces", { n: game.round });
+  document.getElementById("home-keep").hidden = !replaces;
+}
+
+// Back into the room you are in. The sheet (ui_online.js) connects again if need be and says how that
+// is going, until the room's game takes its place; with no game yet, it shows who is in the room.
+document.getElementById("home-room").addEventListener("click", openOnlineSheet);
+document.getElementById("home-continue").addEventListener("click", continueGame);
+document.getElementById("home-new").addEventListener("click", () => showStep("classic"));
+document.getElementById("home-friends").addEventListener("click", openOnlineSheet);
+document.getElementById("home-records").addEventListener("click", () => setScoresOpen(true));
+document.getElementById("home-settings").addEventListener("click", () => setSettingsOpen(true));
+document.getElementById("home-help").addEventListener("click", () => setHelpOpen(true));
+document.getElementById("home-back").addEventListener("click", homeBack);
+document.getElementById("home-keep").addEventListener("click", homeBack);
+document.getElementById("home-start").addEventListener("click", startClassic);
+document.getElementById("home-change").addEventListener("click", () => {
+  home.optionsOpen = !home.optionsOpen;
+  render();
+});

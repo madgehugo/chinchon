@@ -60,6 +60,9 @@ const online = {
   token: null,         // your secret for coming back to your seat (never shown to anybody)
   lobby: null,         // the last list of players from the server (see sendLobby in server/room.js)
   error: null,         // the last problem, as a text key ("online.err...") for the online sheet
+  resting: false,      // you went to the title screen in the middle of an online game: no connection, but your seat is kept
+  returning: false,    // the page has just loaded, and goes straight back into the room it was in (resumeRoom)
+  overTable: false,    // did the online game take the place of a game at your own table? (leaving it leads back there)
   invite: null,        // the room code of the link the page was opened from, while we first try our old room (start.js)
   playing: false,      // true once a view has arrived: the table shows the online game
   tries: 0,            // reconnection attempts since the connection dropped
@@ -145,7 +148,7 @@ function connectOnline() {
     online.connection = "open";
     online.waking = false;
     online.tries = 0;
-    if (online.code && online.token) sendOnline({ type: "rejoin", code: online.code, token: online.token });
+    if (online.code && !online.resting) sendRejoin();
     else sendQueued();
     if (online.feedback.waiting) {
       sendOnline(online.feedback.waiting);
@@ -154,6 +157,7 @@ function connectOnline() {
     render();
   });
   socket.addEventListener("message", (e) => {
+    if (online.socket !== socket) return;          // an old connection: what was still on its way no longer counts
     let m;
     try { m = JSON.parse(e.data); } catch (err) { return; }
     handleServerMessage(m);
@@ -170,12 +174,12 @@ function connectOnline() {
       online.connection = "off";
       exitRoom(true);
       showOnlineError("online.err.elsewhere");
-    } else if (online.code) {
+    } else if (online.code && !online.resting) {
       // In a room: keep trying, more slowly each time (backoff)
       online.connection = "lost";
       const wait = RECONNECT_DELAYS_MS[Math.min(online.tries, RECONNECT_DELAYS_MS.length - 1)];
       online.tries++;
-      setTimeout(() => { if (online.code && !online.socket) connectOnline(); }, wait);
+      setTimeout(() => { if (online.code && !online.resting && !online.socket) connectOnline(); }, wait);
     } else {
       online.connection = "off";
       // A create or join that never got an answer: the server could not be reached
@@ -205,7 +209,7 @@ function warmUpServer() {
 // to our room still works. A dropped one is opened again now rather than after the backoff
 // wait; an open one is asked for a "pong", and if none comes, it was dead and is replaced.
 function checkConnection() {
-  if (!online.code) return;
+  if (!online.code || online.resting) return;
   if (!online.socket) { connectOnline(); return; }
   if (online.socket.readyState !== WebSocket.OPEN) return;      // (still connecting)
   const socket = online.socket, asked = Date.now();
@@ -221,6 +225,29 @@ function checkConnection() {
 
 function sendOnline(message) {
   if (online.socket && online.socket.readyState === WebSocket.OPEN) online.socket.send(JSON.stringify(message));
+}
+
+// Ask for our seat back, with the token that proves it is ours
+const sendRejoin = () => sendOnline({ type: "rejoin", code: online.code, token: online.token });
+
+// To the title screen in the middle of an online game: let go of the connection but stay in the
+// room. For the server this is a dropped connection: it waits 30 seconds, then a CPU plays your
+// seat until resumeOnline() takes it back.
+function restOnline() {
+  const socket = online.socket;
+  online.socket = null;                            // (so its "close" event is ignored)
+  if (socket) socket.close();
+  online.connection = "off";
+  online.lobby = null;                             // (it will be out of date by the time you are back)
+  online.playing = false;
+  online.turnEndsAt = null;
+  online.resting = true;
+}
+function resumeOnline() {
+  if (!online.resting) return;
+  online.resting = false;
+  if (!online.socket) connectOnline();             // (it asks for the seat once it is open)
+  else if (online.socket.readyState === WebSocket.OPEN) sendRejoin();   // (one opened for a feedback report)
 }
 
 // Create a room (you are its host) or join one with its code. The message goes at once if
@@ -277,7 +304,7 @@ function feedbackAnswered(status, error) {
 function closeFeedbackSocket() {
   const socket = online.socket;
   if (socket && socket === online.feedbackSocket && online.feedback.status !== "sending" &&
-      !online.code && !online.queued && !online.asking && !state.showOnline) {
+      (!online.code || online.resting) && !online.queued && !online.asking && !state.showOnline) {
     socket.close();                              // (its "close" event sets the connection to "off")
   }
   if (online.feedback.status !== "sending") online.feedbackSocket = null;
@@ -293,17 +320,17 @@ function leaveRoom() {
   render();
 }
 
-// Out of the room (you left, or it is gone): forget it, and if its game was on the table,
-// bring back the game on this device. Returns true if a game was brought back.
+// Out of the room (you left, or it is gone): forget it, and if its game was on the table, go back
+// to where you came from, your own table or the title screen. Returns true if its game was on the table.
 // `keepSaved`: the room stays remembered in localStorage, which all tabs share, because
 // another tab is playing in it now (and this one goes back to it if it is reloaded).
 function exitRoom(keepSaved = false) {
   const wasPlaying = online.playing;
   if (keepSaved) online.code = online.token = null; else forgetRoom();
   online.lobby = online.invite = null;
-  online.playing = false;
+  online.playing = online.resting = online.returning = false;
   online.turnEndsAt = null;
-  if (wasPlaying) restoreLocalGame();   // (ui.js: the game you had before going online)
+  if (wasPlaying) restoreLocalGame();   // (ui_online.js)
   return wasPlaying;
 }
 
@@ -315,13 +342,14 @@ function showOnlineError(key) {
 }
 
 // Was this page in a room when it was last closed (a reload, the app killed in the
-// background)? Then go back in. Called once at startup by ui.js.
+// background)? Then go back in. Called once at startup by start.js.
 function resumeRoom() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(ROOM_STORAGE_KEY)); } catch (err) { /* none */ }
   if (!saved || typeof saved.code !== "string" || typeof saved.token !== "string" || !serverUrl()) return;
   online.code = saved.code;
   online.token = saved.token;
+  online.returning = true;
   connectOnline();
 }
 
@@ -353,6 +381,12 @@ function handleServerMessage(m) {
       break;
     case "lobby":
       online.lobby = m;
+      // Straight back in after a reload: a game takes the title screen's place by itself (applyView);
+      // with none to play in, show the room
+      if (online.returning) {
+        online.returning = false;
+        if (home.open && !(m.started && m.people[m.you].playing)) setOnlineOpen(true);   // (ui_online.js)
+      }
       break;
     case "view":
       // How long you have for this turn, as a time on this device's own clock (the two
@@ -403,7 +437,9 @@ function handleServerMessage(m) {
 function applyView(view) {
   if (!online.playing) {
     // The first view: leave the game on this device (it is saved, see ui.js) for the online one
+    online.overTable = !home.open;
     saveGame();                                    // (ui.js; it saves nothing once online.playing is true)
+    if (home.open) closeHome();                    // (ui_home.js) ...or the title screen
     clearTimeout(state.timer);                     // no CPU of the local game may move from now on
     state.timer = null;
     online.playing = true;

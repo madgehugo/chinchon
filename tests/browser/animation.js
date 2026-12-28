@@ -1,6 +1,6 @@
 // Browser test: card animations play (and stay short) normally, and do not run with reduced motion (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
+const { makeChecker, noCpuClose, openTable } = require('./helpers');
 
 // How many card animations are running, and the longest duration among them (ms)
 const running = (page) => page.evaluate(() => {
@@ -21,7 +21,7 @@ const slidesDone = () => document.getAnimations().every(a => a.constructor.name 
   for (const reduced of [false, true]) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 1150 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
     page.on('pageerror', e => errors.push((reduced ? 'reduced: ' : 'normal: ') + e.message));
-    await page.goto(GAME_URL);
+    await openTable(page);
     await page.evaluate(() => newGame(3));   // a full table, as these checks expect (the page starts with 1 CPU)
     await noCpuClose(page);
     await page.click('#settings-btn');

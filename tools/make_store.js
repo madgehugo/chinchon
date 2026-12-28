@@ -141,7 +141,7 @@ function framePage(device, caption, shot) {
         page.on("pageerror", e => { console.error(`${moment.name}: ${e.message}`); process.exitCode = 1; });
         await page.goto(GAME_URL);
         await page.evaluate(helpers);
-        await page.evaluate(l => { answerTutorialOffer(); setLanguage(l); setRandom(makeSeededRandom(1)); }, lang);
+        await page.evaluate(l => { answerTutorialOffer(); setLanguage(l); setRandom(makeSeededRandom(1)); closeHome(); }, lang);   // (closeHome: from the title screen to the table, where setUp deals)
         // (a method written as setUp() {...} needs "function" in front to stand on its own)
         await page.evaluate(`(function ${moment.setUp})(); render();`);
         const file = path.join(folder, `${moment.name}.jpg`);

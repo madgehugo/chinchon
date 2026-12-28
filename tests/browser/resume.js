@@ -1,6 +1,6 @@
 // Browser test: the game in progress is saved and continues after a reload (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
+const { makeChecker, noCpuClose, openTable, newGameFromTitle, reloadTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -8,10 +8,10 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   const page = await browser.newPage({ viewport: { width: 1000, height: 1100 } });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(GAME_URL);
+  await openTable(page);
 
   // A reload replaces the page, so the test's changes to the CPUs must be made again each time
-  const reload = async () => { await page.reload(); await noCpuClose(page); };
+  const reload = async () => { await reloadTable(page); await noCpuClose(page); };
   const handKeys = () => page.evaluate(() => state.hands[0].map(cardKey).join(' '));
   // Card animations running in the hands (the deal animation would show here)
   const handAnimations = () => page.evaluate(() => document.getAnimations()
@@ -72,10 +72,17 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   check(await page.evaluate(() => state.round === 1 && state.totals.every(t => t === 0)), 'New game started a fresh game');
   check(await handKeys() === fresh, 'and that game is the one continued');
 
+  // Changing what is saved by hand: leaving the page must not save the game over it. (Leaving calls saveGame
+  // twice: as "pagehide", which has the function itself, and as "visibilitychange", which looks it up by name.)
+  const letSaveBe = () => page.evaluate(() => {
+    window.keepSave = () => { removeEventListener('pagehide', saveGame); window.saveGame = () => {}; };
+  });
+  await letSaveBe();
+
   // A save from version 5, before games had their own rules: the game goes on, by the default ones
   await page.evaluate(() => {
     saveGame();
-    removeEventListener('pagehide', saveGame);        // so leaving the page does not overwrite it
+    keepSave();
     const { rules, ...old } = JSON.parse(localStorage.getItem('chinchon-game'));   // (...old: every field but rules)
     localStorage.setItem('chinchon-game', JSON.stringify({ ...old, version: 5 }));
   });
@@ -83,13 +90,16 @@ const { GAME_URL, makeChecker, noCpuClose } = require('./helpers');
   check(await handKeys() === fresh, 'a version 5 save is continued');
   check(await page.evaluate(() => JSON.stringify(state.rules) === JSON.stringify(DEFAULT_RULES)), '...by the default rules');
 
-  // A damaged save is ignored: a new game starts
+  // A damaged save is ignored: there is nothing to continue, and a new game starts
+  await letSaveBe();
   await page.evaluate(() => {
-    removeEventListener('pagehide', saveGame);        // so leaving the page does not overwrite the bad save
+    keepSave();
     localStorage.setItem('chinchon-game', '{"version": 1, "hands": "nonsense"}');
   });
-  await reload();
-  check(await page.evaluate(() => state.round === 1 && state.hands[0].length === 7), 'a damaged save starts a new game');
+  await page.reload();
+  check(await page.isHidden('#home-continue') && await page.isVisible('#home-new'), 'a damaged save is not offered to continue');
+  await newGameFromTitle(page);
+  check(await page.evaluate(() => state.round === 1 && state.hands[0].length === 7), '...and a new game starts');
 
   await browser.close();
   finish();

@@ -1,7 +1,7 @@
 // Browser test: choosing 1, 2 or 3 CPUs (needs Playwright; see README)
 const { chromium } = require('playwright');
 const path = require('path');
-const { GAME_URL, OUT, makeChecker } = require('./helpers');
+const { OUT, makeChecker, openTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -9,7 +9,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   for (const [label, viewport] of [['desktop', { width: 1000, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport });
     page.on('pageerror', e => errors.push(label + ': ' + e.message));
-    await page.goto(GAME_URL);
+    await openTable(page);
     await page.click('#settings-btn');            // settings live in a collapsible panel
     await page.evaluate(() => { CPU_PAUSE.draw = 450; CPU_PAUSE.discard = 350; CPU_PAUSE.undo = 0; });   // quicker CPUs
     for (const cpus of [1, 2, 3]) {

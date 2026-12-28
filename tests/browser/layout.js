@@ -1,9 +1,9 @@
 // Browser test: the table fits the screen (needs Playwright; see README). At phone, tablet and
 // desktop sizes, with 1 to 3 CPUs and in both languages: nothing on the table covers anything
-// else, the play buttons are inside the window, and nothing scrolls sideways.
+// else, the play buttons are inside the window, and nothing scrolls sideways. The same for the title screen.
 const { chromium } = require('playwright');
 const path = require('path');
-const { GAME_URL, OUT, makeChecker } = require('./helpers');
+const { OUT, makeChecker, GAME_URL } = require('./helpers');
 
 // [name, width, height, touch screen?]
 const SIZES = [
@@ -81,6 +81,29 @@ function measure() {
   return problems;
 }
 
+// Runs in the page: what overlaps or sticks out on the title screen (`step`: "title" or "classic")
+function measureHome(step) {
+  const problems = [];
+  const boxes = [...document.querySelectorAll('#home button, #home h1, #home h2, #home p, #home .home-chosen, #tutorial-offer')]
+    .filter(el => el.offsetParent !== null)                       // (null: it is hidden)
+    .map(el => ({ el, name: el.id || el.className || el.tagName, box: el.getBoundingClientRect() }));
+  const home = document.getElementById('home').getBoundingClientRect();
+  boxes.forEach((a, i) => {
+    if (a.box.left < home.left || a.box.right > home.right || a.box.top < home.top || a.box.bottom > home.bottom) problems.push(`${a.name} off the felt`);
+    if (a.box.top < 0 || a.box.bottom > innerHeight) problems.push(`${a.name} off the screen`);
+    if (a.el.tagName === 'BUTTON' && a.el.scrollWidth > a.el.clientWidth + 1) problems.push(`${a.name}: words too wide`);
+    boxes.slice(i + 1).forEach(b => {
+      if (a.el.contains(b.el)) return;
+      if (Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1 &&
+          Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 1) problems.push(`${a.name} over ${b.name}`);
+    });
+  });
+  const fan = [...document.querySelectorAll('#home-fan .card')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0);
+  if (step === 'title' && (fan.length !== 4 || fan.some(r => r.left < home.left || r.right > home.right || r.top < home.top))) problems.push('the fan of cards does not fit');
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problems.push('scrolls sideways');
+  return problems;
+}
+
 (async () => {
   const browser = await chromium.launch();
   const { errors, check, finish } = makeChecker();
@@ -89,7 +112,27 @@ function measure() {
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
     await page.goto(GAME_URL);
-    await page.evaluate(() => answerTutorialOffer());
+    // The title screen at its fullest: on a first visit, with a game to continue, and from an online room
+    const homeProblems = async (lang, moment, step = 'title') => {
+      await page.evaluate(l => setLanguage(l), lang);
+      await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-home-${moment}.png`) });
+      return (await page.evaluate(measureHome, step)).map(p => `${moment}: ${p}`);
+    };
+    const report = (lang, problems) =>
+      check(problems.length === 0, `${name} (${width}x${height}) ${lang}, title screen${problems.length ? ': ' + problems.join('; ') : ''}`);
+    const found = { en: [], es: [] };
+    for (const lang of ['en', 'es']) found[lang].push(...await homeProblems(lang, 'first'));
+    await page.evaluate(() => { answerTutorialOffer(); closeHome(); newGame(1); act('draw', 'deck'); leaveTable(); });
+    for (const lang of ['en', 'es']) {
+      found[lang].push(...await homeProblems(lang, 'back'));
+      await page.evaluate(() => { online.code = 'WXYZ'; online.resting = true; render(); });      // (nothing is really connected)
+      found[lang].push(...await homeProblems(lang, 'room'));
+      await page.evaluate(() => { online.code = null; online.resting = false; showStep('classic'); });
+      found[lang].push(...await homeProblems(lang, 'classic', 'classic'));
+      await page.evaluate(() => { homeBack(); });
+      report(lang, found[lang]);
+    }
+    await page.evaluate(() => startClassic());
     for (const lang of ['en', 'es']) {
       for (const cpus of [1, 2, 3]) {
         await page.evaluate(([l, n]) => {

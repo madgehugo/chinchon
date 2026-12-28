@@ -1,13 +1,13 @@
 // Browser test: results panel paths (elimination + re-entry, Chinchón game over, Escape key)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, cpu1Closes } = require('./helpers');
+const { OUT, makeChecker, cpu1Closes, openTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1000, height: 1100 } });
   const { errors, check, finish } = makeChecker();
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(GAME_URL);
+  await openTable(page);
   await page.evaluate(() => newGame(3));   // a full table, as these checks expect (the page starts with 1 CPU)
   const vis = (id) => page.locator(id).isVisible();
   const read = (fn) => page.evaluate(fn);

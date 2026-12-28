@@ -68,10 +68,10 @@
     </span>
   </div>
   <div class="tools">
-    <!-- The way into online play: words on a wide screen, the icon on a phone (style.css shows
-         one of the two). The text has its own <span> because data-i18n replaces everything
-         inside its element, the icon too. renderOnline in ui_online.js hides it in a room. -->
-    <button id="online-top" class="secondary" data-i18n-title="online.top" data-i18n-aria="online.top" title="Play with friends" aria-label="Play with friends" hidden><svg class="ui-icon" aria-hidden="true"><use href="#ico-friends"/></svg><span data-i18n="online.top">Play with friends</span></button>
+    <!-- To the title screen: words on a wide screen, the icon on a phone (style.css shows one of the
+         two). The text has its own <span> because data-i18n replaces everything inside its element,
+         the icon too. -->
+    <button id="home-btn" class="secondary" data-i18n-title="home.btn" data-i18n-aria="home.btn" title="Title screen" aria-label="Title screen"><svg class="ui-icon" aria-hidden="true"><use href="#ico-home"/></svg><span data-i18n="home.btn">Title screen</span></button>
     <button id="scores-btn" class="secondary icon" aria-expanded="false" aria-controls="scores" data-i18n-title="btn.scores" data-i18n-aria="btn.scores" title="Scores" aria-label="Scores"><svg class="ui-icon" aria-hidden="true"><use href="#ico-scores"/></svg></button>
     <button id="hints-btn" class="secondary icon" aria-pressed="false" data-i18n-title="btn.hints" data-i18n-aria="btn.hints" title="Hints" aria-label="Hints"><svg class="ui-icon" aria-hidden="true"><use href="#ico-hints"/></svg></button>
     <button id="help-btn" class="secondary icon" aria-expanded="false" aria-controls="help" data-i18n-title="btn.help" data-i18n-aria="btn.help" title="Help" aria-label="Help"><svg class="ui-icon" aria-hidden="true"><use href="#ico-help"/></svg></button>
@@ -82,12 +82,49 @@
   </div>
 </header>
 
-<!-- First visit only: offers the tutorial (offerTutorial in tutorial.js) -->
-<div id="tutorial-offer" hidden>
-  <span data-i18n="tut.offer">New to Chinchón? Learn the game in one short round.</span>
-  <button id="tutorial-yes" data-i18n="tut.start">Start the tutorial</button>
-  <button id="tutorial-no" class="secondary" data-i18n="tut.noThanks">No thanks</button>
-</div>
+<!-- The title screen (ui_home.js): it takes the place of the table and of everything around it.
+     #home-title is the menu, #home-classic the step for a new game. The headings have
+     tabindex="-1", so that the script can move the focus to them when a step opens. -->
+<main id="home" hidden>
+  <div id="home-title">
+    <div class="home-head">
+      <div id="home-fan" aria-hidden="true"></div>
+      <h1 id="home-heading" tabindex="-1" data-i18n="app.title">Chinchón</h1>
+    </div>
+    <div class="home-menu">
+      <!-- First visit only: offers the tutorial (offerTutorial in tutorial.js) -->
+      <div id="tutorial-offer" hidden>
+        <span data-i18n="tut.offer">New to Chinchón? Learn the game in one short round.</span>
+        <button id="tutorial-yes" data-i18n="tut.start">Start the tutorial</button>
+        <button id="tutorial-no" class="secondary" data-i18n="tut.noThanks">No thanks</button>
+      </div>
+      <!-- Two lines: what it does, and to which game or room -->
+      <button id="home-room" class="home-wide" hidden><span class="home-main"></span><span class="home-sub"></span></button>
+      <button id="home-continue" class="home-wide" hidden><span class="home-main" data-i18n="home.continue">Continue</span><span class="home-sub"></span></button>
+      <button id="home-new" class="home-wide" data-i18n="btn.newGame">New game</button>
+      <button id="home-friends" class="secondary" data-i18n="online.top">Play with friends</button>
+      <button id="home-records" class="secondary" data-i18n="home.records">Records and achievements</button>
+      <button id="home-settings" class="secondary" data-i18n="btn.settings">Settings</button>
+      <button id="home-help" class="quiet" data-i18n="btn.help">Help</button>
+    </div>
+  </div>
+  <div id="home-classic" hidden>
+    <button id="home-back" class="quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
+    <h2 id="home-classic-heading" tabindex="-1" data-i18n="mode.classic">Classic</h2>
+    <p data-i18n="mode.classic.line">Go over 100 points and you are out. The last player left wins.</p>
+    <div class="home-chosen">
+      <span id="home-summary"></span>
+      <button id="home-change" class="secondary" aria-expanded="false" aria-controls="home-options" data-i18n="home.change">Change</button>
+    </div>
+    <!-- #game-settings moves in here from the Settings sheet while this step is open (renderHome) -->
+    <div id="home-options" hidden></div>
+    <p id="home-replaces" hidden></p>
+    <div class="home-buttons">
+      <button id="home-start" data-i18n="confirm.yes">Start new game</button>
+      <button id="home-keep" class="secondary" data-i18n="home.keep" hidden>Keep my game</button>
+    </div>
+  </div>
+</main>
 
 <!-- =========================================================
      HTML: the skeleton. It contains EMPTY containers; JavaScript
@@ -184,6 +221,13 @@
   <button id="undo-no" class="secondary" data-i18n="confirm.no">Keep playing</button>
 </div>
 
+<!-- Online: the way to the title screen asks first, because the game goes on without you (ui_home.js) -->
+<div id="home-ask" hidden role="status">
+  <span data-i18n="home.leaveAsk">Go to the title screen? Your seat is kept. After 30 seconds a CPU plays for you until you come back.</span>
+  <button id="home-yes" data-i18n="home.leaveYes">Go to the title screen</button>
+  <button id="home-no" class="secondary" data-i18n="confirm.no">Keep playing</button>
+</div>
+
 <!-- Online: shown while the connection to the server is lost and being tried again -->
 <div id="conn-bar" hidden data-i18n="online.lost" role="status">Connection lost. Reconnecting...</div>
 <!-- Online: your time for this turn is running out (the room has a time per turn; see renderTurnBar) -->
@@ -244,6 +288,10 @@
       <!-- Opens the online sheet; hidden when there is no server to play on (serverUrl in net.js) -->
       <button id="online-open" class="secondary" data-i18n="online.open">Play online with friends</button>
 
+      <!-- The settings of a game. They are in the page only once: on the title screen they are not in
+           this sheet but in the step for a new game, where renderHome (ui_home.js) moves #game-settings. -->
+      <div id="settings-game">
+      <div id="game-settings">
       <!-- class="segmented": makeSegments (ui.js) shows this dropdown as a row of buttons, one
            per option. The dropdown stays in the page, unseen, and still holds the value. -->
       <h3 data-i18n="set.group.game">Game</h3>
@@ -329,6 +377,8 @@
       </label>
       <p class="opt-info" id="info-layoff" data-i18n="set.info.layoff" hidden></p>
       </details>
+      </div>
+      </div>
 
       <h3 data-i18n="set.group.app">App</h3>
       <label class="opt"><span data-i18n="lang.label">Language</span>
@@ -444,7 +494,7 @@
 <div id="scores" class="overlay sheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="scores-title">
     <div class="sheet-head">
-      <h2 id="scores-title" data-i18n="btn.scores">Scores</h2>
+      <h2 id="scores-title">Scores</h2>
       <button id="scores-close" class="secondary icon" data-i18n-aria="btn.closeHelp" data-i18n-title="btn.closeHelp" aria-label="Close" title="Close"><svg class="ui-icon" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div id="scoreboard"></div>
@@ -641,6 +691,7 @@
 <script src="effects.js"></script>
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>
+<script src="ui_home.js"></script>
 <script src="achievements.js"></script>
 <script src="run_record.js"></script>
 <script src="start.js"></script>

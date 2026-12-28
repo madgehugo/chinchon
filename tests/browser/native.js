@@ -4,7 +4,7 @@
 // what the game asks of it, and the test presses Android's back button by calling the
 // listener the game registered.
 const { chromium } = require('playwright');
-const { GAME_URL, makeChecker } = require('./helpers');
+const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -31,8 +31,11 @@ const { GAME_URL, makeChecker } = require('./helpers');
   check(await page.evaluate(() => NATIVE_APP === true), 'the game knows it runs in the store app');
   check(await page.evaluate(() => typeof pressBack === 'function'), 'it listens for the back button');
 
-  // Going to the background saves the game (the native "pause" event)
+  // Going to the background saves the game (the native "pause" event), but the title screen has none to save
   check(await page.evaluate(() => typeof pauseApp === 'function'), 'it listens for the app going to the background');
+  await page.evaluate(() => pauseApp());
+  check(await page.evaluate(() => localStorage.getItem(GAME_STORAGE_KEY) === null), 'nothing is saved from the title screen');
+  await newGameFromTitle(page);
   await page.evaluate(() => { localStorage.removeItem(GAME_STORAGE_KEY); pauseApp(); });
   check(await page.evaluate(() => localStorage.getItem(GAME_STORAGE_KEY) !== null), 'going to the background saves the game');
 
@@ -43,11 +46,24 @@ const { GAME_URL, makeChecker } = require('./helpers');
   check(await page.evaluate(() => !state.showSettings), 'back closes Settings');
   check(await page.evaluate(() => !nativeCalls.includes('App.exitApp')), '... without leaving the app');
 
-  // Back with nothing open saves the game and leaves
+  // Back with nothing open: from the table to the title screen, saving the game
   await page.evaluate(() => localStorage.removeItem(GAME_STORAGE_KEY));
   await page.evaluate(() => pressBack());
-  check(await page.evaluate(() => nativeCalls.includes('App.exitApp')), 'back with no panel open leaves the app');
+  check(await page.isVisible('#home') && await page.evaluate(() => !nativeCalls.includes('App.exitApp')), 'back with no panel open goes to the title screen');
   check(await page.evaluate(() => localStorage.getItem(GAME_STORAGE_KEY) !== null), '... after saving the game');
+
+  // ...from the step for a new game to the menu, and from there out of the app
+  await page.click('#home-new');
+  await page.evaluate(() => pressBack());
+  check(await page.isVisible('#home-title') && await page.evaluate(() => !nativeCalls.includes('App.exitApp')), 'back from New game goes to the menu');
+  await page.evaluate(() => pressBack());
+  check(await page.evaluate(() => nativeCalls.includes('App.exitApp')), 'back from the title screen leaves the app');
+
+  // The app is still in memory: coming back to it finds the table as it was
+  await page.click('#home-continue');
+  const hand = await page.evaluate(() => state.hands[0].map(cardKey).join());
+  await page.evaluate(() => pauseApp());
+  check(await page.isVisible('#table') && await page.evaluate(() => state.hands[0].map(cardKey).join()) === hand, 'going to the background stays at the table');
   await page.close();
 
   // In a plain browser none of this happens

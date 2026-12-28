@@ -1,14 +1,14 @@
 // Browser test: New game closes Settings, the striped Hints bar for a card that fits two
 // melds, and laying off leftover cards (automatic and manual) on the results screen
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
+const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   const { errors, check, finish } = makeChecker();
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(GAME_URL);
+  await openTable(page);
   await page.evaluate(() => newGame(2));
   await noCpuClose(page);
   const vis = (id) => page.locator(id).isVisible();

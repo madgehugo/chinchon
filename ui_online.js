@@ -92,7 +92,10 @@ function readRulePicks(prefix) {
 }
 
 function setOnlineOpen(open) {
-  if (open) endTutorial();                    // (tutorial.js) going online starts from your own game
+  if (open) {
+    endTutorial();                            // (tutorial.js) going online starts from your own game
+    if (online.resting) resumeOnline();       // (net.js) back to the room you left for the title screen
+  }
   state.showOnline = open;
   if (!open) rulesFormOpen = false;           // (the host's form for new rules starts closed next time)
   if (open) {
@@ -108,8 +111,7 @@ function renderOnline() {
   const chip = document.getElementById("online-chip");
   chip.hidden = !inRoom;
   if (inRoom) chip.textContent = t("online.chip", { code: online.code });
-  document.getElementById("online-open").hidden = !serverUrl();
-  document.getElementById("online-top").hidden = !serverUrl() || inRoom;   // (in a room the chip takes its place)
+  document.getElementById("online-open").hidden = !serverUrl() || home.open;   // (the title screen has its own button)
   document.getElementById("conn-bar").hidden = online.connection !== "lost";
   // Your seat is played by a CPU while you are connected: your time for a turn ran out
   document.getElementById("away-bar").hidden = !(online.playing && state.seats[0] === "away");
@@ -432,13 +434,12 @@ function roomLink() {
 }
 
 // "Play online" in Settings opens the online sheet (and closes Settings); so do "Play with
-// friends" in the top bar and the room chip
+// friends" on the title screen and the room chip
 function openOnlineSheet() {
   state.showSettings = false;
   setOnlineOpen(true);
 }
 document.getElementById("online-open").addEventListener("click", openOnlineSheet);
-document.getElementById("online-top").addEventListener("click", openOnlineSheet);
 wirePanel("online-chip", "online-close", "online-sheet", setOnlineOpen, () => state.showOnline);
 
 document.getElementById("online-create").addEventListener("click", () => {
@@ -481,11 +482,13 @@ document.getElementById("online-share").addEventListener("click", () => {
   }
 });
 
-// Back to the game on this device after an online game (leaveRoom in net.js calls this):
-// the game saved when the online one began, or a new one with your settings
+// After an online game (exitRoom in net.js calls this): back to the game at your own table, if you
+// went online from there, or else to the title screen
 function restoreLocalGame() {
-  if (loadGame()) resumeTurn();
-  else newGame(loadSettings());
-  syncSettingDropdowns();
+  if (online.overTable && loadGame()) {
+    resumeTurn();
+    syncSettingDropdowns();
+  } else {
+    openHome();                                        // (ui_home.js)
+  }
 }
-

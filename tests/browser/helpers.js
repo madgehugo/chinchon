@@ -36,4 +36,26 @@ const cpu1Closes = page => page.evaluate(() => {
   closeRound(1, closeOptions(1)[0].index);
 });
 
-module.exports = { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes };
+// Open the game and sit down at the table, the way a player does: the page opens on the title
+// screen (ui_home.js), and New game there leads to a new Classic game.
+async function openTable(page, url = GAME_URL) {
+  await page.goto(url);
+  await newGameFromTitle(page);
+}
+async function newGameFromTitle(page) {
+  await page.click('#home-new');
+  await page.click('#home-start');
+}
+// Load the page again and go on with the game that was on the table
+async function reloadTable(page) {
+  await page.reload();
+  await page.click('#home-continue');
+}
+// The same for a game that is over, which the title screen does not offer to continue: for the
+// tests that check that nothing is counted twice when its last round is on the table again
+async function reloadFinished(page) {
+  await page.reload();
+  await page.evaluate(() => { closeHome(); loadGame(); resumeTurn(); });
+}
+
+module.exports = { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes, openTable, newGameFromTitle, reloadTable, reloadFinished };

@@ -6,7 +6,7 @@
 // pages may be pointed at another server.
 process.env.CPU_DELAY_MS = '60';                 // quick CPUs (read by server/room.js)
 const { chromium } = require('playwright');
-const { OUT, makeChecker } = require('./helpers');
+const { OUT, makeChecker, openTable } = require('./helpers');
 let startServer;
 try { ({ startServer } = require('../../server/server')); } catch (err) {
   console.error('The server is not installed: run  cd server && npm install  first.');
@@ -33,18 +33,19 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   const ana = await player('en-GB');
   const luis = await player('es-ES');
 
-  // ---- On a wide screen the top bar has "Play with friends"; a phone does not ----
+  // ---- "Play with friends" is on the title screen; the table's top bar has the way back there ----
   await ana.setViewportSize({ width: 1280, height: 800 });
   await ana.goto(url);
-  check(await ana.isVisible('#settings-btn'), 'the game loads from the server');
-  check(await ana.isVisible('#online-top'), 'a wide screen shows "Play with friends" in the top bar');
-  check(await ana.evaluate(() => { const bar = document.getElementById('topbar'); return bar.scrollWidth <= bar.clientWidth; }),
-        '...and the top bar still fits');
-  await ana.click('#online-top');
+  check(await ana.isVisible('#home-friends'), 'the title screen offers "Play with friends"');
+  await ana.click('#home-friends');
   check(await ana.isVisible('#online-sheet'), '...which opens the online sheet');
   await ana.click('#online-close');
+  await openTable(ana, url);                     // (a game of her own, to come back to)
+  check(await ana.isVisible('#home-btn span'), 'a wide screen shows "Title screen" in words in the top bar');
+  check(await ana.evaluate(() => { const bar = document.getElementById('topbar'); return bar.scrollWidth <= bar.clientWidth; }),
+        '...and the top bar still fits');
   await ana.setViewportSize({ width: 390, height: 844 });
-  check(await ana.isVisible('#online-top .ui-icon') && !(await ana.isVisible('#online-top span')), 'a phone shows it as an icon');
+  check(await ana.isVisible('#home-btn .ui-icon') && !(await ana.isVisible('#home-btn span')), 'a phone shows it as an icon');
 
   // ---- Ana creates a room from Settings ----
   await ana.click('#settings-btn');
@@ -64,9 +65,6 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   check(/^[A-Z2-9]{4}$/.test(code), `a room code (${code})`);
   check(await ana.isVisible('#online-startgame') && await ana.isVisible('#online-chip'), 'the host sees Start, and the room chip shows');
   await ana.screenshot({ path: `${OUT}/online-lobby-en-390.png` });
-  await ana.setViewportSize({ width: 1280, height: 800 });
-  check(!(await ana.isVisible('#online-top')) && await ana.isVisible('#online-chip'), 'in a room, the chip takes the button\'s place');
-  await ana.setViewportSize({ width: 390, height: 844 });
 
   // ---- Luis opens the shared link ----
   await luis.goto(`${url}?room=${code}`);
@@ -261,12 +259,51 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   }), 'a view without rules means the default rules');
   await ana.evaluate(() => { state.rules = { ...DEFAULT_RULES, scoreLimit: 50 }; });   // (a room with a rule of its own; see below)
 
-  // ---- Ana leaves: back to her own game; Luis sees her seat played by the CPU ----
+  // ---- Ana goes to the title screen in the middle of the game: it asks first, and her seat is kept ----
+  const anaHand = () => ana.evaluate(() => state.hands[0].map(cardKey).sort().join(' '));
+  const ownSave = await ana.evaluate(() => localStorage.getItem(GAME_STORAGE_KEY));
+  await ana.click('#home-btn');
+  check(await ana.isVisible('#home-ask') && await ana.isVisible('#table'), 'the way to the title screen asks first in an online game');
+  check(await noOverflow(ana), '...in a bar that fits at 390px');
+  await ana.screenshot({ path: `${OUT}/online-home-ask-en-390.png` });
+  await ana.click('#home-no');
+  check(!(await ana.isVisible('#home-ask')) && await ana.evaluate(() => online.playing), 'Keep playing stays at the table');
+  const heldBefore = await anaHand();
+  await ana.click('#home-btn');
+  await ana.click('#home-yes');
+  check(await ana.isVisible('#home-room') && (await ana.textContent('#home-room')).includes(code) && !(await ana.isVisible('#home-friends')),
+        'the title screen offers the way back to the room, in place of Play with friends');
+  await luis.waitForFunction(() => online.lobby.people.some(person => !person.connected));
+  check(await luis.evaluate(() => state.seats[3] === 'human'), 'Luis sees that she is not connected; her seat waits for her');
+  await ana.waitForTimeout(1500);
+  await ana.evaluate(() => checkConnection());                      // (as when the page comes back on screen)
+  check(await ana.evaluate(() => online.resting && !online.socket && home.open), '...and her page does not connect again by itself');
+  await ana.screenshot({ path: `${OUT}/online-home-en-390.png` });
+  check(await ana.evaluate(() => localStorage.getItem(GAME_STORAGE_KEY)) === ownSave, 'her own saved game is untouched');
+  // A CPU takes over (the server does this after 30 seconds; done by hand here), until she is back
+  room.game.seatAway(0);
+  await luis.waitForFunction(() => state.seats[3] === 'away');
+  await ana.click('#home-room');
+  await ana.waitForFunction(() => online.playing && !home.open && state.seats[0] === 'human');
+  check(await ana.isVisible('#table') && !(await ana.isVisible('#online-sheet')), 'Back to room puts her at the table again');
+  await luis.waitForFunction(() => state.seats[3] === 'human');
+  check(heldBefore.length > 0 && (await anaHand()).split(' ').length >= 7, '...with her seat and a hand of her own');
+  // A reload goes straight back to the online table as well
+  await ana.reload();
+  await ana.waitForFunction(() => online.playing && online.connection === 'open');
+  check(await ana.isVisible('#table') && !(await ana.isVisible('#home')), 'a reload goes straight back to the online table');
+  await ana.evaluate(() => { state.rules = { ...DEFAULT_RULES, scoreLimit: 50 }; });
+
+  // ---- Ana leaves the room. She came to it from the title screen this time (the reload), so back there; ----
+  // ---- her own game is still there to continue; Luis sees her seat played by the CPU ----
   await ana.click('#online-chip');
   await ana.click('#online-leave');
   await ana.waitForFunction(() => !online.playing && !online.code);
+  check(await ana.isVisible('#home-title') && await ana.isVisible('#home-continue') && !(await ana.isVisible('#home-room')),
+        'leaving: Ana is at the title screen, with her own game to continue');
+  await ana.click('#home-continue');
   check(await ana.evaluate(() => state.seats.every((s, p) => s === (p === 0 ? 'human' : 'cpu')) && state.names.every(n => n === null)),
-        'leaving: Ana is back at her own game on this device');
+        '...which is as she left it');
   check(await ana.evaluate(() => state.rules.scoreLimit === 100), '...by her own rules, not the room\'s');
   check(!(await ana.isDisabled('#deck-size')), '...with her settings unlocked');
   await luis.waitForFunction(() => state.seats[3] === 'away');

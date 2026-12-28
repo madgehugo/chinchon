@@ -1,10 +1,9 @@
 /* =========================================================
    start.js: runs once when the page loads, after every other file
    ---------------------------------------------------------
-   Loads the settings and the saved game, then starts play, rejoins an online
-   room, offers the tutorial, and sets up the installed app (service worker)
-   and the store app (Capacitor). It is the last <script>, so everything the
-   other files define already exists.
+   Opens the title screen, rejoins an online room, offers the tutorial, and sets
+   up the installed app (service worker) and the store app (Capacitor). It is the
+   last <script>, so everything the other files define already exists.
    ========================================================= */
 
 "use strict";
@@ -20,11 +19,7 @@ const DEVELOPING = location.protocol === "file:" ||
 if (DEVELOPING && typeof runSelfTests === "function") runSelfTests();   // results in the console (F12)
 // The dropdowns with few choices are drawn as buttons (ui.js); by now ui_online.js has made its copies too
 document.querySelectorAll("select.segmented").forEach(makeSegments);
-const savedCpuCount = loadSettings();   // last visit's settings (or the defaults written in index.html)
-const resumed = loadGame();           // the game left unfinished last time, if any
-if (resumed) resumeTurn();            // carry on with it
-else newGame(savedCpuCount);          // or start a new one with those settings
-syncSettingDropdowns();      // after newGame, which sets the number of players
+openHome();                // (ui_home.js) the title screen, with last visit's settings (or the defaults written in index.html)
 
 // The Hints panel (a <details>, see renderAnalysis) starts unfolded where there is room for it
 document.getElementById("analysis").open = window.matchMedia("(min-width: 721px) and (min-height: 501px)").matches;
@@ -41,7 +36,7 @@ if (linkedRoom && serverUrl()) {
   if (online.code) online.invite = linkedRoom; else setOnlineOpen(true);
 }
 // A first visit (no saved settings or game, not opened from a room link): offer the tutorial
-if (!resumed && !linkedRoom && !online.code) offerTutorial();
+if (!readSavedGame(GAME_STORAGE_KEY) && !linkedRoom && !online.code) offerTutorial();
 
 // The App Store / Google Play app (app/ in this repo) runs these same files inside a
 // native shell called Capacitor, which defines `window.Capacitor` before any script
@@ -68,11 +63,14 @@ if (NATIVE_APP && (window.Capacitor.PluginHeaders || []).some(plugin => plugin.n
   // "pause": the app went to the background. Android's web view does not always report
   // that to the page (no visibilitychange), so save here too.
   window.Capacitor.addListener("App", "pause", saveGame);
-  // Android's back button: close the open panel, as Escape does; with none open, save
-  // and leave the app (the default would be to go back a page, and the game has only one).
+  // Android's back button: close the open panel, as Escape does; with none open, go from the table to
+  // the title screen, and from there out of the app (the default would be to go back a page, and the
+  // game has only one).
   if (window.Capacitor.getPlatform() === "android") {
     window.Capacitor.addListener("App", "backButton", () => {
-      if (!closeTopPanel()) { saveGame(); window.Capacitor.nativeCallback("App", "exitApp", {}); }
+      if (closeTopPanel()) return;
+      if (home.open) window.Capacitor.nativeCallback("App", "exitApp", {});
+      else leaveTable();                           // (ui_home.js; it saves the game)
     });
   }
 }

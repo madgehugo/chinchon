@@ -1,6 +1,6 @@
 // Browser test: achievements are unlocked once, by the right rounds and games (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
+const { OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -15,7 +15,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     localStorage.setItem('chinchon-stats', JSON.stringify({ version: 1, lastRound: null, lastGame: null,
       levels: { easy: { games: 12, wins: 9, rounds: 40, points: 300, best: 1, closes: 8, perfect: 0, chinchons: 1 } } }));
   });
-  await page.goto(GAME_URL);
+  await openTable(page);
   await page.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 200; CPU_PAUSE.undo = 0; });
   await noCpuClose(page);
 
@@ -50,7 +50,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check((await page.textContent('#results-achievements')).includes(await page.evaluate(() => t('ach.wins10.name'))), 'the round results say so');
   await page.evaluate(() => { act('order', state.hands[0].map(cardKey).reverse()); });
   check((await counts()).wins === 10, 'rearranging your hand does not count the game again');
-  await page.reload();
+  await reloadFinished(page);
   await noCpuClose(page);
   check((await counts()).wins === 10 && (await counts()).streak === 1, 'nor does a reload');
 
@@ -62,7 +62,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(await page.isVisible('#ach-confirm'), 'Reset achievements asks first');
   await page.click('#ach-yes');
   check(await unlocked() === '' && (await counts()).wins === 0, '...and clears them');
-  await page.reload();
+  await reloadFinished(page);
   await noCpuClose(page);
   check(await unlocked() === '' && (await counts()).wins === 0, 'the finished game does not bring them back after a reload');
   await page.evaluate(() => { state.showScores = false; render(); });
@@ -78,7 +78,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(!(await has('hard')) && await has('streak3') === false, 'Hard does not count if the level was lower for a while');
   await newGameAt('hard');
   await page.click('#hints-btn'); await page.click('#hints-btn');
-  await page.reload();                                       // (what the game remembers must survive this)
+  await reloadTable(page);                                       // (what the game remembers must survive this)
   await noCpuClose(page);
   await endGameWon();
   check(await has('hard') && !(await has('noHelp')), 'a win on Hard, but Hints were on for a moment');
@@ -125,7 +125,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.evaluate(() => { setDeckSize(48); newGame(1); });
   await endGameWon();                                               // (a finished game of your own, to come back to)
   await clear();
-  await page.evaluate(() => { saveGame(); setDeckSize(40); });    // (going online saves your own game first)
+  await page.evaluate(() => { saveGame(); online.overTable = true; setDeckSize(40); });    // (as applyView does when a room's game takes its place)
   const onlineGame = (seats, { winner = 0, code = 'ABCD' } = {}) => page.evaluate(([seats, winner, code]) => {
     online.playing = true; online.code = code;
     online.lobby = { you: 0, host: 0, started: true, gameOver: false, players: seats.length, settings: {}, cpuWins: 0, paused: false,
@@ -180,7 +180,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
 
   // ---- Damaged storage does not stop the game ----
   await page.evaluate(() => localStorage.setItem('chinchon-achievements', '{"version":1,"unlocked":5,"counts":null}'));
-  await page.reload();
+  await reloadFinished(page);
   check(await page.evaluate(() => state.hands[0].length >= 0 && Number.isInteger(achievements.counts.wins)), 'a damaged entry is repaired');
 
   // ---- The tutorial does not count ----

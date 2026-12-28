@@ -110,6 +110,7 @@ const TUTORIAL_STEPS = [
 const tutorial = {
   active: false,      // true while the tutorial is on the table
   step: 0,            // index into TUTORIAL_STEPS
+  fromHome: false,    // was it started from the title screen? (then it ends there too)
   hadGame: false,     // was a game of yours under way when it started? (then "Back to my game")
   hintsBefore: false, // your Hints setting, put back at the end (the tutorial turns Hints on)
 };
@@ -121,9 +122,11 @@ function startTutorial() {
   if (online.code) return;                  // never in an online room (the button is hidden there)
   answerTutorialOffer();
   if (!tutorial.active) {                   // (started again from Help: your game is saved already)
-    tutorial.hadGame = gameInProgress();    // (ui.js)
+    tutorial.fromHome = home.open;          // (ui_home.js)
+    tutorial.hadGame = !home.open && gameInProgress();    // (ui.js)
     tutorial.hintsBefore = state.showHints;
-    saveGame();                             // your own game, to come back to (ui.js)
+    saveGame();                             // your own game, to come back to (ui.js; nothing on the title screen)
+    if (home.open) closeHome();
     tutorial.active = true;                 // from now on saveGame() saves nothing
   }
   tutorial.step = 0;
@@ -140,14 +143,20 @@ function startTutorial() {
   newGame(1, null, buildTutorialDeck());
 }
 
-// Leave the tutorial: back to the game you had, or a new one with your settings
-function endTutorial() {
-  if (!tutorial.active) return;
+// The tutorial's round is over with; whoever calls this puts something else on the screen
+function quitTutorial() {
   tutorial.active = false;
   clearTimeout(state.timer);
-  state.showHints = tutorial.hintsBefore;    // (before newGame, which notes whether Hints are on)
-  if (!(tutorial.hadGame && loadGame())) newGame(loadSettings());   // (ui.js)
-  else resumeTurn();
+  state.showHints = tutorial.hintsBefore;    // (before a new game, which notes whether Hints are on)
+}
+
+// Leave the tutorial: back to where you came from, the title screen or the game on your table
+function endTutorial() {
+  if (!tutorial.active) return;
+  quitTutorial();
+  if (tutorial.fromHome) openHome();         // (ui_home.js)
+  else if (loadGame()) resumeTurn();         // (ui.js)
+  else newGame(loadSettings());
   render();
 }
 
@@ -193,7 +202,7 @@ function isTutorialTarget(card) {
 function renderTutorial() {
   const box = document.getElementById("coach");
   document.getElementById("tutorial-start").hidden = Boolean(online.code);
-  document.getElementById("tutorial-offer").hidden = !tutorialOffered || tutorial.active;
+  document.getElementById("tutorial-offer").hidden = !tutorialOffered || tutorial.active || Boolean(online.code);
   box.hidden = !tutorial.active;
   document.getElementById("status").hidden = tutorial.active;          // the coach takes its place
   // The last step floats at the bottom of the screen, over the results (style.css)
@@ -223,7 +232,7 @@ function renderTutorial() {
   document.getElementById("coach-next").hidden = Boolean(step.done || step.last);
   const end = document.getElementById("coach-end");
   end.hidden = !step.last;
-  end.textContent = t(tutorial.hadGame ? "tut.backToGame" : "tut.playGame");
+  end.textContent = t(tutorial.fromHome ? "tut.toTitle" : tutorial.hadGame ? "tut.backToGame" : "tut.playGame");
   document.getElementById("coach-skip").hidden = Boolean(step.last);
   // How tall the box is now, so style.css can leave that much room under the panels
   document.body.style.setProperty("--coach-h", `${box.offsetHeight}px`);
@@ -235,11 +244,11 @@ function renderTutorial() {
 }
 
 /* ---------------------------------------------------------
-   The first-visit offer: a bar over the table, "New to Chinchón?", shown once
-   to someone with no saved settings and no saved game (see the startup code in
-   ui.js). Either answer, or starting the tutorial from Help, puts it away for good.
+   The first-visit offer: a box on the title screen, "New to Chinchón?", shown once
+   to someone with no saved settings and no saved game (see start.js). Either answer,
+   or starting the tutorial from Help, puts it away for good.
    --------------------------------------------------------- */
-let tutorialOffered = false;      // is the offer bar showing?
+let tutorialOffered = false;      // is the offer showing?
 
 function offerTutorial() {
   let answered = true, firstVisit = false;

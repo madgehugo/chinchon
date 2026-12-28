@@ -112,9 +112,8 @@ new, update all three.
 
 ## Online play
 
-Friends play on their own phones or computers. One player presses **Play with friends** in the top bar (on a phone, the button
-with two people; it is also the first thing in Settings), types a
-name and creates a room; the room gets a 4-letter code (no I, L, O, 0 or 1, which look alike) and a link to share.
+Friends play on their own phones or computers. One player presses **Play with friends** on the title screen (it is also the first thing in
+Settings, at the table), types a name and creates a room; the room gets a 4-letter code (no I, L, O, 0 or 1, which look alike) and a link to share.
 The others open the link (or type the code), and the host presses Start. People take the first seats and CPUs the
 rest. The host chooses the room's rules in the create form: the deck, CPU level, and the rules from
 Settings (copies of those dropdowns, starting at the host's own Settings; `ROOM_RULES` in `ui_online.js`), plus a **time per
@@ -237,10 +236,16 @@ internet the sheet says it could not reach the server and keeps the text.
 ## Features
 
 * **English and Spanish**, with a language choice in the Settings sheet. The first visit follows the browser's language (Spanish if it starts with `es`, else English); after that the choice is remembered in `localStorage`. All text lives in `i18n.js`.
+* **The title screen** is where the game opens: Continue (when a game is unfinished), New game, Play with friends, Records and
+  achievements, Settings and Help. New game leads to Classic, with its settings in one line ("1 CPU · Medium · 40 cards") that Change
+  unfolds; it says so if it would replace an unfinished game. Nothing is dealt or played behind this screen. **Title screen** in
+  the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
+  after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.
 * A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
-  after **Play with friends**. On a phone that one is an icon too, and Sound is only in Settings.
+  after **Title screen**. On a phone that one is an icon too (a house), and Sound is only in Settings.
   Settings and Scores open as sheets (from the side on a desktop, from the bottom on a phone) that close with their
-  X button, Escape or a tap on the background. Settings has Play online, then three groups: Game (CPUs, level,
+  X button, Escape or a tap on the background. At the table Settings has Play online, then three groups (on the title screen only App: the
+  others are under New game there): Game (CPUs, level,
   deck, Practice mode, and New game, which also closes the sheet), Rules (folded: reshuffles per round, re-entries per player, rounds per
   game, lay off leftovers) and App (language, sort mode, sound). Settings with few choices show as a row of buttons; the
   `<select>` behind them still holds the value (`makeSegments` in `ui.js`).
@@ -261,7 +266,7 @@ internet the sheet says it could not reach the server and keeps the text.
   further than a normal game allows, the rest of that game no longer counts for Your record or the achievements; the first
   time ever, a bar asks before that happens, and the CPUs wait for the answer.
 * 1 human vs 1, 2 or 3 CPUs (1 by default; changing "CPUs" starts a new game). With 3 CPUs on the 40-card deck, the Settings panel suggests the 48-card deck (one button switches), since four players empty the 40-card draw pile quickly, with a CPU difficulty setting (easy, medium, hard, or mixed; medium by default). The CPUs pause on each move so you can follow them (`CPU_PAUSE` in `game.js`).
-* **Online play** (Play with friends in the top bar): 2-4 people, each on their own device, with CPUs in the empty
+* **Online play** (Play with friends on the title screen): 2-4 people, each on their own device, with CPUs in the empty
   seats. See "Online play" below.
 * 40-card Spanish deck (1-7, 10-12) or 48-card deck (adds the 8s and 9s), which suits bigger groups.
 * Adjustable rules: how often the draw pile may be reshuffled in a round (0, 1, 2, 3, 5 or no limit, default 2; the
@@ -293,8 +298,8 @@ internet the sheet says it could not reach the server and keeps the text.
   not with reduced motion; a new deal stops it).
 * **Tutorial:** one guided round against a CPU, with a fixed deal, for new players. A coach box in the middle of
   the table says what to do (take the discard for a group, throw away a high card, draw, close with few points), the
-  card or pile to use glows, and other moves are refused. It is offered once on a first visit (a bar over the table)
-  and is always at the top of the Help panel. Your own game comes back when it ends (or Skip, or a reload).
+  card or pile to use glows, and other moves are refused. It is offered once on a first visit (on the title screen)
+  and is always at the top of the Help panel. When it ends (or on Skip) you are back where you started it, at your own game or the title screen.
 * A Help panel (the `?` button or the `H` key) explains the rules, every setting, Hints, the results screen and the
   keyboard keys, in fold-out sections (`<details>` elements in `index.html`; the text is the `help.*` keys in `i18n.js`).
 * The settings are remembered between visits (`localStorage`, like the language; see `saveSettings` in `ui.js`).
@@ -308,8 +313,8 @@ internet the sheet says it could not reach the server and keeps the text.
   count, unless a CPU was playing your seat when the round ended (`state.roundResult.seats`); the last five need a friend
   at the table. The level ones need the whole game at that level (`state.levelsUsed`). They are kept in `localStorage`, never sent, and have their own reset.
   The first time, the counters start from Your record.
-* A game in progress is saved whenever you leave the page (another app, the home screen, closing the tab) and continues
-  where it was when you come back, even mid-way through a CPU's turn. New game starts afresh.
+* A game in progress is saved whenever you leave it (the title screen, another app, closing the tab), and Continue goes on
+  where it was, even mid-way through a CPU's turn. An app that is still in memory simply stays at the table.
 * Installable on a phone, with offline play (see "Install on your phone" above).
 * You pick which card to close with.
 * Round results screen showing every hand split into melds and leftovers.
@@ -380,11 +385,12 @@ in a row, with a charm that changes your rules after each win. Its rules, charms
 | `effects.js` | Card animations, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
+| `ui_home.js` | The title screen: its menu, the step for a new Classic game, and the way from the table to it and back. |
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
-| `start.js` | Startup, run once after every other file has loaded: settings, the saved game, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
+| `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
 | `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
-| `tests/browser/` | Playwright browser tests (drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run and its record, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
+| `tests/browser/` | Playwright browser tests (the title screen, drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run and its record, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
 | `app/` | The App Store and Google Play apps (see "Phone app" above). |
@@ -392,7 +398,7 @@ in a row, with a charm that changes your rules after each win. Its rules, charms
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -452,11 +458,17 @@ the game also works from `file://`, where browsers block modules.
   `TURN_FIELDS`**; `stress.js` compares the whole game after an undo and fails if one is missing. `undoMove()` in `ui.js` is the button: it
   asks first if need be, and calls `settleTable()` (`effects.js`) so that nothing slides or sounds. Undo is not one of the
   `ACTIONS`, because the server runs those for whoever asks. `state.uncounted` (this game no longer counts) is part of `state`, so it survives closing the game.
+* **The title screen** (`ui_home.js`) belongs to the screen too: `home.open` says whether the page shows it or the table, and
+  `render()` draws only that one (the class `at-home` on the body hides the rest). While it is open there is no game in `state`, only
+  your settings, ready for a new game: `openHome()` stops the CPU's timer and loads them, `saveGame()` does nothing, and Continue reads
+  the saved game back. So whoever calls `openHome()` must have saved the game first, as `leaveTable()` does. The settings of a game
+  (`#game-settings`) are in the page once, and move between the Settings sheet and the step for a new game.
+  Leaving an online game this way (`restOnline()` in `net.js`) closes the connection but keeps the room, and `resumeOnline()` takes the seat back.
 * **Installing and offline.** `index.html` links `manifest.webmanifest` and the iOS icon; `start.js` registers `sw.js` on
   https or localhost only, and not in the store app. Every file the page loads must also be in `APP_FILES` in `sw.js`
   (`tests/browser/pwa.js` checks); `app/copy_web.js` uses the same list.
 * **The tutorial** belongs to the screen, like closing mode: its progress is the `tutorial` object in `tutorial.js`,
-  never part of `state`, so it is not saved and the server never sees it. It saves your game (`saveGame`), then plays
+  never part of `state`, so it is not saved and the server never sees it. It saves your game if you have one on the table (`saveGame`), then plays
   a normal game whose first deck is given in a fixed order (`newGame(cpus, null, deck)`; `startRound` deals with
   `pop()`, so the deck lists the last card first) against a CPU whose strategy is `tutorial`. `act()` in `net.js` and
   `toggleClosing` ask `tutorialAllows()` before any move; `render()` moves the steps on (each step's `done()` reads
@@ -524,7 +536,7 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, tutorial, offline, store app, online, feedback
+npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
 node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)

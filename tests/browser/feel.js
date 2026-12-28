@@ -1,6 +1,6 @@
 // Browser test: toasts, score pop-ups, meld glow, Chinchón fireworks and sound (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes } = require('./helpers');
+const { OUT, makeChecker, noCpuClose, cpu1Closes, openTable, newGameFromTitle, reloadTable, GAME_URL } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -12,6 +12,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes } = require('./helper
 
   // No audio engine before the player has touched the page (browsers would warn)
   check(await page.evaluate(() => audio === null), 'no AudioContext before the first tap');
+  await newGameFromTitle(page);
 
   // Record which sounds are asked for. playSound is a plain function declaration, so it is a
   // property of `window` and replacing that property changes what ui.js calls.
@@ -93,7 +94,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes } = require('./helper
   await page.click('#sound-btn');
   check(await page.evaluate(() => soundOn === false), 'the Sound button turns sound off');
   check((await pressed()) === 'false' && (await page.getAttribute('#sound-btn use', 'href')) === '#ico-mute', 'muted: not pressed, crossed-out speaker');
-  await page.reload();
+  await reloadTable(page);
   check(await page.evaluate(() => soundOn === false) && (await pressed()) === 'false', 'muting is remembered after a reload');
   await page.click('#sound-btn');
   check(await page.evaluate(() => soundOn === true), 'a second press turns sound back on');
@@ -102,7 +103,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes } = require('./helper
   // Reduced motion: no pop-ups (sounds and toasts still work)
   const calm = await browser.newPage({ viewport: { width: 1000, height: 1100 }, reducedMotion: 'reduce' });
   calm.on('pageerror', e => errors.push('reduced: ' + e.message));
-  await calm.goto(GAME_URL);
+  await openTable(calm);
   await calm.evaluate(() => newGame(3));
   await cpu1Closes(calm);
   await calm.click('#res-hide');

@@ -2,7 +2,7 @@
 // Starts the game server on a free port with a stand-in for GitHub, opens the game from it at
 // phone width, and sends a bug report from Settings and an idea from Help, in both languages.
 const { chromium } = require('playwright');
-const { OUT, makeChecker } = require('./helpers');
+const { OUT, makeChecker, openTable } = require('./helpers');
 let startServer, feedbackModule;
 try {
   // The stand-in goes in before server.js loads (it calls feedback.forward; see server/test.js)
@@ -31,7 +31,7 @@ feedbackModule.forward = async (report) => {
   const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const tr = (key) => page.evaluate(k => t(k), key);
 
-  await page.goto(`http://localhost:${server.port}/`);
+  await openTable(page, `http://localhost:${server.port}/`);
 
   // ---- From Settings: a bug report, with its details ----
   await page.click('#settings-btn');

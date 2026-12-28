@@ -6,7 +6,7 @@ const http = require('http');
 const path = require('path');
 const vm = require('vm');
 const { chromium } = require('playwright');
-const { makeChecker } = require('./helpers');
+const { makeChecker, newGameFromTitle } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
@@ -69,7 +69,9 @@ function pngSize(file) {
   await new Promise(resolve => server.close(resolve));
   await context.setOffline(true);
   await page.reload();
-  check((await page.locator('#hand-0 .card').count()) >= 7, 'the game opens offline');
+  check(await page.isVisible('#home-new'), 'the game opens offline');
+  await newGameFromTitle(page);
+  check((await page.locator('#hand-0 .card').count()) >= 7, '...and can be played');
   check(await page.evaluate(() => typeof runSelfTests === 'function' && document.getElementById('topbar') !== null),
         'all scripts and the page came from the offline copy');
 

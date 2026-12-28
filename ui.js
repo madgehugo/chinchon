@@ -3,9 +3,9 @@
    ---------------------------------------------------------
    Turns `state` into HTML (render) and turns clicks/drags into calls to
    the functions in game.js.
-   Three files after it continue it in the same global scope: effects.js
-   (animations, score pop-ups, fireworks), ui_online.js (the online screens)
-   and start.js (startup). Functions here may call into them, because they
+   Files after it continue it in the same global scope: effects.js
+   (animations, score pop-ups, fireworks), ui_online.js (the online screens),
+   ui_home.js (the title screen) and start.js (startup), among others. Functions here may call into them, because they
    only run once start.js starts the game; code that runs while this file loads
    may not, because those files have not loaded yet.
    ========================================================= */
@@ -119,6 +119,9 @@ const ICON_SPRITE = `
   <symbol id="ico-friends" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.7-6 6.5-6s6.5 2.4 6.5 6"/>
     <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.6c2.2.8 3.5 2.7 3.5 5.4"/>
+  </symbol>
+  <symbol id="ico-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-5.5h4V20"/>
   </symbol>
   <symbol id="ico-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.2 4-2.8M13.5 9.8c1-1.6 2.2-2.8 4-2.8H21M18 4l3 3-3 3M18 14l3 3-3 3"/>
@@ -386,7 +389,7 @@ function moveCard(from, to) {
 
 // The "Sort hand" button (and choosing a sort method): sort by the method in state.sortMode
 function sortMyHand() {
-  if (state.hands[0].length === 0) return;
+  if (home.open || state.hands[0].length === 0) return;
   act("order", sortedHand(state.hands[0], state.sortMode).map(cardKey));
 }
 
@@ -568,12 +571,32 @@ function renderTurnIndicator() {
   }
 }
 
-// Master render: redraw everything from state
+// Master render: redraw everything from state. The page shows the title screen (ui_home.js) or the
+// table, never both; the panels that open over them (Settings, Scores, Help...) are the same for both.
 function render() {
   advanceTutorial();                  // (tutorial.js) first, so the highlights below are for the right step
   applyStaticText();
+  // style.css hides everything but the title screen and the panels while this class is on. It comes
+  // before the drawing, because the animations measure where things are on the page.
+  document.body.classList.toggle("at-home", home.open);
+  const rebuilt = home.open ? null : renderTable();
+  renderRecord();
+  renderAchievements();               // (achievements.js) their list, and what this round unlocked
+  renderToggles();
+  renderOnline();
+  renderReactions();
+  renderFeedback();
+  renderTitle();
+  renderTutorial();                   // (tutorial.js) after renderControls, whose buttons it may hide
+  renderHome();                       // (ui_home.js)
+  syncSegments();                     // after everything that sets or locks a dropdown
+  if (rebuilt) animateChanges(rebuilt);   // last, because it needs the new cards to be in the page
+}
+
+// The table and everything around it. Returns which hands were redrawn this time (the animations need it).
+function renderTable() {
   renderSeats();
-  const rebuilt = [];                 // which hands were redrawn this time (the animations need it)
+  const rebuilt = [];
   for (let p = 0; p < state.numPlayers; p++) {
     // While you are dragging a card, don't rebuild your hand (it would cancel the drag)
     rebuilt[p] = !(p === 0 && dragFrom !== null);
@@ -584,24 +607,14 @@ function render() {
   renderControls();
   renderScoreboard();
   recordRun();                        // (run_record.js) count what just happened in a run, and save it
-  recordStats();                      // count a round or game that just finished (your record)
-  renderRecord();
-  recordAchievements();               // (achievements.js) the same for the achievements...
-  renderAchievements();               // ...and their list, and what this round unlocked
+  recordStats();                      // count a round or game that just finished (your record)...
+  recordAchievements();               // (achievements.js) ...and the same for the achievements
   renderAnalysis();
   renderAdvice();                     // after the hand, piles and buttons, which it marks
   renderResults();
-  renderToggles();
-  renderOnline();
-  renderReactions();
-  renderFeedback();
   renderStatus();
-  renderTitle();
-  renderTutorial();                   // (tutorial.js) after renderControls, whose buttons it may hide
-  syncSegments();                     // after everything that sets or locks a dropdown
-  animateChanges(rebuilt);            // last, because it needs the new cards to be in the page
+  return rebuilt;
 }
-
 
 // The text written in index.html (data-i18n attributes): rewritten whenever the language
 // changes, and once at startup. Everything else is rebuilt by render() anyway.
@@ -637,6 +650,12 @@ function renderToggles() {
   document.getElementById("settings-sheet").hidden = !state.showSettings;
   document.getElementById("settings-btn").setAttribute("aria-expanded", String(state.showSettings));
   document.getElementById("scores").hidden = !state.showScores;
+  // On the title screen that sheet has only your records, and Settings only what is not about a game
+  // (the settings of a game are in the step for a new one there; and the tutorial, if you came to it
+  // from the title screen, is not a game of yours that a setting could start again)
+  document.getElementById("scores-title").textContent = t(home.open ? "home.records" : "btn.scores");
+  document.getElementById("scoreboard").hidden = home.open;
+  document.getElementById("settings-game").hidden = home.open || (tutorial.active && tutorial.fromHome);
   document.getElementById("scores-btn").setAttribute("aria-expanded", String(state.showScores));
   // The tip is in the settings panel, so it shows up right where you picked 3 CPUs
   document.getElementById("deck-tip").hidden = !(state.numPlayers === MAX_PLAYERS && DECK_SIZE === 40);
@@ -1084,6 +1103,7 @@ function reentryText() {
    --------------------------------------------------------- */
 // New game (in the Settings sheet) also closes the sheet, so you see the new deal
 // (in the tutorial: back to your own game first, so the new game has your settings)
+// (not on the title screen, which has a New game of its own: style.css hides this button there)
 document.getElementById("new-game").addEventListener("click", () => { setSettingsOpen(false); endTutorial(); newGame(); });
 document.getElementById("draw-pile").addEventListener("click", () => act("draw", "deck"));
 document.getElementById("discard-pile").addEventListener("click", () => act("draw", "discard"));
@@ -1107,7 +1127,7 @@ function setHelpOpen(open) {
   state.showHelp = open;
   render();
 }
-// Escape (and Android's back button in the phone app): close the panel on top.
+// Escape (and Android's back button in the phone app): close the panel on top, or go back a step on the title screen.
 // Returns false if none was open.
 function closeTopPanel() {
   if (feedbackOpen) setFeedbackOpen(false);           // (ui_feedback.js)
@@ -1115,7 +1135,9 @@ function closeTopPanel() {
   else if (state.showOnline) setOnlineOpen(false);
   else if (state.showSettings) setSettingsOpen(false);
   else if (state.showScores) setScoresOpen(false);
+  else if (home.open) return homeBack();              // (ui_home.js)
   else if (state.showResults) setResultsOpen(false);
+  else if (leaveAsked) askToLeave(false);             // (ui_home.js)
   else if (undoQuestionOpen()) answerUndo(false);
   else return false;
   return true;
@@ -1281,8 +1303,22 @@ function optionToLimit(value) { return value === "none" ? null : Number(value); 
    are the dropdown ids and whose values are dropdown values, e.g.
    {"cpu-count": "2", "reshuffles": "none"}. The language is stored separately
    by setLanguage() in i18n.js. localStorage can throw (private windows, blocked
-   site data), so both functions use try/catch and the game works without it.
+   site data): then keep() holds on to the text itself, until the page is closed. The
+   title screen counts on that, because it reads your settings and your game back.
    --------------------------------------------------------- */
+const keptHere = {};      // key -> text: only what localStorage would not take
+function keep(key, text) {
+  try { localStorage.setItem(key, text); delete keptHere[key]; } catch (err) { keptHere[key] = text; }
+}
+// What was kept under `key`, as an object, or null if there is nothing (or it is damaged)
+function kept(key) {
+  try { return JSON.parse(keptHere[key] ?? localStorage.getItem(key)); } catch (err) { return null; }
+}
+function forget(key) {
+  delete keptHere[key];
+  try { localStorage.removeItem(key); } catch (err) { /* nothing is stored there then */ }
+}
+
 const SETTINGS_STORAGE_KEY = "chinchon-settings";   // localStorage key for the settings object
 
 // Save what the game is actually using (state), not what the dropdowns show
@@ -1304,25 +1340,22 @@ function saveSettings() {
   if (online.playing || tutorial.active) {
     // In an online game (or the tutorial) `state` holds the room's rules, not yours: only remember
     // the choices that are not part of it (the sort method, sound and Practice mode), on top of what was saved
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)) || {}; } catch (err) { /* none */ }
-    Object.assign(settings, saved, { "sort-mode": settings["sort-mode"], "sound": settings.sound, "practice": settings.practice });
+    Object.assign(settings, kept(SETTINGS_STORAGE_KEY), { "sort-mode": settings["sort-mode"], "sound": settings.sound, "practice": settings.practice });
   }
-  try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings)); } catch (err) { /* not remembered; fine */ }
+  keep(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
 }
 
-// Put the saved settings into `state` (before the first game starts). A value is only
+// Put the saved settings into `state` (when the title screen opens). A value is only
 // used if its dropdown has that option, so an old or edited entry cannot break the game.
 // Returns the number of CPUs to start with.
 function loadSettings() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)) || {}; } catch (err) { /* none saved */ }
-  // The saved value for dropdown `id` if it is one of its options, else the dropdown's current value.
-  // (`[...select.options]` turns the HTML option list into a real array so .some() works.)
+  const saved = kept(SETTINGS_STORAGE_KEY) || {};
+  // The saved value for dropdown `id` if it is one of its options, else the one marked `selected` in
+  // index.html, or the first. (Not the one chosen now: that may be a room's rule, after an online game.
+  // `[...select.options]` turns the HTML option list into a real array so .find() works.)
   const pick = id => {
-    const select = document.getElementById(id);
-    const ok = [...select.options].some(o => o.value === saved[id]);
-    return ok ? saved[id] : select.value;
+    const options = [...document.getElementById(id).options];
+    return (options.find(o => o.value === saved[id]) || options.find(o => o.defaultSelected) || options[0]).value;
   };
   state.sortMode      = pick("sort-mode");
   state.cpuMode       = pick("cpu-mode");
@@ -1342,9 +1375,9 @@ function loadSettings() {
 /* ---------------------------------------------------------
    Remembering the game in progress. A phone may close the app at any moment
    while it is in the background, so the game is saved whenever the page is
-   hidden and continued when it opens again (a reload continues it too; New game
-   starts afresh). snapshotGame / restoreGame in game.js do the real work; this
-   part only stores the result, as JSON, in localStorage.
+   hidden, or left for the title screen, whose Continue brings it back.
+   snapshotGame / restoreGame in game.js do the real work; this part only stores
+   the result, as JSON, in localStorage.
    --------------------------------------------------------- */
 // Two places, so that a run (run.js) and a Classic game in progress never overwrite each other
 const GAME_STORAGE_KEY = "chinchon-game";   // localStorage key for the saved Classic game
@@ -1353,21 +1386,22 @@ let savedIn = GAME_STORAGE_KEY;             // where the game on this device was
                                             // come back to after the tutorial or an online game
 
 function saveGame() {
+  if (home.open) return;          // the title screen: there is no game in `state` (ui_home.js)
   if (online.playing) return;     // an online game lives on the server; keep the game of this device as it was
   if (tutorial.active) return;    // the tutorial's round is not a game to keep (tutorial.js)
   savedIn = state.run ? RUN_STORAGE_KEY : GAME_STORAGE_KEY;
-  try { localStorage.setItem(savedIn, JSON.stringify(snapshotGame())); } catch (err) { /* not saved; fine */ }
+  keep(savedIn, JSON.stringify(snapshotGame()));
 }
 
 // What is saved under `key`, as it was stored (not checked: restoreGame does that), or null
-function readSavedGame(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch (err) { return null; }
-}
+const readSavedGame = key => kept(key);
 
 // Put the game saved under `key` into `state`. Returns false if there is none (or it is from an
 // older version of the game, or damaged), and then `state` is unchanged.
 function loadGame(key = savedIn) {
+  const sortMode = state.sortMode;
   if (!restoreGame(readSavedGame(key))) return false;
+  state.sortMode = sortMode;          // how you sort your hand is your setting, not the game's: you may have changed it since
   savedIn = key;
   undoQuestion = null;
   // The table is already as it should be: don't play the deal animation, the deal
@@ -1482,7 +1516,7 @@ function recordStats() {
 
 // The "Your record" part of the Scores sheet: one row per level played
 function renderRecord() {
-  document.getElementById("record-uncounted").hidden = !(state.uncounted && undoOffered());
+  document.getElementById("record-uncounted").hidden = !(state.uncounted && undoOffered() && !home.open);
   const levels = Object.keys(CPU_MODES).filter(level => stats.levels[level]);   // in the Settings order
   document.getElementById("record-reset").hidden = levels.length === 0 && stats.undos === 0;
   const box = document.getElementById("record-body");
@@ -1527,52 +1561,59 @@ function closeConfirm(accepted) {
   if (accepted && change) { change(); saveSettings(); } else syncSettingDropdowns();
 }
 
-// Is a game under way, worth asking about before it is replaced? (Not a fresh deal before your
-// first move; but a run always is, because its earlier tables count too.)
-function gameInProgress() {
-  return state.run !== null || state.round > 1 || state.totals.some(t => t !== 0) || state.hands[0].length > CARDS_PER_HAND;
+// Is this game (the one on the table, or a saved one) under way, worth asking about before it is
+// replaced? Not a fresh deal before anybody has played, nor a game that is over; but a run always
+// is until it is over, because its earlier tables count too.
+function gameInProgress(game = state) {
+  if (game.run) return !runIsOver(game.run);
+  return !game.gameOver && (game.round > 1 || game.turns > 0 || game.totals.some(total => total !== 0) ||
+                            game.hands[0].length > CARDS_PER_HAND);
 }
 
-// `question` is a function returning the text, so the bar can be written again if the
-// language is switched while it is open (see applyStaticText)
-function askBeforeNewGame(question, change) {
+// A setting that starts a new game: `change` puts it into `state`. On the title screen that is all.
+// At the table it starts the new game, after asking if one is under way. `question` is a function
+// returning the text, so the bar can be written again if the language is switched while it is open
+// (see applyStaticText).
+function changeGameSetting(question, change) {
   endTutorial();          // (tutorial.js) a new rule is for your own game: back to it first
-  if (!gameInProgress()) { change(); saveSettings(); return; }
-  pendingChange = change;
+  const apply = () => {
+    change();
+    if (!home.open) newGame();
+    syncSettingDropdowns();                  // (the 48-card tip's button changes the Deck dropdown too)
+  };
+  if (home.open || !gameInProgress()) { apply(); saveSettings(); render(); return; }
+  pendingChange = apply;
   pendingQuestion = question;
   document.getElementById("deck-confirm-text").textContent = question();
   document.getElementById("deck-confirm").hidden = false;
 }
 
-// Switching deck starts a new game; the dropdown and the 48-card tip's button both come here.
-// syncSettingDropdowns: after the tip's button the Deck dropdown must show the new size too.
+// The Deck dropdown and the 48-card tip's button both come here
 function chooseDeckSize(size) {
-  askBeforeNewGame(() => t("confirm.deck", { n: size }),
-                   () => { setDeckSize(size); newGame(); syncSettingDropdowns(); });
+  changeGameSetting(() => t("confirm.deck", { n: size }), () => setDeckSize(size));
 }
 document.getElementById("deck-size").addEventListener("change", (e) => chooseDeckSize(Number(e.target.value)));
 document.getElementById("deck-tip-btn").addEventListener("click", () => chooseDeckSize(48));
 document.getElementById("cpu-count").addEventListener("change", (e) => {
   const cpus = Number(e.target.value);
-  askBeforeNewGame(() => plural("confirm.cpus", cpus),
-                   () => newGame(cpus));
+  changeGameSetting(() => plural("confirm.cpus", cpus), () => { state.numPlayers = cpus + 1; });
 });
 // The rule limits also start a new game, so a game is never played under mixed rules
 document.getElementById("reentries").addEventListener("change", (e) => {
   const limit = optionToLimit(e.target.value);
-  askBeforeNewGame(() => t("confirm.rules"), () => { state.maxReentries = limit; newGame(); });
+  changeGameSetting(() => t("confirm.rules"), () => { state.maxReentries = limit; });
 });
 document.getElementById("reshuffles").addEventListener("change", (e) => {
   const limit = optionToLimit(e.target.value);
-  askBeforeNewGame(() => t("confirm.rules"), () => { state.maxReshuffles = limit; newGame(); });
+  changeGameSetting(() => t("confirm.rules"), () => { state.maxReshuffles = limit; });
 });
 document.getElementById("round-limit").addEventListener("change", (e) => {
   const limit = optionToLimit(e.target.value);
-  askBeforeNewGame(() => t("confirm.rules"), () => { state.roundLimit = limit; newGame(); });
+  changeGameSetting(() => t("confirm.rules"), () => { state.roundLimit = limit; });
 });
 document.getElementById("layoff").addEventListener("change", (e) => {
   const mode = e.target.value;
-  askBeforeNewGame(() => t("confirm.rules"), () => { state.layoffMode = mode; newGame(); });
+  changeGameSetting(() => t("confirm.rules"), () => { state.layoffMode = mode; });
 });
 document.getElementById("deck-yes").addEventListener("click", () => closeConfirm(true));
 document.getElementById("deck-no").addEventListener("click", () => closeConfirm(false));
@@ -1595,7 +1636,7 @@ document.getElementById("res-newgame").addEventListener("click", () => {
 //   1-8 discard (or, in closing mode, close with) that card, counted from the left
 //   D draw pile, T take the top discard, C close (or cancel closing), S sort, U undo,
 //   Enter next round, H help, Escape close the open panel or hide the results panel.
-// While a panel (help, settings, scores) is open, only H and Escape work: no moves behind it.
+// While a panel (help, settings, scores) or the title screen is open, only H and Escape work: no moves behind it.
 // Keys are ignored while a dropdown or text box has the focus or Ctrl/Cmd/Alt is held (browser shortcuts).
 // On a focused button (the one you clicked last) Enter and Space press that button, as usual
 // (and fold or unfold the Hints panel on its title line, a <summary>).
@@ -1607,7 +1648,7 @@ document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ")) return;
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
-  if (state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
+  if (home.open || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
   if (key >= "1" && key <= "9" && key.length === 1) {
     const index = Number(key) - 1;
     const el = document.querySelectorAll("#hand-0 .card")[index];

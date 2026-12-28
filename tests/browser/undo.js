@@ -1,6 +1,6 @@
 // Browser test: Undo in a normal game (one step, quietly) and in Practice mode (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
+const { OUT, makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -8,7 +8,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(GAME_URL);
+  await openTable(page);
 
   // The CPU's pauses in these checks: long, unless a check needs a CPU to move
   const pauses = (draw, discard, undo) => page.evaluate(([draw, discard, undo]) => Object.assign(CPU_PAUSE, { draw, discard, undo }), [draw, discard, undo]);
@@ -192,7 +192,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(await page.evaluate(() => state.drawPile.slice(-2).map(cardKey).join()) === drawnCards, '...with the deck in the same order');
 
   // Not counted: this round, after a reload too, nor the end of the game; what was counted stays
-  await page.reload();
+  await reloadTable(page);
   await noCpuClose(page);
   check(await page.evaluate(() => state.uncounted && practiceOn), 'after a reload the game still does not count, and Practice mode is still on');
   await endRound();
