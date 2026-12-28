@@ -565,7 +565,9 @@ function runTestsUndo() {
     const undo = practice => { const step = undoStep(practice); return step !== null && goBack(step); };
     // A CPU's whole turn: it draws from the deck and throws that card away
     const cpuPlays = () => { drawCard(1, "deck"); state.phase = "discard"; discardCard(1, 7); endTurn(); };
-    const discard = index => playHere("discard", [cardKey(state.hands[0][index])]);
+    // (these tests make the CPUs' moves themselves. A timer left waiting would go off seconds later, in the
+    // middle of whatever game is on the table by then)
+    const discard = index => { playHere("discard", [cardKey(state.hands[0][index])]); clearTimeout(state.timer); };
     const start = () => { state.showHints = false; newGame(1); };
 
     // A discard can be undone until the next player draws
