@@ -14,6 +14,13 @@
      passes   how often to measure rounds and solve again
      out      writes <out>.txt (the round's constants) and <out>.bin (sampled hand values)
 
+   With --abuela after these, it works out the values for La Abuela instead (run.js, ROGUELIKE.md):
+   two players, of whom player 0 closes by La Abuela's rules and player 1 is you, playing `finish`.
+     --abuela plain     you play by the usual rules
+     --abuela charms    in every round you own 5 of the 8 charms, as at table 6 (all but Round Trip
+                        and Second Look are played here)
+     --waits            La Abuela closes only when the values say it beats playing on (else: whenever allowed)
+
    It repeats two steps:
      1. MEASURE: simulate rounds and note how likely it is that somebody closes after my
         turn t, and what everybody then holds. Pass 1 uses the `finish` strategy, later
@@ -55,6 +62,13 @@ static int pointsOfCard(int card) {
   int r = rankOf(card);
   return r >= NV - 3 ? 10 : r + 1;       /* the last three are the figures */
 }
+
+/* ---- The rules of each player (DEFAULT_RULES in rules.js; the same for everyone, unless --abuela) ---- */
+typedef struct { int closeMax, freeClose, figure, early; double cleanClose, penalty; } Rules;
+#define USUAL_INIT { 7, -1, 10, 0, -10, 0 }
+static const Rules USUAL = USUAL_INIT, ABUELA = { 10, -1, 10, 0, -25, 0 };
+static Rules rulesOf[4] = { USUAL_INIT, USUAL_INIT, USUAL_INIT, USUAL_INIT };
+static int abuela, charmed, waits;       /* the options on the command line */
 
 /* ---- Numbering the hands ----
    Every set of k cards gets its own number from 0 to choose(CARDS, k) - 1 (the
@@ -190,8 +204,8 @@ static inline double valueOfEight(int t, Hand h) {
     if (p == CHINCHON && t >= 1) return -CHINCHON_VALUE;
     if (p < fewest) fewest = p;
   }
-  if (t >= 1 && fewest <= 7) {           /* nobody closes in the first lap */
-    double v = (fewest == 0 ? -10 : fewest) - plan.othersIfIClose[t];
+  if (t >= 1 && fewest <= rulesOf[0].closeMax) {       /* nobody closes in the first lap */
+    double v = (fewest == 0 ? rulesOf[0].cleanClose : fewest) - plan.othersIfIClose[t];
     if (v < best) best = v;
   }
   return best;
@@ -254,12 +268,14 @@ typedef struct {
   Hand hand[4], known[4], discards;                      /* discards: the pile as a set */
   int deck[CARDS], deckSize, pile[CARDS], pileSize;
   int closer, chinchon; double raw[4], final[4];         /* points before and after laying off */
+  Rules rules[4];
 } Table;
 
 typedef struct { Hand hand; float value; uint8_t turn, players, points, unused; } Sample;
 typedef struct { Sample *list; long n, max; Random r; } Sampler;
 
 static int planning;                                     /* 0: play `finish`; 1: play the plan */
+static int plans(int p) { return planning && !(abuela && p == 1); }
 
 static double cost(u32 i) { return points[i] == CHINCHON ? -100 : points[i]; }
 static double bestOfEight(Hand h) {
@@ -288,7 +304,7 @@ static int takesDiscard(const Table *t, int p) {
   int turn = t->turns / t->players;
   if (deckFinished(t)) return bestOfEight(h | top) < cost(numberOf(h));
   Hand pool = t->deckSize == 0 ? t->discards & ~top : unseen(t, p, h);
-  if (!planning || turn >= TURNS - 1) return bestOfEight(h | top) < averageDraw(h, pool);
+  if (!plans(p) || turn >= TURNS - 1) return bestOfEight(h | top) < averageDraw(h, pool);
   double sum = 0;
   EACH_CARD(c, pool) sum += valueOfEight(turn, h | 1ull << c);
   return valueOfEight(turn, h | top) < sum / count(pool);
@@ -322,20 +338,27 @@ static void takeSamples(Sampler *s, Hand h, int turn, Hand pool, int players) {
 /* The card to throw; *closes is set if that closes the round */
 static int chooseCard(const Table *t, int p, int *closes, Sampler *samples) {
   Hand h = t->hand[p]; int card[8]; u32 left[8]; int turn = t->turns / t->players, pick = 0;
+  int closeWith = -1; double closeValue = 0;             /* only if La Abuela may wait: the close not taken yet */
   throwEach(h, card, left);
-  if (turn >= 1) {
+  if (turn >= 1 || t->rules[p].early) {
     double best = 99;
     for (int i = 0; i < 8; i++) if (cost(left[i]) < best) { best = cost(left[i]); pick = i; }
-    if (best <= 7) { *closes = 1; return card[pick]; }
+    if (best <= t->rules[p].closeMax) {
+      if (!waits || !plans(p) || best < 0 || turn >= TURNS - 1) { *closes = 1; return card[pick]; }
+      closeWith = pick;
+      closeValue = (best == 0 ? t->rules[p].cleanClose : best) - plan.othersIfIClose[turn];
+    }
   }
   int lastCard = t->reshuffles >= RESHUFFLES && t->deckSize / t->players <= 0;   /* no draw left: points now */
   Hand pool = unseen(t, p, h); double best = 1e9;
-  int planned = planning && !lastCard && turn < TURNS - 1;
+  if (lastCard && closeWith >= 0) { *closes = 1; return card[closeWith]; }
+  int planned = plans(p) && !lastCard && turn < TURNS - 1;
   for (int i = 0; i < 8; i++) {
     Hand rest = h & ~(1ull << card[i]);
     double v = lastCard ? cost(left[i]) : planned ? valueAfterDiscard(rest, turn, pool) : averageDraw(rest, pool);
     if (v < best - 1e-9 || (fabs(v - best) <= 1e-9 && pointsOfCard(card[i]) > pointsOfCard(card[pick]))) { best = v; pick = i; }
   }
+  if (closeWith >= 0 && closeValue <= best) { *closes = 1; return card[closeWith]; }
   if (samples && planned && pool) {
     int i = randomBelow(&samples->r, 3) ? pick : randomBelow(&samples->r, 8);
     takeSamples(samples, h & ~(1ull << card[i]), turn, pool, t->players);
@@ -379,13 +402,31 @@ static void layOff(Table *t) {
       }
     }
     t->final[p] = 0;
-    EACH_CARD(c, left[p]) t->final[p] += pointsOfCard(c);
+    EACH_CARD(c, left[p]) t->final[p] += pointsOfCard(c) == 10 ? t->rules[p].figure : pointsOfCard(c);
   }
 }
 
 static double offered[THREADS][2][NV];                   /* numbers seen on the pile, and expected by chance */
 
+/* You, with 5 of the 8 charms (6 and 7 are Round Trip and Second Look, which this program does not play) */
+static Rules withCharms(Random *r) {
+  int charm[8]; Rules mine = USUAL;
+  for (int i = 0; i < 8; i++) charm[i] = i;
+  shuffle(charm, 8, r);
+  for (int i = 0; i < 5; i++) switch (charm[i]) {
+    case 0: mine.closeMax = 10; break;
+    case 1: mine.cleanClose = -25; break;
+    case 2: mine.figure = 7; break;                      /* (only in what is left at the end, not in how you play) */
+    case 3: mine.freeClose = 7; break;
+    case 4: mine.penalty = 5; break;
+    case 5: mine.early = 1; break;
+  }
+  return mine;
+}
+
 static void playRound(Table *t, int start, Random *r, int thread, Sampler *samples) {
+  for (int p = 0; p < t->players; p++) t->rules[p] = rulesOf[p];
+  if (charmed) t->rules[1] = withCharms(r);
   int cards[CARDS], next = 0;
   for (int i = 0; i < CARDS; i++) cards[i] = i;
   shuffle(cards, CARDS, r);
@@ -427,8 +468,9 @@ static void playRound(Table *t, int start, Random *r, int thread, Sampler *sampl
   if (t->closer < 0) return;
   t->chinchon = isChinchon(t->hand[t->closer]);
   if (t->chinchon) t->final[t->closer] = -25;
-  else if (t->raw[t->closer] == 0) t->final[t->closer] = -10;   /* no laying off after a -10 close */
+  else if (t->raw[t->closer] == 0) t->final[t->closer] = t->rules[t->closer].cleanClose;   /* no laying off after a clean close */
   else layOff(t);
+  if (t->raw[t->closer] == t->rules[t->closer].freeClose) t->final[t->closer] = 0;
 }
 
 /* ---------------------------------------------------------
@@ -443,7 +485,7 @@ static void measureJob(int th) {
   for (long d = SHARE(ROUNDS, th); d < SHARE(ROUNDS, th + 1); d++) {
     Random r = { d * 7919 + 999 }; int start = d % players;
     playRound(&t, start, &r, th, NULL);
-    for (int p = 0; p < players; p++) {
+    for (int p = 0; p < (abuela ? 1 : players); p++) {   /* (the values are La Abuela's, so only what they see counts) */
       double others = 0;
       for (int q = 0; q < players; q++) if (q != p) others += t.final[q] / (players - 1);
       int order = (p - start + players) % players;
@@ -453,7 +495,7 @@ static void measureJob(int th) {
         int k = t.turns / players;
         if (k < TURNS && !t.chinchon) { seen[th].iClosed[k]++; seen[th].myVictims[k] += others; }
       } else if (t.closer >= 0) {
-        if (last >= 0 && last < TURNS) { seen[th].theyClosed[last]++; seen[th].theirPoints[last] += others; }
+        if (last >= 0 && last < TURNS) { seen[th].theyClosed[last]++; seen[th].theirPoints[last] += others - t.rules[t.closer].penalty; }
         if (!t.chinchon) { seen[th].raw += t.raw[p]; seen[th].final += t.final[p]; }
       }
     }
@@ -492,8 +534,17 @@ static void sampleJob(int th) {
 }
 
 int main(int argc, char **argv) {
-  if (argc != 6) { fprintf(stderr, "usage: solve <players> <others> <offer> <passes> <out>\n"); return 1; }
+  int bad = argc < 6;
+  for (int i = 6; i < argc; i++) {
+    if (!strcmp(argv[i], "--waits")) waits = 1;
+    else if (!strcmp(argv[i], "--abuela") && i + 1 < argc) { abuela = 1; charmed = !strcmp(argv[++i], "charms"); }
+    else bad = 1;
+  }
+  if (bad || (abuela && atoi(argv[1]) != 2)) {
+    fprintf(stderr, "usage: solve <players> <others> <offer> <passes> <out> [--abuela plain|charms] [--waits]\n"); return 1;
+  }
   players = atoi(argv[1]);
+  if (abuela) rulesOf[0] = ABUELA;
   double othersWeight = atof(argv[2]), offerPower = atof(argv[3]); int passes = atoi(argv[4]);
   setUp();
   value8 = malloc(sizeof(float) * hands8); beforeTurn = malloc(sizeof(float) * hands7);

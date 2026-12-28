@@ -5,7 +5,9 @@
    ---------------------------------------------------------
    Usage:  node tools/runbench.js <runs> [--jobs N] [options]
            node tools/runbench.js <deals> --charms [--jobs N] [options]
+           node tools/runbench.js <deals> --last planner,finish,... [--jobs N] [options]
      --jobs N        split the work over N processes (one per CPU core) to save time
+     --seed N        other shuffles, to check a result on deals it was not chosen on (default 0)
      --bot NAME      the strategy that plays your seat (default finish; any of STRATEGIES in ai.js)
      --prefer a,b,c  take the first of these charms that is on offer, instead of a random one
      --start N       begin the run with N random charms (default 0)
@@ -21,6 +23,9 @@
    same table on the same shuffles with and without the charm, next to as many other random charms
    as you would have by then, and compares the two (from table 2 on, since you have none at table 1).
 
+   The third form compares strategies in La Abuela's place: the last table, with 5 random charms for you,
+   on the same shuffles for each strategy. The differences are with the first one named.
+
    Every shuffle and every choice comes from seeded streams, so a command always prints the same.
    "se" is the standard error; a difference under about 2 x se is noise.
    The bot closes as soon as it can. A person who waits for a clean close when it pays gets more
@@ -29,14 +34,15 @@
 const { loadGame, playTurns, parseArgs, runSharded } = require("./harness");
 
 const MAX_ROUNDS = 300;       // a table longer than this counts as unfinished (should not happen)
-const SEED = 97531;           // base seed
 
 // ---- Command line ----
 const args = parseArgs(process.argv.slice(2), ["--charms"]);
 const COUNT = Number(args.positional[0] ?? 400);
 const JOBS = Number(args.option("--jobs") ?? 1);
+const SEED = 97531 + 1e7 * Number(args.option("--seed") ?? 0);     // base seed of all the streams
 const BOT = args.option("--bot") ?? "finish";
 const PREFER = (args.option("--prefer") ?? "").split(",").filter(Boolean);
+const LAST = (args.option("--last") ?? "").split(",").filter(Boolean);
 const START = Number(args.option("--start") ?? 0);
 // "scoreLimit=65,closeBonus=-15" -> { scoreLimit: 65, closeBonus: -15 }  (JSON.parse also reads true and false)
 const parseRules = text => Object.fromEntries((text ?? "").split(",").filter(Boolean)
@@ -54,7 +60,7 @@ function loadChecked() {
     const wrong = names.find(name => !(name in list));
     if (wrong) { console.error(`Unknown ${what} "${wrong}". Known: ${Object.keys(list).join(", ")}`); process.exit(1); }
   };
-  known([BOT], g.STRATEGIES, "strategy");
+  known([BOT, ...LAST], g.STRATEGIES, "strategy");
   known(PREFER, g.CHARMS, "charm");
   known([...Object.keys(YOU), ...Object.keys(RIVAL)], g.DEFAULT_RULES, "rule");
   return g;
@@ -75,8 +81,9 @@ function maybeRedraw(g, p, source) {
   s.phase = "draw";                             // (what playTurns goes on with)
 }
 
-// Play the table in g.state to its end. Returns { won, rounds }.
-function playTable(g) {
+// Play the table in g.state to its end, against the strategy `rival`. Returns { won, rounds, finished }.
+// `afterRound()` (optional) is called at the end of every round.
+function playTable(g, rival = g.state.cpuLevels[1], afterRound = () => {}) {
   const s = g.state;
   Object.assign(s.seatRules[0], YOU);
   Object.assign(s.seatRules[1], RIVAL);
@@ -84,7 +91,8 @@ function playTable(g) {
   let rounds = 0;
   while (!s.gameOver && rounds < MAX_ROUNDS) {
     rounds++;
-    playTurns(g, [BOT, s.cpuLevels[1]], (p, source) => maybeRedraw(g, p, source));
+    playTurns(g, [BOT, rival], (p, source) => maybeRedraw(g, p, source));
+    afterRound();
     if (!s.gameOver) { g.nextRound(); g.clearQueue(); }
   }
   return { won: s.winner === 0, rounds, finished: s.gameOver };
@@ -162,6 +170,30 @@ function charmsShard([k, n]) {
   return result;
 }
 
+function lastShard([k, n]) {
+  const g = loadChecked(), s = g.state;
+  // One row per strategy. `wins`: 1 or 0 for every deal, for La Abuela
+  const rows = LAST.map(id => ({ id, wins: [], rounds: 0, closes: 0, clean: 0 }));
+  let unfinished = 0;
+  for (let deal = k; deal < COUNT; deal += n) {
+    const charms = sample(g.charmIds(), g.RIVALS.length - 1, g.makeSeededRandom(SEED + 3e6 + deal));
+    for (const row of rows) {
+      seedAll(g, deal);
+      s.run = { id: "bench", seed: 0, table: g.RIVALS.length, phase: "playing", charms: [...charms], offer: null, helped: false };
+      g.dealTable();
+      const { won, rounds, finished } = playTable(g, row.id, () => {
+        if (s.roundResult.closer !== 1) return;
+        row.closes++;
+        if (g.closedPerfectly()) row.clean++;
+      });
+      if (!finished) unfinished++;
+      row.wins.push(won ? 0 : 1);
+      row.rounds += rounds;
+    }
+  }
+  return { rows, unfinished };
+}
+
 /* ---------------------------------------------------------
    Combining and reporting (the main process)
    --------------------------------------------------------- */
@@ -199,5 +231,21 @@ function reportCharms(parts, seconds) {
   }
 }
 
-if (args.has("--charms")) runSharded(JOBS, charmsShard, reportCharms);
+function reportLast(parts, seconds) {
+  console.log(`${COUNT} deals at table 6, ${setup()}, ${sum(parts.map(p => p.unfinished))} unfinished, ${seconds.toFixed(0)}s`);
+  const all = parts[0].rows.map((_, i) => parts.map(p => p.rows[i]));       // (per strategy, one row from every process)
+  const wins = all.map(rows => rows.flatMap(r => r.wins));
+  all.forEach((rows, i) => {
+    const total = field => sum(rows.map(r => r[field]));
+    const diffs = wins[i].map((w, d) => w - wins[0][d]), mean = sum(diffs) / diffs.length;
+    const se = Math.sqrt(sum(diffs.map(v => (v - mean) ** 2)) / (diffs.length - 1) / diffs.length);
+    console.log(`  ${rows[0].id.padEnd(20)} La Abuela wins ${percent(sum(wins[i]) / wins[i].length)}   ` +
+                (i ? `${mean < 0 ? "" : "+"}${(100 * mean).toFixed(1)} points, se ${(100 * se).toFixed(1)}   ` : " ".repeat(24)) +
+                `rounds ${(total("rounds") / wins[i].length).toFixed(1)}   closes ${percent(total("closes") / total("rounds"))}, ` +
+                `clean ${percent(total("clean") / total("rounds"))} of rounds`);
+  });
+}
+
+if (LAST.length) runSharded(JOBS, lastShard, reportLast);
+else if (args.has("--charms")) runSharded(JOBS, charmsShard, reportCharms);
 else runSharded(JOBS, runsShard, reportRuns);

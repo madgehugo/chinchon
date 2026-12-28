@@ -274,8 +274,14 @@ const PLANNER = {
   chinchonValue: 60,   // how much a Chinchón is worth, in points
 };
 
-// The table for a decision by a player now: the numbers for this deck and this many players
-const plannerTable = () => HAND_MODEL[DECK_SIZE].tables[activePlayers().length];
+// A planner is this section's code with one set of numbers. `planner` has those for
+// the usual rules; tools/train/abuela_bench.js tries others for La Abuela. `outlook` gathers what player p's planner decides by now:
+//   model   the network for this deck        table   its numbers for this many players
+//   rules   those of player p                cache   what is remembered of hands judged by this model
+const outlook = (planner, p) => {
+  const model = planner.models[DECK_SIZE];
+  return { model, table: model.tables[activePlayers().length], rules: rulesFor(p), cache: planner.cache };
+};
 // How many turns each player has had this round: 0 during the first lap
 const ownTurn = () => Math.floor(state.turns / activePlayers().length);
 // The values cover this many turns of a round. Rounds hardly ever last longer; planner then plays
@@ -293,8 +299,7 @@ function addRow(sums, row, factor = 1) {
 // swapping two suits never changes what a hand is worth. Layer 2 combines the results.
 // Between layers every negative number becomes 0 (a "ReLU"): that is what lets a network
 // describe more than straight lines.
-function computeSignals(hand, rules) {
-  const model = HAND_MODEL[DECK_SIZE];
+function computeSignals(hand, { model, rules }) {
   const shared = [...model.suitBias];                         // from the numbers held in any suit
   const perSuit = SUITS.map(() => shared.map(() => 0));       // from the numbers held in each suit
   for (const card of hand) {
@@ -315,15 +320,16 @@ function computeSignals(hand, rules) {
 
 // What the functions below need to know about a 7-card hand: { points, chinchon, signals }.
 // Remembered, as evalSummary does in rules.js: looking ahead meets the same hands over and over.
-// (The key holds the rules these facts depend on: see REMEMBERING EVALUATIONS in rules.js.)
-const plannerCache = new Map();
-function handFacts(hand, rules) {
+// (The key holds the rules these facts depend on: see REMEMBERING EVALUATIONS in rules.js. Each
+// planner remembers its own, because the signals come from its model.)
+function handFacts(hand, by) {
+  const { rules, cache } = by;
   const key = DECK_SIZE + " " + rulesKey(rules) + handKey(hand);
-  let facts = plannerCache.get(key);
+  let facts = cache.get(key);
   if (facts === undefined) {
-    facts = { points: pointsOf(hand, rules), chinchon: isSingleSuitRun(hand, rules), signals: computeSignals(hand, rules) };
-    if (plannerCache.size > 50000) plannerCache.clear();      // keep memory bounded
-    plannerCache.set(key, facts);
+    facts = { points: pointsOf(hand, rules), chinchon: isSingleSuitRun(hand, rules), signals: computeSignals(hand, by) };
+    if (cache.size > 50000) cache.clear();                    // keep memory bounded
+    cache.set(key, facts);
   }
   return facts;
 }
@@ -340,11 +346,12 @@ function handValue({ points, chinchon, signals }, turn, table) {
 }
 
 // The value of holding these 8 cards on own turn `turn`: the best I can do with them,
-// which is to close (by `rules`, mine) or to throw a card and play on
-function valueOfEight(hand8, turn, table, rules) {
+// which is to close (by my rules) or to throw a card and play on. `by`: see outlook()
+function valueOfEight(hand8, turn, by) {
+  const { table, rules } = by;
   let best = Infinity;
   for (let i = 0; i < hand8.length; i++) {
-    const facts = handFacts(hand8.filter((card, j) => j !== i), rules);
+    const facts = handFacts(hand8.filter((card, j) => j !== i), by);
     best = Math.min(best, handValue(facts, turn, table));
     // (turn 0 is the first lap, when closing is not allowed as a rule)
     if ((turn > 0 || rules.closeInFirstLap) && facts.points <= rules.maxUnmatchedToClose) {
@@ -359,9 +366,10 @@ function valueOfEight(hand8, turn, table, rules) {
 //   * nobody does: I see the card on the discard pile, and take it if it is better than an
 //     average card from the deck. offerOdds says how likely each number is to be there
 //     (players throw high cards more often).
-function valueAfterDiscard(hand7, turn, pool, table, rules) {
-  if (pool.length === 0) return handValue(handFacts(hand7, rules), turn, table);
-  const next = pool.map(card => valueOfEight([...hand7, card], turn + 1, table, rules));
+function valueAfterDiscard(hand7, turn, pool, by) {
+  const { table, rules } = by;
+  if (pool.length === 0) return handValue(handFacts(hand7, by), turn, table);
+  const next = pool.map(card => valueOfEight([...hand7, card], turn + 1, by));
   const fromDeck = next.reduce((a, b) => a + b, 0) / next.length;
   let sum = 0, odds = 0;
   pool.forEach((card, i) => {
@@ -377,31 +385,45 @@ function valueAfterDiscard(hand7, turn, pool, table, rules) {
 // (Its numbers assume that everyone plays by DEFAULT_RULES, apart from the score limit, which does
 // not matter to them. With other rules it still counts its own closes by its own rules (valueOfEight),
 // but its idea of how the round will end is a little off. In a run (run.js) La Abuela plays like
-// that: it was measured, and finish did no better in their place, see ROGUELIKE.md. If other rules
+// that: neither finish nor numbers for their own rules did better, see ROGUELIKE.md. If other rules
 // ever make planner play badly, HERE is where to hand over to another strategy: in the two `if`s
 // below that already hand over to finish. Then Medium, Suggest a move and the CPU playing for an
 // away player all follow. The check must look at every player still in, since the values weigh my
 // points against everyone else's.)
-STRATEGIES.planner = {
+const makePlanner = (models, { mayWait = false } = {}) => ({
+  models, mayWait,
+  cache: new Map(),
   ...STRATEGIES.finish,
   chooseSource(p) {
     const turn = ownTurn();
     if (state.discardPile.length === 0 || deckIsFinished() || turn >= PLANNED_TURNS) {
       return STRATEGIES.finish.chooseSource(p);
     }
-    const hand = state.hands[p], table = plannerTable(), rules = rulesFor(p);
+    const hand = state.hands[p], by = outlook(this, p);
     const pool = drawableCards(p, hand);
-    const drawn = pool.reduce((sum, card) => sum + valueOfEight([...hand, card], turn, table, rules), 0) / pool.length;
-    return valueOfEight([...hand, topDiscard()], turn, table, rules) < drawn ? "discard" : "deck";
+    const drawn = pool.reduce((sum, card) => sum + valueOfEight([...hand, card], turn, by), 0) / pool.length;
+    return valueOfEight([...hand, topDiscard()], turn, by) < drawn ? "discard" : "deck";
   },
   chooseDiscard(p) {
     const turn = ownTurn();
     if (drawsLeft(p) <= FINISH.lastDraws || turn >= PLANNED_TURNS) return STRATEGIES.finish.chooseDiscard(p);
-    const hand = state.hands[p], table = plannerTable(), pool = unseenCards(p, hand), rules = rulesFor(p);
-    const values = hand.map((_, i) => valueAfterDiscard(hand.filter((card, j) => j !== i), turn, pool, table, rules));
+    const values = this.discardValues(p, turn);
     return values.indexOf(Math.min(...values));
   },
-};
+  // What throwing each card and playing on is worth
+  discardValues(p, turn) {
+    const hand = state.hands[p], pool = unseenCards(p, hand), by = outlook(this, p);
+    return hand.map((_, i) => valueAfterDiscard(hand.filter((card, j) => j !== i), turn, pool, by));
+  },
+  chooseClose(p) {
+    const close = STRATEGIES.finish.chooseClose(p), turn = ownTurn();
+    if (!this.mayWait || close === null || drawsLeft(p) <= FINISH.lastDraws || turn >= PLANNED_TURNS) return close;
+    const { info } = cpuBestClose(p), { table } = outlook(this, p);
+    if (info.chinchon) return close;
+    return info.closerScore - table.othersIfIClose[turn] <= Math.min(...this.discardValues(p, turn)) ? close : null;
+  },
+});
+STRATEGIES.planner = makePlanner(HAND_MODEL);
 
 // ---- The levels ----
 

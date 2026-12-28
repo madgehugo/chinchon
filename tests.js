@@ -167,7 +167,8 @@ function runTestsAI() {
                                tables[n].output.every(row => row.length === mixBias.length + 2)), `${size}-card model: complete tables`);
     check([...suitWeights, ...numberWeights, ...mixWeights].flat().every(Number.isFinite), `${size}-card model: only numbers`);
   }
-  const table = plannerTable(), value = (hand, turn) => handValue(handFacts(hand, DEFAULT_RULES), turn, table);
+  const by = { ...outlook(STRATEGIES.planner, 1), rules: DEFAULT_RULES };
+  const value = (hand, turn) => handValue(handFacts(hand, by), turn, by.table);
   const strong = [1,2,3].map(v => c(v,"oros")).concat([6,7].map(v => c(v,"copas")), [c(2,"bastos"), c(7,"bastos")]);
   const weak   = [c(1,"oros"), c(4,"copas"), c(6,"bastos"), c(10,"espadas"), c(11,"oros"), c(12,"copas"), c(12,"bastos")];
   check([0, 2, 5].every(turn => value(strong, turn) < value(weak, turn)), "planner: a run and near-melds beat loose high cards");
