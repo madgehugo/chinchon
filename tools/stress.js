@@ -36,7 +36,7 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, charmGames: 0, redraws: 0, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
+  const stats = { games: 0, charmGames: 0, charmMoves: {}, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
@@ -78,10 +78,15 @@ for (const size of [40, 48]) {
         if (state.layoffMode === "none" || p === rr.closer || g.closedPerfectly()) fail("laid off when not allowed", p);
       }
       // (and what the closer's rules make them pay: nothing after a Chinchón or when nobody closed)
-      const penalty = rr.closer === null || rr.chinchon || p === rr.closer ? 0 : g.rulesFor(rr.closer).closePenalty;
+      const paying = rr.closer !== null && !rr.chinchon && p !== rr.closer;
+      const penalty = paying ? g.rulesFor(rr.closer).closePenalty : 0;
       if (d.penalty !== penalty) fail("wrong penalty", p, d.penalty, penalty);
       if (penalty) stats.penalties++;
-      if (p !== rr.closer && rr.points[p] !== d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty) fail("lay-off points", p);
+      // (then what their own rules spare them, and what the round counts)
+      const left = d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty;
+      const spared = paying ? Math.max(0, left - rules.shield) : left;
+      if (p !== rr.closer && rr.points[p] !== spared * (rr.chinchon ? 1 : state.stakes)) fail("lay-off points", p);
+      if (!rules.takesLayoffs && d.melds.some(m => m.laid.length)) fail("laid off onto melds that take none", p);
     });
   };
 
@@ -96,23 +101,32 @@ for (const size of [40, 48]) {
     }
     const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0);
     if (left > rules.maxUnmatchedToClose) fail("closed with too many points", closer, left);
-    if (points[closer] !== (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? 0 : left)) fail("closer's score", closer, points[closer]);
+    const score = (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? 0 : left) - rules.closeDiscount;
+    if (points[closer] !== score * state.stakes) fail("closer's score", closer, points[closer]);
   };
 
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const human = p => state.seats[p] === "human";
-  // Put the card back that you just drew, if your rules allow it: one card changes, and it cannot be undone
-  const tryRedraw = (p) => {
-    const allowed = g.mayRedraw(p), before = JSON.stringify(g.snapshotGame()), old = state.lastDrawn;
-    g.runAction(p, "redraw", []);
-    if (!allowed) {
-      if (JSON.stringify(g.snapshotGame()) !== before) fail("a redraw that is not allowed changed the game", p);
+  // Try one of the moves that charms allow (CHARM_MOVES in run.js), at random. If your rules do not allow
+  // it now, nothing may change; if they do, no card is lost, and it cannot be undone.
+  const tryCharm = (p) => {
+    const name = pick(Object.keys(g.CHARM_MOVES)), allowed = g.mayPlayCharm(p, name);
+    const before = JSON.stringify(g.snapshotGame()), size = state.hands[p].length;
+    const args = { swap: () => [g.cardKey(pick(state.hands[p]))], steal: () => [g.cardKey(pick(state.hands[p]))],
+                   dig: () => [state.discardPile.length ? g.cardKey(pick(state.discardPile)) : "o1"] }[name];
+    g.runAction(p, name, args ? args() : []);
+    if (JSON.stringify(g.snapshotGame()) === before) {
+      if (allowed && name !== "dig") fail("a charm did nothing", name);       // (a discard out of reach is refused)
       return;
     }
-    if (state.drawPile[0] !== old || state.lastDrawn === old || !state.hands[p].includes(state.lastDrawn)) fail("the redraw went wrong", p);
-    if (state.redrawsUsed[p] > g.rulesFor(p).redraws) fail("too many redraws", p);
-    if (n1 && g.undoStep(true)) fail("a redraw can be undone");
-    stats.redraws++;
+    if (!allowed) fail("a charm that is not allowed changed the game", name, p);
+    if (state.charmsUsed[p][name] > g.rulesFor(p)[g.CHARM_MOVES[name].rule]) fail("a charm used too often", name, p);
+    if (state.hands[p].length !== size + (name === "dig" ? 1 : 0)) fail("a charm changed the size of the hand", name);
+    if (state.hands.some((hand, q) => q !== p && hand.length > 7)) fail("a charm left somebody with too many cards", name);
+    if (state.known.some((cards, q) => cards.some(c => !state.hands[q].includes(c)))) fail("a known card is not in that hand", name);
+    if (n1 && g.undoStep(true)) fail("a charm can be undone", name);
+    audit(name);
+    stats.charmMoves[name] = (stats.charmMoves[name] ?? 0) + 1;
   };
   // A move that is not allowed must change nothing: try one for a player whose turn it is not
   const tryRefused = (label) => {
@@ -205,8 +219,9 @@ for (const size of [40, 48]) {
           if (Math.random() < 0.05) roundTrip("the rival plays");
           if (!settle()) break;
         } else {
+          while (Math.random() < 0.7) tryCharm(0);
           if (state.phase === "draw") g.playHere("draw", [Math.random() < 0.5 ? "deck" : "discard"]);
-          if (Math.random() < 0.3) tryRedraw(0);
+          if (Math.random() < 0.3) tryCharm(0);
           if (Math.random() < 0.05) roundTrip("your turn");
           if (g.undoStep(false) || g.undoStep(true)) fail("Undo in a run");
           if (state.phase === "discard") {
@@ -269,10 +284,11 @@ for (const size of [40, 48]) {
         if (p !== 0 && Math.random() < 0.05) { g.seatAway(p); stats.aways++; continue; }
         if (Math.random() < 0.05 && tryUndo("your turn")) continue;
         // (an undo may bring you back to the second half of your turn: then there is nothing to draw)
+        while (Math.random() < 0.5) tryCharm(p);
         if (state.phase === "draw") play(p, "draw", [Math.random() < 0.5 ? "deck" : "discard"]);
         audit("draw");
         if (Math.random() < 0.05 && tryUndo("after your draw")) continue;
-        if (Math.random() < 0.3) { tryRedraw(p); audit("redraw"); }
+        while (Math.random() < 0.5) tryCharm(p);
         if (Math.random() < 0.05) { roundTrip("your discard"); audit("restore"); }
         if (state.phase === "discard" && state.currentPlayer === p) {
           if (Math.random() < 0.3) {

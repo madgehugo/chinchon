@@ -230,7 +230,7 @@ function achievementItem(a, when, count, group = "ach") {
   };
   add("ach-icon", a.icon).setAttribute("aria-hidden", "true");
   add("ach-name", achName(a, group));
-  add("ach-desc", t(`${group}.${a.id}.desc`));
+  add("ach-desc", t(`${group}.${a.id}.desc`, { goal: a.goal }));
   add("ach-state", when ? achDate(when)
                  : a.goal > 1 ? t("ach.progress", { n: count, goal: a.goal })
                  : t("ach.locked"));

@@ -36,7 +36,7 @@
        hand_values.js numbers the hard CPUs judge their hands by (generated)
        ai.js      the CPU players
        game.js    game state, turns, rounds and scoring
-       run.js     the mode "Abuela Takes No Prisoners": its rivals, its charms and the run (no screens yet)
+       run.js     the mode "Abuela Takes No Prisoners": its rivals, its charms and the run
        net.js     where your moves go: into the game, or to the online server
        tests.js   self-tests for the rules (results appear in the console)
        sound.js   sound effects, made in code (Web Audio)
@@ -101,7 +101,7 @@
       <!-- Two lines: what it does, and to which game or room -->
       <button id="home-room" class="home-wide" hidden><span class="home-main"></span><span class="home-sub"></span></button>
       <button id="home-continue" class="home-wide" hidden><span class="home-main" data-i18n="home.continue">Continue</span><span class="home-sub"></span></button>
-      <!-- The same for a run (only with ?run in the address). renderMenu puts the latest of the two first. -->
+      <!-- The same for a run. renderMenu puts the latest of the two first. -->
       <button id="home-continue-run" class="home-wide" hidden><span class="home-main" data-i18n="home.continue">Continue</span><span class="home-sub"></span></button>
       <button id="home-new" class="home-wide" data-i18n="btn.newGame">New game</button>
       <button id="home-friends" class="secondary" data-i18n="online.top">Play with friends</button>
@@ -110,7 +110,7 @@
       <button id="home-help" class="quiet" data-i18n="btn.help">Help</button>
     </div>
   </div>
-  <!-- New game with ?run in the address: which game? (Without it, straight to #home-classic.) -->
+  <!-- New game: which of the two? -->
   <div id="home-modes" class="home-step" hidden>
     <button class="home-back quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
     <h2 id="home-modes-heading" tabindex="-1" data-i18n="btn.newGame">New game</h2>
@@ -151,6 +151,8 @@
   <div id="run-box">
     <p id="run-table"></p>
     <h2 id="run-heading" tabindex="-1"></h2>
+    <!-- What the rival says. <q> is a quotation: the browser adds the quotation marks of the page's language -->
+    <p id="run-quote" class="rival-line" hidden><q></q></p>
     <p id="run-line"></p>
     <p id="run-rule" class="home-note" hidden></p>
     <div id="run-offer" hidden></div>
@@ -243,8 +245,8 @@
   <button id="skip-btn" class="secondary" data-i18n="btn.skip" hidden>Skip to the end</button>
   <!-- On a phone only the arrow shows (style.css), hence the name in aria-label too -->
   <button id="undo-btn" class="secondary icon" data-i18n-title="btn.undo" data-i18n-aria="btn.undo" title="Undo" aria-label="Undo" disabled><svg class="ui-icon" aria-hidden="true"><use href="#ico-undo"/></svg><span data-i18n="btn.undo">Undo</span></button>
-  <!-- Only in a run, with the charm Second Look: put the card you just drew back and draw again (ui_run.js) -->
-  <button id="redraw-btn" class="secondary icon" data-i18n-title="charm.secondLook.name" data-i18n-aria="charm.secondLook.name" title="Second Look" aria-label="Second Look" hidden disabled><span class="btn-emoji" aria-hidden="true">👀</span><span class="btn-word" data-i18n="charm.secondLook.name">Second Look</span></button>
+  <!-- Only in a run: a button for each charm of yours that is a move, such as Second Look (made by ui_run.js) -->
+  <div id="charm-btns" hidden></div>
   <!-- Online only: opens #react-picker, a row of emoji to send the table (REACTIONS in i18n.js) -->
   <button id="react-btn" class="secondary icon" aria-expanded="false" aria-controls="react-picker" data-i18n-title="online.react" data-i18n-aria="online.react" title="Send a reaction" aria-label="Send a reaction" hidden><span aria-hidden="true">😊</span></button>
 </div>
@@ -543,7 +545,7 @@
     </div>
     <div id="scoreboard"></div>
     <!-- Your record over many games on this device, by CPU level (renderRecord in ui.js) -->
-    <!-- (the mode headings only show when both modes do: on the title screen, with ?run; see ui_run.js) -->
+    <!-- (the mode headings only show when both modes do: on the title screen; see ui_run.js) -->
     <h3 id="records-classic" class="records-mode" data-i18n="mode.classic" hidden>Classic</h3>
     <section id="record" aria-labelledby="record-title">
       <h3 id="record-title" data-i18n="stats.title">Your record</h3>
@@ -629,6 +631,16 @@
     <h2 id="run-info-rival"></h2>
     <p id="run-info-rule"></p>
     <div class="panel-buttons"><button id="run-info-close" data-i18n="btn.closeHelp">Close</button></div>
+  </div>
+</div>
+
+<!-- In a run, with the charm Rummage: the last few discards, to take one of (renderDig in ui_run.js) -->
+<div id="dig" class="overlay" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dig-title">
+    <h2 id="dig-title" data-i18n="charm.rummage.name">Rummage</h2>
+    <p data-i18n="charm.digAsk">Which of these do you take?</p>
+    <div id="dig-cards"></div>
+    <div class="panel-buttons"><button id="dig-cancel" class="secondary" data-i18n="charm.cancel">Cancel</button></div>
   </div>
 </div>
 
@@ -723,12 +735,12 @@
         <li data-i18n="help.scores.li5"></li>
       </ul>
     </details>
-    <!-- Only with ?run in the address (renderRun in ui_run.js) -->
-    <details id="help-run" hidden><summary data-i18n="mode.run"></summary>
+    <details id="help-run"><summary data-i18n="mode.run"></summary>
       <p data-i18n="help.run.p"></p>
       <ul>
         <li data-i18n="help.run.li1"></li>
         <li data-i18n="help.run.li2"></li>
+        <li data-i18n="help.run.li5"></li>
         <li data-i18n="help.run.li3"></li>
         <li data-i18n="help.run.li4"></li>
       </ul>

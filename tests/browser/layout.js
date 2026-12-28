@@ -66,15 +66,16 @@ function measure() {
   for (const b of boxes) {
     if (b.left < table.left || b.right > table.right || b.top < table.top || b.bottom > table.bottom) problems.push(`${b.name} off the table`);
   }
-  for (const id of ['sort-btn', 'close-btn', 'undo-btn', 'redraw-btn', 'next-btn', 'results-btn', 'skip-btn']) {
-    if (document.getElementById(id).hidden) continue;            // (Undo in the tutorial and in a run; Second Look anywhere else; Skip until you are out)
+  const charmButtons = [...document.querySelectorAll('#charm-btns button')].map(el => el.id);
+  for (const id of ['sort-btn', 'close-btn', 'undo-btn', ...charmButtons, 'next-btn', 'results-btn', 'skip-btn']) {
     const r = document.getElementById(id).getBoundingClientRect();
+    if (r.width === 0) continue;       // hidden (Undo in the tutorial and in a run, the charms anywhere else, Skip until you are out)
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) problems.push(`${id} off the screen`);
     if (r.left < table.right && r.right > table.left && r.top < table.bottom && r.bottom > table.top) problems.push(`${id} over the table`);
   }
   if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problems.push('scrolls sideways');
-  // Sort and Close stay where they are when Undo (in a run: Second Look) turns on or off
-  const undo = document.getElementById(state.run ? 'redraw-btn' : 'undo-btn'), wasOff = undo.disabled;
+  // Sort and Close stay where they are when Undo (in a run: the button of a charm) turns on or off
+  const undo = document.querySelector(state.run ? '#charm-btns button:not([hidden])' : '#undo-btn'), wasOff = undo.disabled;
   const places = off => { undo.disabled = off; return ['sort-btn', 'close-btn'].map(id => {
     const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join(); };
   if (places(true) !== places(false)) problems.push(`${undo.id} moves the other buttons`);
@@ -130,9 +131,9 @@ function measureHome(step) {
       found[lang].push(...await homeProblems(lang, 'back'));
       await page.evaluate(() => { online.code = 'WXYZ'; online.resting = true; render(); });      // (nothing is really connected)
       found[lang].push(...await homeProblems(lang, 'room'));
-      await page.evaluate(() => { online.code = null; online.resting = false; showStep('classic'); });
+      await page.evaluate(() => { online.code = null; online.resting = false; home.optionsOpen = false; showStep('classic'); });
       found[lang].push(...await homeProblems(lang, 'classic', 'classic'));
-      await page.evaluate(() => { homeBack(); });
+      await page.evaluate(() => { homeBack(); homeBack(); });
       report(lang, found[lang]);
     }
     await page.evaluate(() => startClassic());
@@ -199,20 +200,43 @@ function measureHome(step) {
         await look(moment, null, `() => { state.run.phase = 'playing'; (${setUp})(); }`);
       }
       await page.evaluate(() => { state.hands[0].length = 7; state.lastDrawn = null; });      // (as before MOMENTS.discard)
+      // The charms that are moves: two of them, and five with the longest names; and the panel of Rummage
+      for (const charms of [['freshHand', 'stickyFingers'], ['stickyFingers', 'switcheroo', 'rummage', 'secondLook', 'peephole']]) {
+        await look(`moves${charms.length}`, null, `() => {
+          const own = state.seatRules[0], had = state.run.charms;
+          state.run.charms = ${JSON.stringify(charms)};
+          state.seatRules = runRules(state.run.charms, currentRival());
+          state.phase = 'draw'; state.stakes = 2; state.skipNext = true;
+          setStatus(msg('msg.asleep', { who: 1 }), msg('msg.turn', { who: 0 }));
+        }`);
+      }
+      await page.evaluate(() => {
+        state.discardPile.push(...state.drawPile.splice(0, 6)); runView.digging = true; render();
+      });
+      problems.push(...await page.evaluate(() => {
+        const panel = document.querySelector('#dig .panel').getBoundingClientRect();
+        return panel.top < 0 || panel.bottom > innerHeight || panel.left < 0 || panel.right > innerWidth ? ['the Rummage panel does not fit'] : [];
+      }));
+      await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-run-dig.png`) });
+      await page.evaluate(() => {
+        runView.digging = false; state.drawPile.push(...state.discardPile.splice(1)); state.stakes = 1; state.skipNext = false;
+        state.run.charms = ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep', 'secondLook'];
+        state.seatRules = runRules(state.run.charms, currentRival());
+      });
       // (table 5 has the fullest choice: four charms owned, three on offer)
       await look('charm', 'run', () => {
-        Object.assign(state.run, { phase: 'charm', table: 5, charms: state.run.charms.slice(0, 4), offer: ['openDoor', 'secondLook', 'roundTrip'] });
+        Object.assign(state.run, { phase: 'charm', table: 5, charms: state.run.charms.slice(0, 4), offer: ['stickyFingers', 'freshHand', 'ordago'] });      // (the longest texts)
         state.roundResult = { closer: null, chinchon: false };     // (how the last round ended: the achievements look at it)
         runView.movedOn = true;
       });
       await look('lost', 'run', () => {
-        Object.assign(state.run, { phase: 'lost', table: 6, charms: [...state.run.charms, 'secondLook'], offer: null });
+        Object.assign(state.run, { phase: 'lost', table: 6, charms: [...state.run.charms.slice(0, 4), 'secondLook'], offer: null });
       });
       await page.evaluate(() => { runView.movedOn = false; state.run.phase = 'rival'; state.roundResult = null; });
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, a run${problems.length ? ': ' + problems.join('; ') : ''}`);
     }
-    // ...and the steps of the title screen that only show with ?run in the address
-    await page.goto(`${GAME_URL}?run`);
+    // ...and the title screen with a run to continue, and its other steps
+    await page.goto(GAME_URL);
     for (const lang of ['en', 'es']) {
       const problems = [];
       await page.evaluate(() => { closeHome(); newRun(1); startTable(); leaveTable(); });

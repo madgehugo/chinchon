@@ -48,10 +48,11 @@ function viewFor(state, me, deckSize) {
   // The gold dot on the card you just drew: only for the player who drew it
   const mine = state.lastDrawn && state.hands[me].includes(state.lastDrawn);
   view.lastDrawn = mine ? copy(state.lastDrawn) : null;
+  // (state.peeking says that somebody is looking at the next card, not which one it is, and is never set online)
 
   // ---- 2. Renumber the seats so that this player is seat 0 ----
   // (state.rules needs nothing: the same for the whole table, no seat numbers, no secrets)
-  for (const key of ["hands", "totals", "inGame", "outRound", "roundPoints", "reentries", "known", "seats", "names", "ready", "redrawsUsed"]) {
+  for (const key of ["hands", "totals", "inGame", "outRound", "roundPoints", "reentries", "known", "seats", "names", "ready", "charmsUsed"]) {
     view[key] = turn(view[key]);
   }
   if (view.seatRules) view.seatRules = turn(view.seatRules);     // (never set online: rules per seat are for runs)

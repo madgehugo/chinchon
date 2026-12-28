@@ -37,13 +37,14 @@ const cpu1Closes = page => page.evaluate(() => {
 });
 
 // Open the game and sit down at the table, the way a player does: the page opens on the title
-// screen (ui_home.js), and New game there leads to a new Classic game.
+// screen (ui_home.js), and New game there, then Classic, leads to a new game.
 async function openTable(page, url = GAME_URL) {
   await page.goto(url);
   await newGameFromTitle(page);
 }
 async function newGameFromTitle(page) {
   await page.click('#home-new');
+  await page.click('#mode-classic');
   await page.click('#home-start');
 }
 // Load the page again and go on with the game that was on the table

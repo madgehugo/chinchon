@@ -227,6 +227,8 @@ function renderHand(playerIndex) {
   // ...and when a card you take completes a new meld, its cards glow once (see glowMelds)
   const newMeld = playerIndex === 0 && meldGrew();
 
+  const giving = playerIndex === 0 ? givingFor() : null;   // (ui_run.js) choosing a card to give away, for a charm
+
   // How many cards are in the hand: style.css uses it to spread your hand over the
   // available width (less overlap when there is room, more when there is not)
   container.style.setProperty("--hand-n", state.hands[playerIndex].length);
@@ -252,6 +254,9 @@ function renderHand(playerIndex) {
       } else {
         el.classList.add("dimmed");                          // this discard is not a legal close
       }
+    } else if (giving) {
+      el.classList.add("clickable");
+      onTap = () => { discardFrom = el.getBoundingClientRect(); giveCard(card); };
     } else if (canDiscard) {
       el.classList.add("clickable");                         // CSS highlights it
       onTap = () => { discardFrom = el.getBoundingClientRect(); act("discard", cardKey(card)); };
@@ -485,9 +490,11 @@ function renderPiles() {
   drawSlot.innerHTML = "";
   discardSlot.innerHTML = "";
 
-  // Draw pile: show a face-down card if any remain, else an empty outline
+  // Draw pile: show a face-down card if any remain, else an empty outline. (The charm Peephole of a run
+  // turns the top card up, for you, until you have drawn.)
   if (state.drawPile.length > 0) {
-    drawSlot.appendChild(createCardElement(null, false));
+    const peek = state.peeking && state.currentPlayer === 0;
+    drawSlot.appendChild(createCardElement(peek ? state.drawPile[state.drawPile.length - 1] : null, peek));
   } else {
     drawSlot.innerHTML = '<div class="pile-empty"></div>';
   }
@@ -580,9 +587,11 @@ function renderTurnIndicator() {
                 : state.seats[p] === "away" ? t("seat.away") : "";
     const level = state.run ? seatRunHtml(p)               // (ui_run.js) in a run: your charms, the rival's rule
                 : under ? `<span class="seat-level">${under}</span>` : "";
+    // (a run: the rival is going to miss a turn, thanks to the charm Siesta)
+    const asleep = state.skipNext && state.phase !== "roundOver" && p === nextActivePlayer(state.currentPlayer);
     label.innerHTML =
       `<span class="avatar suit-${SUITS[p]}">${decorIcon(SUITS[p])}</span>` +
-      `<span class="seat-text"><span class="seat-who">${escapeHtml(playerName(p))}</span>${level}</span>` +
+      `<span class="seat-text"><span class="seat-who">${escapeHtml(playerName(p))}${asleep ? "\u00a0💤" : ""}</span>${level}</span>` +
       `<span class="score-badge">${state.totals[p]}</span>` +
       (state.inGame[p] ? "" : `<span class="seat-out">${t("board.out")}</span>`);
     label.setAttribute("aria-label", t("seat.score", { name: playerName(p), n: state.totals[p] }) +
@@ -706,7 +715,8 @@ function renderScoreboard() {
              :                                  "roundOf";
   const heading = t(`board.${kind}`, vars);
   document.getElementById("round-chip").textContent =
-    state.run ? t("top.run", { table: state.run.table, n: state.round }) : t(`top.${kind}`, vars);
+    state.run ? t("top.run", { table: state.run.table, n: state.round }) + (state.stakes > 1 ? ` · ×${state.stakes}` : "")
+              : t(`top.${kind}`, vars);
   document.getElementById("scoreboard").innerHTML =
     `<b>${heading}</b>` +
     `<table><tr><th>${t("board.player")}</th><th>${t("board.total")}</th>` +
@@ -748,7 +758,7 @@ function renderControls() {
   document.getElementById("undo-btn").hidden = roundOver || !undoOffered() || skip;
   document.getElementById("undo-btn").disabled = !undoStep(practiceOn) || undoQuestionOpen();
   document.getElementById("undo-ask").hidden = !undoQuestionOpen();
-  renderRedraw();                     // (ui_run.js) in a run, Second Look has Undo's place
+  renderCharmButtons();               // (ui_run.js) in a run, the charms that are moves of yours have Undo's place
 
   // Re-entry question, shown only while you are out and must choose
   // (while the results panel is open, it asks the question itself)
@@ -953,9 +963,8 @@ function resultRow(d) {
   head.innerHTML = `<b>${escapeHtml(name)}</b>${badges}` +
                    `<span class="res-pts${d.points < 0 || d.chinchon ? " good" : ""}">${pts}</span>` +
                    `<span class="res-total">${total}</span>` +
-                   // (only in a run: points that the closer's charm or special rule adds)
-                   (d.penalty ? `<span class="res-extra">${t(whoKey("res.penalty", state.roundResult.closer),
-                                                            { n: d.penalty, who: state.roundResult.closer })}</span>` : "");
+                   // (only in a run: what charms and special rules did to the points; ui_run.js)
+                   (state.run ? pointNotes(d).map(note => `<span class="res-extra">${note}</span>`).join("") : "");
 
   const cards = document.createElement("div");
   cards.className = "res-cards";
@@ -1055,6 +1064,7 @@ function renderGameOverBanner() {
   banner.innerHTML =
     `${pips}<div class="banner-label">${label}</div>` +
     `<div class="banner-win">${escapeHtml(won)}</div>` +
+    (state.run ? `<p class="rival-line"><q>${rivalLine(state.winner === 0 ? "loses" : "wins")}</q></p>` : "") +   // (ui_run.js)
     `<div class="banner-label">${t("res.standings")}</div><ol class="standings">${rows}</ol>` +
     (tally ? `<div class="banner-tally">${escapeHtml(t("online.tally", { tally }))}</div>` : "");
 }
@@ -1117,12 +1127,13 @@ function statusText(m) {
 // The toast messages are left out of the status line, which says "CPU 1 is playing..."
 // instead while the toast shows what that CPU drew. After your own draw it says "discard",
 // or "discard or close" when you may close (the Close button lights up then too). In closing
-// mode (toggleClosing) it asks for the card to close with.
+// mode (toggleClosing) it asks for the card to close with, and for some charms of a run for a card to give away.
 function renderStatus() {
   let shown = state.status.filter(m => !isToast(m));
   if (shown.length === 0 && state.status.length > 0) shown = [msg("msg.turn", { who: state.currentPlayer })];
   if (mayClose()) shown = shown.map(m => TOAST_KEYS.includes(m.key) ? msg("msg.discardOrClose") : m);
   if (state.closing) shown = [msg("msg.closing")];
+  if (givingFor()) shown = [msg("charm.giveAsk")];                 // (ui_run.js)
   document.getElementById("status").textContent = shown.map(statusText).join(" ");
 }
 
@@ -1183,11 +1194,13 @@ function closeTopPanel() {
   else if (state.showSettings) setSettingsOpen(false);
   else if (state.showScores) setScoresOpen(false);
   else if (runView.infoOpen) setRunInfoOpen(false);   // (ui_run.js)
+  else if (runView.digging) setDigOpen(false);
   else if (home.open) return homeBack();              // (ui_home.js)
   else if (runScreenOpen()) return false;             // (nothing to close there; the results are behind it)
   else if (state.showResults) setResultsOpen(false);
   else if (leaveAsked) askToLeave(false);             // (ui_home.js)
   else if (undoQuestionOpen()) answerUndo(false);
+  else if (givingFor()) pressCharm(givingFor());      // (no card to give away after all)
   else return false;
   return true;
 }
@@ -1699,10 +1712,11 @@ document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ")) return;
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
-  if (home.open || runScreenOpen() || runView.infoOpen || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
+  if (home.open || runScreenOpen() || runView.infoOpen || runView.digging || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
   if (key >= "1" && key <= "9" && key.length === 1) {
     const index = Number(key) - 1;
     const el = document.querySelectorAll("#hand-0 .card")[index];
+    if (el && givingFor()) { discardFrom = el.getBoundingClientRect(); giveCard(state.hands[0][index]); return; }   // (a charm; ui_run.js)
     if (!el || state.currentPlayer !== 0 || state.phase !== "discard") return;
     if (state.closing && !closeOptions(0).some(o => o.index === index)) return;
     discardFrom = el.getBoundingClientRect();        // so the card slides from where it was

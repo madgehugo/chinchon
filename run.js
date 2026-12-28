@@ -8,7 +8,8 @@
    A charm is nothing but a change to YOUR rules (DEFAULT_RULES in rules.js), and a rival's
    special rule a change to THEIRS. So everything here is data: runRules() turns it into one set
    of rules per seat, for state.seatRules, and the rest of the game only ever asks rulesFor(p).
-   Like game.js, this file never touches the page.
+   Some of those rules allow a move that nobody else has, such as looking at the next card. Those
+   moves are in section 3. Like game.js, this file never touches the page.
 
    Where a run has got to is state.run (section 2), so it is saved with the table in progress and
    the two can never disagree. What a run counts for is in run_record.js, and its screens are in
@@ -36,7 +37,20 @@ const CHARMS = {
   luckySeven:   { freeClosePoints: 7 },         // closing on exactly 7 unmatched points scores 0
   heavyHand:    { closePenalty: 5 },            // when you close, your rival gets 5 extra points
   earlyBird:    { closeInFirstLap: true },      // you may close in the first lap of a round
-  secondLook:   { redraws: 1 },                 // once per round, put a deck card back and draw again
+  umbrella:     { shield: 3 },                  // when your rival closes, you score 3 points fewer
+  tipJar:       { closeDiscount: 5 },           // every close of yours scores 5 points fewer
+  handsOff:     { takesLayoffs: false },        // your rival may not lay off onto your melds
+  headStart:    { startPoints: -10 },           // you start every table with -10 points
+  littleChinchon: { chinchonLength: 6 },        // six in a row are a Chinchón too
+  // These allow a move of their own, so many times per round (section 3)
+  secondLook:   { redraws: 1 },                 // put a deck card back and draw again
+  peephole:     { peeks: 2 },                   // look at the next card of the draw pile (twice per round)
+  switcheroo:   { swaps: 1 },                   // swap a card for the top discard, before you draw
+  rummage:      { digs: 1 },                    // take one of the last few discards, not only the top one
+  stickyFingers: { steals: 1 },                 // swap a card for a random one of your rival's, before you draw
+  siesta:       { siestas: 1 },                 // your rival misses a turn
+  freshHand:    { newHands: 1 },                // swap all seven cards on your first turn
+  ordago:       { ordagos: 1 },                 // make the round count double, before you draw
 };
 const charmIds = () => Object.keys(CHARMS);
 
@@ -164,4 +178,152 @@ function isValidRun(run) {
          Number.isInteger(run.table) && run.table >= 1 && run.table <= RIVALS.length &&
          RUN_PHASES.includes(run.phase) && known(run.charms) &&
          (run.phase === "charm" ? known(run.offer) && run.offer.length > 0 : run.offer === null);
+}
+
+/* ---------------------------------------------------------
+   3. THE MOVES THAT CHARMS ALLOW
+   ---------------------------------------------------------
+   Eight charms let you do something that is not in the usual rules, once or twice per round. Each move here
+   is one of the ACTIONS (game.js) under the same name, and has
+     rule   the rule that says how often per round a player may make it (0 in DEFAULT_RULES, so in a
+            Classic or an online game it is always refused)
+     ready  is this the moment for it? (asked only on player p's own turn, before the round is over)
+     play   makes the move: changes `state` and returns the messages for the status line (none: it
+            stays as it is), or false if `key` names a card that will not do, and then nothing has changed
+   What has been used this round is in state.charmsUsed. None of these can be undone.
+   --------------------------------------------------------- */
+const DIG_DEPTH = 5;                            // Rummage reaches this many discards deep, the top one included
+
+const drawing = () => state.phase === "draw";
+// Is it player p's first turn of the round, before they draw?
+const onFirstTurn = () => drawing() && state.turns < activePlayers().length;
+// The discards that Rummage can reach, the top one last
+const diggableCards = () => state.discardPile.slice(-DIG_DEPTH);
+
+const CHARM_MOVES = {
+  // Second Look: put the deck card you just drew at the bottom of the pile and draw again. (Not when the
+  // pile is empty now: the same card would be the very next one to come up.)
+  redraw: {
+    rule: "redraws",
+    ready: p => state.phase === "discard" && state.lastDrawn !== null && state.drawPile.length > 0 &&
+                !state.known[p].includes(state.lastDrawn),       // (everyone saw it: it did not come from the deck)
+    play(p) {
+      const hand = state.hands[p];
+      hand.splice(hand.indexOf(state.lastDrawn), 1);
+      state.drawPile.unshift(state.lastDrawn);                   // (unshift adds at the front, and the top of the pile is the end)
+      state.lastDrawn = drawCard(p, "deck");
+      return [drewMessage(p, "deck", state.lastDrawn)];
+    },
+  },
+
+  // Peephole: the next card of the draw pile lies face up until you have drawn
+  peek: {
+    rule: "peeks",
+    ready: () => drawing() && !state.peeking && state.drawPile.length > 0,
+    play() {
+      state.peeking = true;
+      return [];
+    },
+  },
+
+  // The Switcheroo: give one of your cards for the top discard, and then play your turn as usual
+  swap: {
+    rule: "swaps",
+    ready: () => drawing() && state.discardPile.length > 0,
+    play(p, key) {
+      const index = indexOfKey(p, key);
+      if (index < 0) return false;
+      drawCard(p, "discard");                                    // (it goes to the end of your hand, so `index` still holds)
+      discardCard(p, index);
+      return [];
+    },
+  },
+
+  // Rummage: take a discard from under the top one. (The top one itself is an ordinary draw.)
+  dig: {
+    rule: "digs",
+    ready: () => drawing() && state.discardPile.length > 1,
+    play(p, key) {
+      const card = diggableCards().slice(0, -1).find(c => cardKey(c) === key);
+      if (!card) return false;
+      state.discardPile.splice(state.discardPile.indexOf(card), 1);
+      state.hands[p].push(card);
+      state.known[p].push(card);                                 // everyone saw you take it
+      holdDrawnCard(card);
+      return [drewMessage(p, "discard", card)];
+    },
+  },
+
+  // Sticky Fingers: slip the next player one of your cards for a random one of theirs, and then play your
+  // turn as usual. (Chance comes from decisionRandom, so that in the benchmarks it changes no shuffle.)
+  steal: {
+    rule: "steals",
+    ready: drawing,
+    play(p, key) {
+      const index = indexOfKey(p, key), victim = nextActivePlayer(p);
+      if (index < 0) return false;
+      // Move the card at position `at` from one hand to the other. Both players know where it is now.
+      const handOver = (from, at, to) => {
+        const [card] = state.hands[from].splice(at, 1);
+        state.known[from] = state.known[from].filter(c => c !== card);
+        state.hands[to].push(card);
+        state.known[to].push(card);
+      };
+      handOver(victim, Math.floor(decisionRandom() * state.hands[victim].length), p);     // (it goes to the end of your hand)
+      handOver(p, index, victim);
+      return [];
+    },
+  },
+
+  // Siesta: the next player misses their turn (endTurn in game.js)
+  siesta: {
+    rule: "siestas",
+    ready: () => !state.skipNext,
+    play() {
+      state.skipNext = true;
+      return [];
+    },
+  },
+
+  // Fresh Hand: before your first draw, put your seven cards at the bottom of the pile and take seven others
+  newHand: {
+    rule: "newHands",
+    ready: () => onFirstTurn() && state.drawPile.length >= CARDS_PER_HAND,
+    play(p) {
+      const old = shuffle(state.hands[p], decisionRandom);
+      state.hands[p] = Array.from({ length: CARDS_PER_HAND }, () => state.drawPile.pop());
+      state.drawPile.unshift(...old);
+      state.known[p] = [];
+      state.peeking = false;                                     // (the card you had looked at is in your hand now)
+      return [];
+    },
+  },
+
+  // Órdago (the all-in bet of the card game Mus): before you draw, make the round count double for everyone
+  ordago: {
+    rule: "ordagos",
+    ready: drawing,
+    play(p) {
+      state.stakes = 2;
+      return [msg("msg.ordago"), msg("msg.turn", { who: p })];
+    },
+  },
+};
+
+// May player p make this move now?
+function mayPlayCharm(p, name) {
+  const move = CHARM_MOVES[name];
+  return state.currentPlayer === p && state.phase !== "roundOver" &&
+         (state.charmsUsed[p][name] ?? 0) < rulesFor(p)[move.rule] && move.ready(p);
+}
+
+// Make it. Refused moves change nothing, as with every other action.
+function playCharm(p, name, key) {
+  if (!isHuman(p) || !mayPlayCharm(p, name)) return;
+  const status = CHARM_MOVES[name].play(p, key);
+  if (status === false) return;
+  state.charmsUsed[p][name] = (state.charmsUsed[p][name] ?? 0) + 1;
+  forgetMoves();                                // you may have seen another card, so Undo never goes back past this
+  render();
+  if (status.length) setStatus(...status);
 }

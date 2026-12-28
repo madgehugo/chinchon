@@ -6,7 +6,7 @@
      - the run screen (#run), which takes the table's place between two tables: the next rival, the
        choice of a charm, or the end of the run;
      - at the table: the charms you own and the rival's special rule, under the two names, and the
-       panel that explains them (#run-info); the Second Look button;
+       panel that explains them (#run-info); a button for each charm that is a move of yours;
      - the record and the achievements of this mode, in the Scores sheet.
    The title screen's part (Continue, New game) is in ui_home.js.
 
@@ -18,20 +18,22 @@
 
 "use strict";
 
-// Until the owner says otherwise, this mode only shows with ?run in the address
-const RUNS_SHOWN = new URLSearchParams(location.search).has("run");
-
 // How this screen behaves, so not part of `state` (like closing mode)
 const runView = {
   movedOn: false,      // the table is over: have you left its results for the run screen?
   picked: null,        // the charm you have tapped, before you take it
   infoOpen: false,     // is the panel about the charms and the rival open?
+  giving: null,        // "swap" or "steal": you are choosing which card to give away for that charm
+  digging: false,      // Rummage: is the panel with the last few discards open?
 };
 
 // An emoji for each charm, like the achievements have
 const CHARM_ICONS = {
   openDoor: "🚪", cleanSweep: "🧹", lightFigures: "🪶", roundTrip: "🔁",
-  luckySeven: "🍀", heavyHand: "✊", earlyBird: "🐦", secondLook: "👀",
+  luckySeven: "🍀", heavyHand: "✊", earlyBird: "🐦", umbrella: "☂️",
+  tipJar: "💰", handsOff: "🔒", headStart: "🏁", littleChinchon: "⭐",
+  secondLook: "👀", peephole: "🔍", switcheroo: "🪄", rummage: "🗑️",
+  stickyFingers: "🧤", siesta: "😴", freshHand: "🃏", ordago: "🎲",
 };
 
 /* ---------------------------------------------------------
@@ -40,7 +42,10 @@ const CHARM_ICONS = {
 const rivalName = id => t(`rival.${id}`);
 const charmName = id => t(`charm.${id}.name`);
 // Its text, with the number from the rule it changes (each charm changes one: CHARMS in run.js)
-const charmText = id => t(`charm.${id}.text`, { n: Object.values(CHARMS[id])[0] });
+const charmText = id => t(`charm.${id}.text`, { n: Object.values(CHARMS[id])[0], depth: DIG_DEPTH });
+
+// What the rival says: "intro" when you meet, "loses" or "wins" when the table is over
+const rivalLine = moment => t(`rival.${currentRival().id}.${moment}`);
 
 // What is special about a rival's rules, one text per rule. `short`: the few words that fit under
 // their name at the table.
@@ -110,7 +115,7 @@ function renderRun() {
   document.getElementById("run").hidden = !open;
   renderRunInfo();
   renderRunRecords();
-  document.getElementById("help-run").hidden = !RUNS_SHOWN;
+  renderDig();
   if (!open) return;
 
   const run = state.run, rival = currentRival(), phase = run.phase;
@@ -123,6 +128,11 @@ function renderRun() {
   document.getElementById("run-table").textContent = phase === "rival" ? tableOf(run) : t("mode.run");
   document.getElementById("run-heading").textContent = texts.heading;
   document.getElementById("run-line").textContent = texts.line;
+
+  // What the rival says when you meet. (What they say after the table is in its results: renderGameOverBanner in ui.js)
+  const quote = document.getElementById("run-quote");
+  quote.hidden = phase !== "rival";
+  quote.firstElementChild.textContent = phase === "rival" ? rivalLine("intro") : "";
 
   // The rival's special rule, before you play against it
   const rule = document.getElementById("run-rule");
@@ -232,17 +242,97 @@ document.getElementById("run-info").addEventListener("click", (e) => {
   if (e.target === e.currentTarget) setRunInfoOpen(false);   // a click on the dark background
 });
 
-// The Second Look button: there all through the round if you own the charm, in the place Undo has in
-// Classic, and greyed out when it cannot be used, so that the other buttons never move
-function renderRedraw() {
-  const button = document.getElementById("redraw-btn");
-  button.hidden = !state.run || rulesFor(0).redraws === 0 || state.phase === "roundOver";
-  button.disabled = !mayRedraw(0) || state.closing;          // (game.js)
+// ---- The charms that are moves of yours (CHARM_MOVES in run.js) ----
+// Each has a button, made once, here. It is there all through the round if you own the charm, and greyed
+// out when it cannot be used, so that the other buttons never move.
+const charmOfMove = name => charmIds().find(id => CHARM_MOVES[name].rule in CHARMS[id]);
+for (const name of Object.keys(CHARM_MOVES)) {
+  const button = makeElement("button", "secondary icon");
+  button.id = `${name}-btn`;                        // "redraw-btn", "peek-btn"...
+  const icon = makeElement("span", "btn-emoji", CHARM_ICONS[charmOfMove(name)]);
+  icon.setAttribute("aria-hidden", "true");
+  button.append(icon, makeElement("span", "btn-word"));
+  button.addEventListener("click", () => {
+    pressCharm(name);
+    button.blur();                                  // (it may be greyed out now: see undo-btn in ui.js)
+  });
+  document.getElementById("charm-btns").append(button);
 }
-document.getElementById("redraw-btn").addEventListener("click", (e) => {
-  act("redraw");
-  e.currentTarget.blur();           // (it is greyed out now: see undo-btn in ui.js)
+
+function renderCharmButtons() {
+  if (runView.giving && !mayPlayCharm(0, runView.giving)) runView.giving = null;     // (the moment has passed)
+  let shown = 0;
+  for (const [name, { rule }] of Object.entries(CHARM_MOVES)) {
+    const button = document.getElementById(`${name}-btn`), id = charmOfMove(name);
+    button.hidden = !state.run || rulesFor(0)[rule] === 0;
+    if (button.hidden) continue;
+    shown++;
+    button.disabled = !mayPlayCharm(0, name) || state.closing;
+    button.setAttribute("aria-pressed", String(runView.giving === name));
+    button.setAttribute("aria-label", charmName(id));
+    button.title = `${charmName(id)}: ${charmText(id)}`;
+    button.querySelector(".btn-word").textContent = charmName(id);
+  }
+  const box = document.getElementById("charm-btns");
+  box.hidden = shown === 0 || state.phase === "roundOver";
+  box.dataset.count = shown;                        // (style.css: one button beside Sort and Close, more on a row of their own)
+}
+
+// A press on one of them. Two of the moves first ask which card you give away, and one which discard you take.
+function pressCharm(name) {
+  if (CHARM_NEEDS_CARD.includes(name)) runView.giving = runView.giving === name ? null : name;    // (a second press cancels)
+  else if (name === "dig") runView.digging = true;
+  else { runView.giving = null; act(name); return; }
+  render();
+  if (runView.digging) document.querySelector("#dig-cards button").focus();
+}
+const CHARM_NEEDS_CARD = ["swap", "steal"];
+
+// Which move are you choosing a card for (null: none)? renderHand (ui.js) then makes your cards do this.
+const givingFor = () => runView.giving && mayPlayCharm(0, runView.giving) ? runView.giving : null;
+function giveCard(card) {
+  const name = runView.giving;
+  runView.giving = null;
+  act(name, cardKey(card));
+}
+
+// The panel of Rummage: the discards you can reach, the top one last. (Taking that one is an ordinary draw,
+// and leaves the charm for later.)
+function renderDig() {
+  if (!state.run || !mayPlayCharm(0, "dig")) runView.digging = false;
+  document.getElementById("dig").hidden = !runView.digging;
+  if (!runView.digging) return;
+  const cards = diggableCards();
+  document.getElementById("dig-cards").replaceChildren(...cards.map((card, i) => {
+    const button = makeElement("button", "dig-card");
+    button.append(createCardElement(card, true));
+    button.setAttribute("aria-label", t("card.title", { value: card.value, suit: card.suit, fig: card.value }));
+    button.addEventListener("click", () => {
+      setDigOpen(false);
+      if (i === cards.length - 1) act("draw", "discard"); else act("dig", cardKey(card));
+    });
+    return button;
+  }));
+}
+function setDigOpen(open) {
+  runView.digging = open;
+  render();
+}
+document.getElementById("dig-cancel").addEventListener("click", () => setDigOpen(false));
+document.getElementById("dig").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) setDigOpen(false);       // a click on the dark background
 });
+
+// What the rules of a run did to somebody's points in a round, as short texts for the results
+// (`d`: their entry of state.roundDetail)
+function pointNotes(d) {
+  const { closer } = state.roundResult, notes = [];
+  if (d.penalty) notes.push(t(whoKey("res.penalty", closer), { n: d.penalty, who: closer }));
+  if (d.shield) notes.push(t("res.charm", { n: d.shield, charm: charmName("umbrella") }));
+  if (d.discount) notes.push(t("res.charm", { n: d.discount, charm: charmName("tipJar") }));
+  if (state.stakes > 1 && !d.chinchon) notes.push(t("res.stakes", { n: state.stakes, charm: charmName("ordago") }));
+  return notes;
+}
 
 // The words on the button that leads from a finished table to the run screen
 const leaveResultsText = () => t(state.run.phase === "charm" ? "run.choose" : "run.seeEnd");
@@ -257,7 +347,7 @@ const runUnlockedLabels = () =>
   RUN_ACHIEVEMENTS.filter(a => runJustUnlocked.includes(a.id)).map(a => achLabel(a, "runAch"));
 
 function renderRunRecords() {
-  const both = RUNS_SHOWN && home.open;
+  const both = home.open;
   document.getElementById("records-classic").hidden = !both;                 // (the heading: only needed with both)
   for (const id of ["record", "achievements"]) document.getElementById(id).hidden = Boolean(state.run);
   document.getElementById("run-records").hidden = !(both || state.run);

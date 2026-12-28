@@ -26,7 +26,7 @@ const home = {
 // The steps, and which one Back leads to. Each is an element "home-<step>" in index.html.
 const HOME_STEPS = {
   title:   null,                               // the menu
-  modes:   "title",                            // New game: which one? (only with ?run in the address: RUNS_SHOWN)
+  modes:   "title",                            // New game: which one?
   classic: "modes",                            // a new Classic game, with its settings
   run:     "modes",                            // a new run while another is unfinished: are you sure?
 };
@@ -105,7 +105,7 @@ function gameToContinue() {
 }
 // The same for the saved run. (A table that is over is not the end of it: a charm may be waiting.)
 function runToContinue() {
-  const saved = RUNS_SHOWN ? usableSave(RUN_STORAGE_KEY) : null;
+  const saved = usableSave(RUN_STORAGE_KEY);
   return saved && saved.run && !runIsOver(saved.run) ? saved : null;
 }
 
@@ -127,8 +127,6 @@ function startClassic() {
   saveGame();
 }
 
-// New game: with one mode there is nothing to choose
-const newGameStep = () => showStep(RUNS_SHOWN ? "modes" : "classic");
 // A new run: at once, unless it would end an unfinished one
 function chooseRun() {
   if (runToContinue()) showStep("run"); else startRun();          // (ui_run.js)
@@ -144,7 +142,7 @@ function showStep(step) {
 // Escape, Android's back button and Back: one step back. False if you are at the menu already.
 function homeBack() {
   if (home.step === "title") return false;
-  showStep(RUNS_SHOWN ? HOME_STEPS[home.step] : "title");
+  showStep(HOME_STEPS[home.step]);
   return true;
 }
 // Move the keyboard's focus (and a screen reader) to the top of what just appeared
@@ -228,7 +226,7 @@ function renderClassicStep(game) {
 document.getElementById("home-room").addEventListener("click", openOnlineSheet);
 document.getElementById("home-continue").addEventListener("click", () => continueGame(GAME_STORAGE_KEY));
 document.getElementById("home-continue-run").addEventListener("click", () => continueGame(RUN_STORAGE_KEY));
-document.getElementById("home-new").addEventListener("click", newGameStep);
+document.getElementById("home-new").addEventListener("click", () => showStep("modes"));
 document.getElementById("mode-classic").addEventListener("click", () => showStep("classic"));
 document.getElementById("mode-run").addEventListener("click", chooseRun);
 document.getElementById("home-friends").addEventListener("click", openOnlineSheet);

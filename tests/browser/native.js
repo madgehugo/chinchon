@@ -52,8 +52,11 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   check(await page.isVisible('#home') && await page.evaluate(() => !nativeCalls.includes('App.exitApp')), 'back with no panel open goes to the title screen');
   check(await page.evaluate(() => localStorage.getItem(GAME_STORAGE_KEY) !== null), '... after saving the game');
 
-  // ...from the step for a new game to the menu, and from there out of the app
+  // ...from the steps for a new game to the menu, and from there out of the app
   await page.click('#home-new');
+  await page.click('#mode-classic');
+  await page.evaluate(() => pressBack());
+  check(await page.isVisible('#home-modes'), 'back from Classic goes to the choice of a mode');
   await page.evaluate(() => pressBack());
   check(await page.isVisible('#home-title') && await page.evaluate(() => !nativeCalls.includes('App.exitApp')), 'back from New game goes to the menu');
   await page.evaluate(() => pressBack());

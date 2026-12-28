@@ -6,6 +6,7 @@
    Usage:  node tools/runbench.js <runs> [--jobs N] [options]
            node tools/runbench.js <deals> --charms [--jobs N] [options]
            node tools/runbench.js <deals> --last planner,finish,... [--jobs N] [options]
+     --only a,b,c    with --charms: only judge these charms (the others still turn up beside them)
      --jobs N        split the work over N processes (one per CPU core) to save time
      --seed N        other shuffles, to check a result on deals it was not chosen on (default 0)
      --bot NAME      the strategy that plays your seat (default finish; any of STRATEGIES in ai.js)
@@ -28,7 +29,7 @@
 
    Every shuffle and every choice comes from seeded streams, so a command always prints the same.
    "se" is the standard error; a difference under about 2 x se is noise.
-   The bot closes as soon as it can. A person who waits for a clean close when it pays gets more
+   The bot makes the moves that some charms allow by a few simple rules (BOT_MOVES), and closes as soon as it can. A person who waits for a clean close when it pays gets more
    out of Clean Sweep and Lucky Seven than it does.
    ========================================================= */
 const { loadGame, playTurns, parseArgs, runSharded } = require("./harness");
@@ -42,6 +43,7 @@ const JOBS = Number(args.option("--jobs") ?? 1);
 const SEED = 97531 + 1e7 * Number(args.option("--seed") ?? 0);     // base seed of all the streams
 const BOT = args.option("--bot") ?? "finish";
 const PREFER = (args.option("--prefer") ?? "").split(",").filter(Boolean);
+const ONLY = (args.option("--only") ?? "").split(",").filter(Boolean);
 const LAST = (args.option("--last") ?? "").split(",").filter(Boolean);
 const START = Number(args.option("--start") ?? 0);
 // "scoreLimit=65,closeBonus=-15" -> { scoreLimit: 65, closeBonus: -15 }  (JSON.parse also reads true and false)
@@ -61,19 +63,64 @@ function loadChecked() {
     if (wrong) { console.error(`Unknown ${what} "${wrong}". Known: ${Object.keys(list).join(", ")}`); process.exit(1); }
   };
   known([BOT, ...LAST], g.STRATEGIES, "strategy");
-  known(PREFER, g.CHARMS, "charm");
+  known([...PREFER, ...ONLY], g.CHARMS, "charm");
   known([...Object.keys(YOU), ...Object.keys(RIVAL)], g.DEFAULT_RULES, "rule");
   return g;
 }
 
-// Second Look, played simply: put the card back when the hand it leaves you with is worse than
-// what the next card would give on average. The strategies in ai.js know nothing of this move.
+// ---- The moves that charms allow (CHARM_MOVES in run.js), played simply ----
+// The strategies in ai.js know nothing of them. A person can time them better than this.
+// The numbers are points, and were chosen by hand: they are only meant to be sensible.
+const BOT_MOVES = {
+  poorHand: 32,       // Fresh Hand: swap seven cards that would leave more than this after a draw, on average (32 is usual)
+  goodHand: 9,        // Órdago: double the round when they would leave less than this
+  gain: 3,            // Switcheroo, Rummage: use them for at least this much...
+  gainLater: 0,       // ...or for any gain from your third turn on
+  peekFrom: 1,        // Peephole, Sticky Fingers: from this turn on (0 is your first)
+  sleepAt: 20,        // Siesta: when you hold at most this many points, or from your third turn on
+};
+
+// Before you draw. Returns what playTurns expects: a pile, "drawn", or null to let the strategy choose.
+function beforeDraw(g, p) {
+  const s = g.state, rules = g.rulesFor(p), turn = Math.floor(s.turns / 2);
+  const may = name => g.mayPlayCharm(p, name), use = (name, ...args) => g.runAction(p, name, args);
+  // The average cost of a seven-card hand after one more draw, and the best cost with a certain eighth card
+  const outlook = hand => g.expectedCostAfterDraw(hand, g.unseenCards(p, hand), rules);
+  const costWith = card => g.bestAfterDiscard([...s.hands[p], card], rules).cost;
+
+  if (may("newHand") && outlook(s.hands[p]) > BOT_MOVES.poorHand) use("newHand");
+  if (may("siesta") && (turn >= 2 || g.pointsOf(s.hands[p], rules) <= BOT_MOVES.sleepAt)) use("siesta");
+  const gain = turn >= 2 ? BOT_MOVES.gainLater : BOT_MOVES.gain;
+
+  if (may("swap")) {
+    const hand = s.hands[p], top = g.topDiscard(), thrown = [...hand, top][g.bestAfterDiscard([...hand, top], rules).index];
+    if (thrown !== top && outlook([...hand.filter(card => card !== thrown), top]) < outlook(hand) - gain) use("swap", g.cardKey(thrown));
+  }
+  if (may("steal") && turn >= BOT_MOVES.peekFrom) {
+    // Slip them the card you miss least
+    use("steal", g.cardKey(s.hands[p][g.bestAfterDiscard(s.hands[p], rules).index]));
+  }
+  if (may("dig")) {
+    const cards = g.diggableCards().slice(0, -1), costs = cards.map(costWith), best = Math.min(...costs);
+    const otherwise = Math.min(costWith(g.topDiscard()), outlook(s.hands[p]));
+    if (best < otherwise - gain) { use("dig", g.cardKey(cards[costs.indexOf(best)])); s.phase = "draw"; return "drawn"; }
+  }
+  if (may("ordago") && Math.min(costWith(g.topDiscard()), outlook(s.hands[p])) < BOT_MOVES.goodHand) use("ordago");
+  if (may("peek") && turn >= BOT_MOVES.peekFrom) {
+    use("peek");
+    return s.discardPile.length && costWith(g.topDiscard()) <= costWith(s.drawPile[s.drawPile.length - 1]) ? "discard" : "deck";
+  }
+  return null;
+}
+
+// Second Look: put the card back when the hand it leaves you with is worse than
+// what the next card would give on average.
 function maybeRedraw(g, p, source) {
   const s = g.state, hand = s.hands[p], rules = g.rulesFor(p);
   if (source !== "deck") return;
   s.lastDrawn = hand[hand.length - 1];
   s.phase = "discard";                          // (as humanDraw leaves it; the benchmarks draw with drawCard)
-  if (g.mayRedraw(p) && !g.closeOptions(p).length) {
+  if (g.mayPlayCharm(p, "redraw") && !g.closeOptions(p).length) {
     const before = hand.slice(0, -1);           // your seven cards before the draw
     const now = g.bestAfterDiscard(hand, rules).cost;
     if (now > g.expectedCostAfterDraw(before, g.unseenCards(p, hand), rules)) g.runAction(p, "redraw", []);
@@ -91,7 +138,10 @@ function playTable(g, rival = g.state.cpuLevels[1], afterRound = () => {}) {
   let rounds = 0;
   while (!s.gameOver && rounds < MAX_ROUNDS) {
     rounds++;
-    playTurns(g, [BOT, rival], (p, source) => maybeRedraw(g, p, source));
+    playTurns(g, [BOT, rival], {
+      beforeDraw: p => p === 0 ? beforeDraw(g, p) : null,
+      afterDraw: (p, source) => { if (p === 0) maybeRedraw(g, p, source); },
+    });
     afterRound();
     if (!s.gameOver) { g.nextRound(); g.clearQueue(); }
   }
@@ -134,7 +184,7 @@ function runsShard([k, n]) {
 }
 
 function charmsShard([k, n]) {
-  const g = loadChecked(), s = g.state, ids = g.charmIds();
+  const g = loadChecked(), s = g.state, all = g.charmIds(), ids = ONLY.length ? ONLY : all;
   const result = { charms: ids.map(id => ({ id, with: 0, without: 0, diffs: [] })), unfinished: 0 };
   // One table on its own: win it with these charms?
   const wins = (table, charms, seed) => {
@@ -149,7 +199,7 @@ function charmsShard([k, n]) {
     const rng = g.makeSeededRandom(SEED + 3e6 + deal);
     const sums = ids.map(() => ({ with: 0, without: 0, tables: 0 }));
     for (let table = 2; table <= g.RIVALS.length; table++) {
-      const others = sample(ids, START + table - 2, rng);     // you own table - 1 charms: these and the one being judged
+      const others = sample(all, START + table - 2, rng);     // you own table - 1 charms: these and the one being judged
       const seed = 10 * deal + table;
       const without = wins(table, others, seed);
       ids.forEach((id, i) => {

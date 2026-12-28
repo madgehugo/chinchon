@@ -1,10 +1,9 @@
 # Abuela Takes No Prisoners
 
 A second game mode, "Abuela Takes No Prisoners" in English and "La Abuela no perdona" in Spanish. The normal game is
-"Classic" / "Clásico". This first version exists to find out whether the mode is fun, so it is kept small. In the code
-one attempt is called a **run**, and its files start with `run`.
+"Classic" / "Clásico". In the code one attempt is called a **run**, and its files start with `run`.
 
-Until the owner says otherwise, the mode only shows with `?run` in the address.
+The mode is part of the game for everybody: New game asks which of the two. (It was behind `?run` in the address at first.)
 
 ## The design
 
@@ -17,9 +16,12 @@ Until the owner says otherwise, the mode only shows with `?run` in the address.
 * After tables 1 to 5 you choose 1 of 3 charms. You keep it for the rest of the run, and a charm you own is not offered again.
 * A charm changes the rules for you only.
 * No Undo, no Practice mode and no Suggest a move during a run. Hints are allowed.
-* Never online: the server refuses Second Look, the one move that only exists here.
+* Never online: the server refuses the moves that only exist here.
+* Each rival says one line when you meet (on their introduction), and one when the table is over (in its results).
 
-### The charms (names are placeholders)
+### The charms
+
+There are 20. Twelve change your rules and work by themselves:
 
 | Charm | What it does | Rule it changes (`DEFAULT_RULES` in `rules.js`) |
 | --- | --- | --- |
@@ -30,7 +32,24 @@ Until the owner says otherwise, the mode only shows with `?run` in the address.
 | Lucky Seven | Closing on exactly 7 unmatched points scores 0. | `freeClosePoints: 7` |
 | Heavy Hand | When you close, your rival gets 5 extra points. | `closePenalty: 5` |
 | Early Bird | You may close in the first lap of a round. | `closeInFirstLap: true` |
+| Umbrella | When your rival closes, you score 3 points fewer (never below 0). | `shield: 3` |
+| Tip Jar | Each time you close, you score 5 points fewer. | `closeDiscount: 5` |
+| Hands Off | Your rival cannot lay off cards onto your melds. | `takesLayoffs: false` |
+| Head Start | You start every table with -10 points. | `startPoints: -10` |
+| Little Chinchón | 6 cards in a row of one suit are enough for a Chinchón. | `chinchonLength: 6` |
+
+Eight are moves you make yourself, with a button each (`CHARM_MOVES` in `run.js`). None can be undone:
+
+| Charm | What it does | Rule |
+| --- | --- | --- |
 | Second Look | Once per round, put the deck card you just drew at the bottom of the deck and draw again. | `redraws: 1` |
+| Peephole | Twice per round, look at the next card of the pile before you choose where to draw. | `peeks: 2` |
+| The Switcheroo | Once per round, before you draw, swap one of your cards for the top discard. | `swaps: 1` |
+| Rummage | Once per round, take any of the last 5 discards, not just the top one. | `digs: 1` |
+| Sticky Fingers | Once per round, before you draw, give your rival one of your cards for a random one of theirs. | `steals: 1` |
+| Siesta | Once per round, your rival misses their next turn. | `siestas: 1` |
+| Fresh Hand | On your first turn of a round, before you draw, swap all seven cards. | `newHands: 1` |
+| Órdago | Once per round, before you draw, make the points of this round count double for both. | `ordagos: 1` |
 
 ### The rivals
 
@@ -68,6 +87,13 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Round Trip + laying off | The rival may extend your 11-12-1 with a 2 or a 10. You may not extend their 10-11-12 with a 1. |
 | Round Trip + Chinchón | Seven cards in a row round the corner (10-11-12-1-2-3-4) are a Chinchón. |
 | Early Bird + Second Look | Both work on your first turn. |
+| Lucky Seven or Clean Sweep + Tip Jar | Tip Jar comes off last: closing on 7 scores -5, a clean close -30. |
+| Umbrella + El Camarero's bill | The bill is added first, so Umbrella takes its 3 points off again. |
+| Órdago + anything | Doubling comes last, after the bill, Umbrella and Tip Jar. A clean close doubles too (-20). A Chinchón wins the table anyway. |
+| Little Chinchón + Round Trip | Six in a row round the corner are a Chinchón. |
+| Hands Off + your lay-offs | You may still lay off onto your rival's melds. |
+| Siesta + closing | A skipped turn counts as played, so the rival's first lap may pass while they sleep. |
+| Peephole + The Switcheroo, Sticky Fingers | The card you saw stays on top of the pile: use them in any order before you draw. |
 | Second Look, the last card | Not possible when the pile is empty after your draw: you would get the same card back. |
 
 ## The record and the achievements
@@ -84,7 +110,7 @@ one as played and lost, after a confirmation.
   * No Help Needed: win a run with Hints off throughout
   * Clean Slate: win a table with a total of 0 or less
   * Full Circle: make a Chinchón that wraps from 12 to 1, using Round Trip
-  * Collector: own each of the 8 charms at least once, over any number of runs
+  * Collector: own each of the 20 charms at least once, over any number of runs
 
 ## Balance
 
@@ -94,25 +120,41 @@ one as played and lost, after a confirmation.
 * 3 to 5 rounds per table on average
 * no charm that is useless, and none far stronger than the rest
 
-As the design is now (2400 runs), the bot wins **13.5% of the runs** (se 0.7), a little under the aim. A table lasts 4.0 rounds
-and a run 14.2. From El Primo to La Abuela it wins 86%, 78%, 71%, 73%, 63% and 62% of the tables, so the run gets harder as it goes on.
+As the design is now (2400 runs), the bot wins **15.8% of the runs** (se 0.7), just inside the aim. A table lasts 4.1 rounds
+and a run 14.7. From El Primo to La Abuela it wins 86%, 79%, 70%, 75%, 64% and 69% of the tables. (With the first 8 charms it won 13.5% of the runs.)
 
-What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each; Light
-Figures 1000 deals; se: standard error):
+What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each; se:
+standard error). The bot makes the moves of charms by a few simple rules (`BOT_MOVES` in `runbench.js`):
 
 | Charm | Points added | se |
 | --- | --- | --- |
-| Second Look | +7.7 | 1.7 |
-| Heavy Hand | +6.8 | 0.8 |
-| Open Door | +6.3 | 1.0 |
-| Lucky Seven | +6.1 | 0.8 |
-| Round Trip | +3.3 | 1.0 |
-| Light Figures | +3.0 | 0.7 |
-| Early Bird | +0.4 | 0.3 |
-| Clean Sweep | +0.4 | 0.2 |
+| Tip Jar | +9.8 | 0.8 |
+| Siesta | +9.6 | 1.4 |
+| Sticky Fingers | +9.6 | 1.5 |
+| Head Start | +9.5 | 0.8 |
+| Umbrella | +8.9 | 0.8 |
+| Open Door | +8.4 | 1.0 |
+| Heavy Hand | +8.0 | 0.8 |
+| Second Look | +7.6 | 1.5 |
+| Lucky Seven | +5.8 | 0.6 |
+| Órdago | +5.0 | 1.1 |
+| Fresh Hand | +4.9 | 1.5 |
+| The Switcheroo | +4.9 | 1.3 |
+| Round Trip | +4.0 | 0.9 |
+| Rummage | +3.9 | 0.8 |
+| Peephole | +2.3 | 1.3 |
+| Hands Off | +2.2 | 0.4 |
+| Light Figures | +1.4 | 1.1 |
+| Clean Sweep | +0.5 | 0.2 |
+| Early Bird | +0.5 | 0.3 |
+| Little Chinchón | +0.0 | 0.3 |
 
-The bot closes as soon as it can, so it makes too little of Clean Sweep and Lucky Seven, and it never plans for Early Bird. A
-person who plays for them should get more out of these three.
+The bot closes as soon as it can, so it makes too little of Clean Sweep and Lucky Seven, it never plans for Early Bird, and it never
+collects a suit for Little Chinchón. A person who plays for them should get more out of these four; how much has not been measured.
+
+Tried first and changed: Umbrella at 5 points (+11.2, too strong), Tip Jar at 3 (+2.7), Peephole once per round (+1.2), Rummage four
+cards deep (+1.5), Órdago on the first turn only (-0.4), and Sticky Fingers in place of your draw, with a new card for the rival
+(-2.4). These were measured with 100 deals per table, and the bot's rules for the moves were improved at the same time.
 
 ### How it got here
 
@@ -153,8 +195,8 @@ The numbers in the design are not tuned without asking the owner.
   `CPU_EXPERIMENTS.md`.
 * **Wrapped runs** were shown sorted by number (1-11-12). `inMeldOrder` in `rules.js` puts them in the order they are played (11-12-1).
 * **Rules per seat.** `state.rules` was one set of rules for the whole table. `state.seatRules` now holds one per seat, and is null in every other game.
-* **Second Look** leaves as many cards in the hand and the pile as before, so the animation code does not notice it by itself:
-  `animateChanges` (`effects.js`) also looks at `state.redrawsUsed`.
+* **Second Look** and other moves of charms leave as many cards in the hand as before, so the animation code does not notice them by
+  itself: `animateChanges` (`effects.js`) also looks at `state.charmsUsed`.
 * **Settings.** `state` holds the run's rules during a run, so saving the settings then (after changing the sort order, say) would have
   written them over Classic's. `saveSettings` now treats a run like an online game: only the settings of the app are saved.
 
@@ -165,9 +207,10 @@ one rival at a table.
 
 ## Stages
 
-All four are built.
+All five are built.
 
 * **A.** Rules per seat and the charms, with tests and no screens.
 * **B.** The run, its record and achievements, and `runbench.js`, without screens.
 * **C.** The title screen, with the Classic game complete. This mode did not show in it yet.
 * **D.** The screens for this mode (`ui_run.js`).
+* **E.** Open to everybody, with 20 charms instead of 8 and the lines of the rivals.

@@ -261,7 +261,9 @@ function runTestsRules() {
   check(six.version === SAVE_VERSION && six.rules.scoreLimit === 60 && six.uncounted === false, "a version 6 save counts, and keeps its rules");
   check(old.uncounted === false && upgradeSave({ version: SAVE_VERSION, uncounted: true }).uncounted === true, "a game that no longer counts stays so");
   const seven = upgradeSave({ version: 7, numPlayers: 3, uncounted: true });
-  check(seven.seatRules === null && seven.redrawsUsed.length === 3 && seven.uncounted, "a version 7 save has no rules per seat and nothing put back");
+  check(seven.seatRules === null && seven.charmsUsed.length === 3 && seven.stakes === 1 && seven.uncounted, "a version 7 save has no rules per seat and no charms used");
+  const nine = upgradeSave({ version: 9, numPlayers: 2, inGame: [true, true], redrawsUsed: [1, 0], uncounted: false });
+  check(nine.charmsUsed[0].redraw === 1 && !("redraw" in nine.charmsUsed[1]) && !nine.peeking && !nine.skipNext, "a version 9 save knows that Second Look was used");
   const eight = upgradeSave({ version: 8, inGame: [false, true, false] });
   check(eight.outRound.join() === "0,,0", "a version 8 save does not know when players went out");     // (null joins as "")
   check(upgradeSave({ version: 4 }).version === 4 && upgradeSave(null) === null, "older saves are not touched");
@@ -338,8 +340,8 @@ function runTestsCharms() {
   check(score("o1 o2 o3", sweepSeven) === -25 && score("o1 o2 o3 c7", sweepSeven) === 0, "Clean Sweep + Lucky Seven do not touch each other");
   check(pointsOf(cards("o11 o12 o1 c10"), withCharms("roundTrip", "lightFigures")) === 7, "Round Trip + Light Figures");
   const all = withCharms(...charmIds());
-  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === 0 && score("o11 o12 o1 c12 e2", all) === 9 && score("o11 o12 o1", all) === -25,
-        "all eight at once");
+  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === -5 && score("o11 o12 o1 c12 e2", all) === 4 && score("o11 o12 o1", all) === -30,
+        "all of them at once");
   check(rulesKey(DEFAULT_RULES) === "" && new Set([none, light, trip, all].map(rulesKey)).size === 4, "each kind of melds and points has its own cache key");
   done();
 }
@@ -380,7 +382,8 @@ function runTestsRunTable() {
       const held = new Set(state.hands.flat().map(cardKey));
       const rest = createDeck().filter(card => !held.has(cardKey(card)));
       state.discardPile = [rest.pop()]; state.drawPile = rest;
-      state.turns = turns; state.phase = "discard";
+      state.turns = turns;
+      state.phase = state.hands[0].length > CARDS_PER_HAND ? "discard" : "draw";     // (8 cards: you have drawn already)
     };
     // Player p, holding 8 cards, closes by throwing the last one
     const close = p => { state.currentPlayer = p; closeRound(p, 7); };
@@ -447,29 +450,146 @@ function runTestsRunTable() {
     const all = () => [...state.drawPile, ...state.discardPile, ...state.hands.flat()].map(cardKey).sort().join();
     table(["secondLook"], 0);
     const whole = all(), next = cardKey(state.drawPile[state.drawPile.length - 2]);
-    check(!mayRedraw(0), "Second Look: not before you draw");
+    check(!mayPlayCharm(0, "redraw"), "Second Look: not before you draw");
     playHere("draw", ["deck"]);
     const first = cardKey(state.lastDrawn);
-    check(mayRedraw(0) && !mayRedraw(1), "...only for the player who drew");
+    check(mayPlayCharm(0, "redraw") && !mayPlayCharm(1, "redraw"), "...only for the player who drew");
     playHere("order", [state.hands[0].map(cardKey).reverse()]);   // (the card may be anywhere in your hand)
     playHere("redraw", []);
     check(cardKey(state.lastDrawn) === next && cardKey(state.drawPile[0]) === first && state.hands[0].length === 8 && all() === whole,
           "...the card goes to the bottom and you get the next one");
     check(!undoStep(false) && !undoStep(true), "...and it can never be undone");
     playHere("redraw", []);
-    check(cardKey(state.lastDrawn) === next && !mayRedraw(0), "...once per round");
+    check(cardKey(state.lastDrawn) === next && !mayPlayCharm(0, "redraw"), "...once per round");
     startRound(); clearTimeout(state.timer);
     state.currentPlayer = 0;
-    check(state.redrawsUsed.join() === "0,0", "...and again in the next round");
+    check(!("redraw" in state.charmsUsed[0]), "...and again in the next round");
     playHere("draw", ["discard"]);
-    check(!mayRedraw(0), "...not for a card from the discard pile");
+    check(!mayPlayCharm(0, "redraw"), "...not for a card from the discard pile");
     table(["secondLook"], 0);
     state.discardPile.unshift(...state.drawPile.splice(0, state.drawPile.length - 1));
     playHere("draw", ["deck"]);
-    check(state.drawPile.length === 0 && !mayRedraw(0), "...nor for the last card of the pile");
+    check(state.drawPile.length === 0 && !mayPlayCharm(0, "redraw"), "...nor for the last card of the pile");
     table([], 0);
     playHere("draw", ["deck"]);
-    check(!mayRedraw(0), "...nor without the charm");
+    check(!mayPlayCharm(0, "redraw"), "...nor without the charm");
+
+    // ---- The charms that change the score ----
+    table(["umbrella"], 2, "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
+    close(1);
+    check(scored() === "22,2" && state.roundDetail[0].penalty === 3 && state.roundDetail[0].shield === 3, "Umbrella: it takes off what the bill adds (and your 4 went onto their run)");
+    table(["umbrella"], 0, "o1 o2 o3 c4 c5 c6 b1", "e1 e2 e3 c10 c11 c12 b2 b11");
+    close(1);
+    check(scored() === "0,2" && state.roundDetail[0].shield === 1, "...and never leaves you below 0");
+    table(["umbrella"], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(scored() === "2,47", "...nor counts when you close");
+    table(["tipJar", "luckySeven"], 0, "o1 o2 o3 c4 c5 c6 e7 b12", "o10 c11 e10 b3 c2 e5 b2");
+    close(0);
+    check(state.roundPoints[0] === -5 && !closedPerfectly(), "Tip Jar + Lucky Seven: 5 fewer than 0");
+    table(["handsOff"], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "o4 c4 e10 b3 c2 e5 b7");
+    close(0);
+    check(state.roundDetail[1].laidOff.length === 0 && scored() === "2,35", "Hands Off: the rival lays off nothing");
+    table(["handsOff"], 0, "o4 c4 e10 b3 c2 e5 b7", "o1 o2 o3 c5 c6 c7 e2 b12");
+    close(1);
+    check(state.roundDetail[0].laidOff.length === 2, "...but you still may");
+    table(["headStart"], 0);
+    check(state.totals.join() === "-10,0", "Head Start: you start with -10");
+    state.seatRules = null; newGame(1); clearTimeout(state.timer);
+    check(state.totals.join() === "0,0", "...and nobody does in a Classic game");
+
+    // Little Chinchón: six in a row will do, for you only, and the seventh card may be anything
+    table(["littleChinchon"], 0, "o1 o2 o3 o4 o5 o6 c12 b12", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(state.gameOver && state.winner === 0 && state.roundDetail[0].melds[0].cards.length === 6 && state.roundDetail[0].unmatched.length === 1, "Little Chinchón: six cards win the table");
+    check(isSingleSuitRun(cards("o1 o2 o3 o4 o5 o6 c12"), rulesFor(0)) && !isSingleSuitRun(cards("o1 o2 o3 o4 o5 c6 c12"), rulesFor(0)), "...and a strategy sees it too");
+    check(!isChinchon(state.hands[0], rulesFor(1)), "...but not for the rival");
+    check(isChinchon(cards("o10 o11 o12 o1 o2 o3 c5"), runRules(["littleChinchon", "roundTrip"], RIVALS[0])[0]), "...also round the corner, with Round Trip");
+
+    // ---- The other charms that are moves ----
+    const mine = "o1 c2 e4 b6 o7 c10 e12", theirs = "o2 c4 e6 b7 o10 c11 b12";
+    const topOf = pile => cardKey(pile[pile.length - 1]), held = p => state.hands[p].map(cardKey);
+
+    table(["peephole"], 0, mine, theirs);
+    let was = all();
+    playHere("peek", []);
+    const nextUp = topOf(state.drawPile);
+    check(state.peeking && !mayPlayCharm(0, "peek") && all() === was, "Peephole: the next card is face up");
+    playHere("draw", ["discard"]);
+    check(!state.peeking && topOf(state.drawPile) === nextUp && !mayPlayCharm(0, "peek"), "...until you draw, from either pile");
+    state.phase = "draw"; playHere("peek", []); playHere("draw", ["deck"]);
+    check(cardKey(state.lastDrawn) === nextUp, "...and it is the one you get");
+    state.phase = "draw"; playHere("peek", []);
+    check(!state.peeking, "...twice per round, no more");
+
+    table(["switcheroo"], 0, mine, theirs);
+    was = all();
+    const wanted = topOf(state.discardPile);
+    playHere("swap", ["o2"]);
+    check(held(0).join(" ") === mine, "The Switcheroo: only a card of yours");
+    playHere("swap", ["e12"]);
+    check(held(0).includes(wanted) && topOf(state.discardPile) === "e12" && held(0).length === 7 && state.phase === "draw" && all() === was, "...for the top discard, and then you still draw");
+    playHere("swap", ["o1"]);
+    check(topOf(state.discardPile) === "e12", "...once per round");
+
+    table(["rummage"], 0, mine, theirs);
+    check(!mayPlayCharm(0, "dig"), "Rummage: not with a single discard");
+    state.discardPile = [...state.drawPile.splice(0, 7), ...state.discardPile];
+    was = all();
+    const pile = state.discardPile.map(cardKey);
+    playHere("dig", [pile[8 - DIG_DEPTH - 1]]);
+    playHere("dig", [pile[7]]);
+    check(state.phase === "draw", "...not too deep, and not the top one, which is an ordinary draw");
+    playHere("dig", [pile[8 - DIG_DEPTH]]);
+    check(state.phase === "discard" && cardKey(state.lastDrawn) === pile[8 - DIG_DEPTH] && state.discardPile.length === 7 && state.known[0].length === 1 && all() === was,
+          "...but the deepest you can reach: it is your draw, and everyone saw it");
+
+    table(["stickyFingers", "secondLook"], 0, mine, theirs);
+    was = all();
+    playHere("steal", ["e12"]);
+    const stolen = held(0).find(key => theirs.split(" ").includes(key));
+    check(held(1).includes("e12") && stolen && !held(1).includes(stolen) && held(0).length === 7 && held(1).length === 7 && all() === was, "Sticky Fingers: one of theirs for the card you give");
+    check(state.known[0].map(cardKey).join() === stolen && state.known[1].map(cardKey).join() === "e12" && state.phase === "draw", "...both know what went where, and you still draw");
+
+    table(["siesta"], 0, mine, theirs, 0);
+    playHere("siesta", []);
+    playHere("draw", ["deck"]); playHere("discard", [held(0)[0]]);
+    check(state.currentPlayer === 0 && state.phase === "draw" && state.turns === 2 && !state.skipNext && held(1).join(" ") === theirs, "Siesta: the rival misses a turn");
+    check(state.status[0].key === "msg.asleep" && state.status[0].vars.who === 1, "...and the status line says so");
+    playHere("draw", ["deck"]); playHere("discard", [held(0)[0]]);
+    clearTimeout(state.timer);
+    check(state.currentPlayer === 1, "...only one");
+
+    table(["freshHand"], 0, mine, theirs, 0);
+    was = all();
+    const seven = state.drawPile.slice(-7).map(cardKey).sort().join();
+    playHere("newHand", []);
+    check([...held(0)].sort().join() === seven && state.drawPile.slice(0, 7).map(cardKey).sort().join(" ") === mine.split(" ").sort().join(" ") && all() === was,
+          "Fresh Hand: seven new cards, and the old ones go to the bottom");
+    table(["freshHand"], 0, mine, theirs, 2);
+    check(!mayPlayCharm(0, "newHand"), "...on your first turn only");
+
+    table(["ordago", "tipJar", "umbrella"], 2, "o1 o2 o3 c5 c6 c7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    playHere("ordago", []);
+    playHere("draw", ["deck"]);
+    check(state.stakes === 2 && !mayPlayCharm(0, "ordago"), "Órdago: before you draw");
+    state.hands[0] = cards("o1 o2 o3 c5 c6 c7 e2 b12");
+    close(0);
+    check(scored() === "-6,94", "...the round counts double for both, after everything else");
+    startRound(); clearTimeout(state.timer);
+    check(state.stakes === 1, "...and the next one is an ordinary round");
+    table(["ordago"], 0, mine, theirs);
+    playHere("ordago", []);
+    endRoundStalemate();
+    check(scored() === "80,98", "...also when nobody closes");
+
+    // Without its charm none of them does anything
+    table([], 0, mine, theirs, 0);
+    was = JSON.stringify(snapshotGame());
+    for (const [name, action] of Object.entries(ACTIONS)) {
+      if (name in CHARM_MOVES) playHere(name, action.args.length ? [held(0)[0]] : []);
+    }
+    check(JSON.stringify(snapshotGame()) === was && Object.keys(CHARM_MOVES).every(name => name in ACTIONS), "no charm, no move");
   } finally {
     clearTimeout(state.timer);
     forgetMoves();

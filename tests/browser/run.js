@@ -18,7 +18,7 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
   const unlocked = async () => Object.keys((await stored('chinchon-run-achievements')).unlocked).sort().join();
   const handKeys = () => page.evaluate(() => state.hands[0].map(cardKey).join(' '));
   const run = () => page.evaluate(() => state.run);
-  // Leave the page and come back, then continue the run (without ?run in the address the title screen only offers the Classic game)
+  // Leave the page and come back, then continue the run
   const reloadRun = async () => {
     await reloadTable(page);
     await noCpuClose(page);
@@ -133,7 +133,7 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
   });
   await winTable();
   await page.evaluate(() => { state.run.offer = charmIds().slice(0, 3); chooseCharm(charmIds()[0]); startTable(); });
-  check((await unlocked()).includes('collector') && !(await unlocked()).includes('regular'), 'Collector: the last of the eight charms');
+  check((await unlocked()).includes('collector') && !(await unlocked()).includes('regular'), 'Collector: the last of the charms');
   await winTable();
   check((await unlocked()).includes('regular') && await record() === '4,1,10,6', 'Regular: the tenth table');
 

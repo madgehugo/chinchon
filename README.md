@@ -237,14 +237,15 @@ internet the sheet says it could not reach the server and keeps the text.
 
 * **English and Spanish**, with a language choice in the Settings sheet. The first visit follows the browser's language (Spanish if it starts with `es`, else English); after that the choice is remembered in `localStorage`. All text lives in `i18n.js`.
 * **The title screen** is where the game opens: Continue (when a game is unfinished), New game, Play with friends, Records and
-  achievements, Settings and Help. New game leads to Classic, with its settings in one line ("1 CPU · Medium · 40 cards") that Change
+  achievements, Settings and Help. New game asks which of the two modes; Classic has its settings in one line ("1 CPU · Medium · 40 cards") that Change
   unfolds; it says so if it would replace an unfinished game. Nothing is dealt or played behind this screen. **Title screen** in
   the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
   after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.
-* **Abuela Takes No Prisoners** (only with `?run` in the address): New game then asks which mode, and an unfinished run has a Continue of its
-  own, above or below Classic's (the latest first). Between tables a screen shows the next rival and their special rule, the
+* **Abuela Takes No Prisoners**, the other mode: an unfinished run has a Continue of its
+  own, above or below Classic's (the latest first). Each rival says a line when you meet, and another in the results of the table. Between tables a screen shows the next rival and their special rule, the
   choice of a charm, or how far you got. At the table your charms are small icons under your name and the rival's rule is
-  under theirs; a tap on either explains them. The charm Second Look has a button where Undo is in Classic (or `R`). A run has no Undo,
+  under theirs; a tap on either explains them. Eight of the 20 charms are moves you make yourself, such as looking at the next card. Each has a button where Undo is in
+  Classic (three or more show as emojis only), greyed out when it cannot be used; `R` is Second Look. A run has no Undo,
   Practice mode, Suggest a move or game settings, and a record and achievements of its own.
 * A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
   after **Title screen**. On a phone that one is an icon too (a house), and Sound is only in Settings.
@@ -362,9 +363,8 @@ internet the sheet says it could not reach the server and keeps the text.
   Each player's melds are their best split (fewest unmatched points); nobody re-arranges a hand to lay off more.
 * No jokers.
 
-The rules above are those of the normal game. A second mode, **Abuela Takes No Prisoners**, is being tried out: six short tables
-in a row, each against one rival, with a charm that changes your rules after each win; lose a table and the run is over. It only shows
-with `?run` in the address (`index.html?run`), until the owner decides otherwise. The design, with every charm and rival, is in `ROGUELIKE.md`.
+The rules above are those of the normal game. The second mode is **Abuela Takes No Prisoners**: six short tables
+in a row, each against one rival, with a charm that changes your rules after each win; lose a table and the run is over. The design, with every charm and rival, is in `ROGUELIKE.md`.
 
 ## Files
 
@@ -382,7 +382,7 @@ with `?run` in the address (`index.html?run`), until the owner decides otherwise
 | `ai.js` | The CPU players: base strategies `greedy`, `smart`, `finish` and `planner`, the easy/medium/hard levels built from them, the tunable `SMART` settings, and the advice behind Suggest a move. |
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked, with their results: what worked and what did not. |
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
-| `run.js` | The mode "Abuela Takes No Prisoners": its rivals and charms, the rules they give each seat, and the run from table to table (`state.run`). |
+| `run.js` | The mode "Abuela Takes No Prisoners": its rivals and charms, the rules they give each seat, the run from table to table (`state.run`), and the moves that some charms allow (`CHARM_MOVES`). |
 | `run_record.js` | The record and the achievements of that mode, apart from the Classic ones. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
@@ -394,7 +394,7 @@ with `?run` in the address (`index.html?run`), until the owner decides otherwise
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
 | `ui_home.js` | The title screen: its menu, the step for a new Classic game, and the way from the table to it and back. |
-| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, Second Look's button, and the run's record in the Scores sheet. |
+| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, the buttons of the charms that are moves, and the run's record in the Scores sheet. |
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
@@ -431,13 +431,16 @@ the game also works from `file://`, where browsers block modules.
   the server runs those for anybody who asks. `endGame()` calls `finishTable()`. The three charms on offer follow from the
   run's `seed` and the table, so a reload cannot change them. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
   per run id, even if an older save is played again, and saves the run whenever it counted something.
+* **Charms that are moves** (`CHARM_MOVES` in `run.js`). Each is an action too, refused unless a rule of that player allows it (`peeks: 2`), so
+  neither Classic nor the server ever runs one. `playCharm(p, name)` checks, makes the move and counts it in `state.charmsUsed`.
+  A new one needs a rule in `DEFAULT_RULES`, an entry in `CHARMS`, `CHARM_MOVES` and `ACTIONS`, an icon in `ui_run.js` and its texts; its button makes itself.
 * **The screens of a run** (`ui_run.js`). `state.run.phase` says where the run is (`rival`, `playing`, `charm`, `won`, `lost`), and `runScreenOpen()`
   works out from it whether the page shows the run screen (`#run`) or the table. The next table is already dealt behind the rival's screen, which is
   why nothing can be played before Sit down. When a table is over its results come first, and `runView.movedOn` (screen only, not
   saved) remembers that you went on from them; a run loaded after that point goes straight to the run screen.
 * **Seats and moves.** `state.seats` says who plays each seat: `"human"`, `"cpu"`, or `"away"` (an online player whose
   connection dropped, played by the CPU). On one device it is you in seat 0 and CPUs. A player's moves are the
-  `ACTIONS` in `game.js` (draw, redraw, discard, close, order, lay off, take back, done, re-enter, next); `ui.js` never calls the
+  `ACTIONS` in `game.js` (draw, discard, close, order, lay off, take back, done, re-enter, next, and the moves that charms allow); `ui.js` never calls the
   move functions itself but `act(name, ...)` in `net.js`, which runs the action for seat 0 or sends it to the server.
   Cards in moves are named by key (`"o12"`, see `cardKey`), not by position. Closing mode (`state.closing`) is only how
   your screen behaves, so it is not an action.
@@ -461,7 +464,7 @@ the game also works from `file://`, where browsers block modules.
   CPU's pending timer. They never touch the page or storage. `saveGame()` / `loadGame()` in `ui.js` keep the JSON in
   `localStorage` and save on `visibilitychange` / `pagehide`. **If you add or rename a field of `state`, bump
   `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right, or teach `upgradeSave()` to fill the field in
-  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, `state.seatRules` and `state.redrawsUsed`, which came with version 8, and `state.outRound`, which came with version 9). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
+  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, `state.seatRules` and `state.redrawsUsed`, which came with version 8, `state.outRound`, which came with version 9, and `state.charmsUsed`, which replaced `redrawsUsed` in version 10). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
   (`state.lastDrawn`, `state.known`), so `restoreGame` re-links those to the card objects in the hands.
 * **Skip to the end.** `playAhead(ms)` in `game.js` lets the CPUs play without their timers for a moment, with `render()` and
   `setStatus()` switched off (`playingAhead`); `skipToEnd()` in `ui.js` calls it again and again, drawing the table in between, so

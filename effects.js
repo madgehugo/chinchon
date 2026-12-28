@@ -20,7 +20,7 @@
    --------------------------------------------------------- */
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");  // live: .matches follows the OS setting
 let animSeen = { deals: 0, drawLen: 0, discardLen: 0, handLen: [],      // what the previous render looked like
-                 phase: null, current: null, gameOver: false, redraws: 0 };
+                 phase: null, current: null, gameOver: false, charms: {} };
 let discardFrom = null;       // where the card you just tapped was (set by the tap, used once)
 
 // Take the table as it is now for what was on it all along: the next render() slides no cards,
@@ -29,7 +29,7 @@ let discardFrom = null;       // where the card you just tapped was (set by the 
 function settleTable() {
   animSeen = { deals: state.deals, drawLen: state.drawPile.length, discardLen: state.discardPile.length,
                handLen: state.hands.map(hand => hand.length),
-               phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, redraws: state.redrawsUsed[0] };
+               phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] } };
   discardFrom = null;
   meldsSeen = { deals: null, count: 0 };              // (ui.js: as after a new deal, which never glows)
 }
@@ -70,7 +70,9 @@ function animateChanges(rebuilt) {
   const prev = animSeen;
   const now = { deals: state.deals, drawLen: state.drawPile.length,
                 discardLen: state.discardPile.length, handLen: prev.handLen.slice(),
-                phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, redraws: state.redrawsUsed[0] };
+                phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] } };
+  // Did you just make this move, which a charm of a run allows? (CHARM_MOVES in run.js)
+  const justPlayed = name => (now.charms[name] ?? 0) > (prev.charms[name] ?? 0);
   state.hands.forEach((hand, p) => { if (rebuilt[p]) now.handLen[p] = hand.length; });
   const motion = !REDUCED_MOTION.matches;
 
@@ -82,10 +84,15 @@ function animateChanges(rebuilt) {
     for (let p = 0; p < state.numPlayers; p++) {
       if (!rebuilt[p]) continue;
       const before = prev.handLen[p] || 0, after = now.handLen[p];
-      if (p === 0 && now.redraws > prev.redraws) {
-        // Second Look (a run): one card went back into the pile and another came, so no number of cards changed
-        const cards = document.querySelectorAll("#hand-0 .card");
-        if (motion) slideFrom(cards[cards.length - 1], rectOf("draw-slot"), true);
+      if (p === 0 && ["redraw", "swap", "steal", "newHand"].some(justPlayed)) {
+        // Your cards changed, but not how many there are. The new one is the last (after Fresh Hand: all of them).
+        const cards = [...document.querySelectorAll("#hand-0 .card")];
+        const from = justPlayed("swap") ? "discard-slot" : justPlayed("steal") ? "hand-1" : "draw-slot";
+        if (motion && justPlayed("newHand")) cards.forEach((card, i) => slideFrom(card, rectOf(from), true, i * DEAL_STAGGER_MS));
+        else if (motion) slideFrom(cards[cards.length - 1], rectOf(from), from !== "hand-1");
+        // The Switcheroo: and yours goes to the discard pile
+        const top = document.querySelector("#discard-slot .card");
+        if (motion && justPlayed("swap") && top && discardFrom) slideFrom(top, discardFrom, true);
         playSound("draw");
       } else if (after === before + 1) {
         // A card was drawn. It came from the discard pile if that shrank and the draw pile did not.

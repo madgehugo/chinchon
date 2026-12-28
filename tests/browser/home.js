@@ -43,7 +43,9 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
 
   // ---- New game: Classic and its settings ----
   await page.click('#home-new');
-  check(await seen('home-classic') && !(await seen('home-title')), 'New game leads to Classic');
+  check(await seen('home-modes') && !(await seen('home-title')), 'New game asks which mode');
+  await page.click('#mode-classic');
+  check(await seen('home-classic') && !(await seen('home-modes')), 'Classic leads to its settings');
   check(await summary() === '1 CPU · Medium · 40 cards', 'which says how it will be played');
   check(!(await seen('home-replaces')) && !(await seen('home-keep')) && !(await seen('game-settings')), 'with no game to replace, and the settings folded');
   await page.click('#home-change');
@@ -55,9 +57,11 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits at 390px');
   await page.screenshot({ path: `${OUT}/home-options-en-390.png`, fullPage: true });
   await page.keyboard.press('Escape');
-  check(await seen('home-title'), 'Escape goes back to the menu');
+  await page.keyboard.press('Escape');
+  check(await seen('home-title'), 'Escape goes back to the menu, a step at a time');
   await page.reload();
   await page.click('#home-new');
+  await page.click('#mode-classic');
   check(await summary() === '3 CPUs · Easy · 48 cards', 'the settings are remembered');
   await page.click('#home-start');
   check(await seen('table') && !(await seen('home')) && await page.evaluate(() =>
@@ -92,6 +96,7 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
   await page.click('#home-btn');
   const mine = await saved();
   await page.click('#home-new');
+  await page.click('#mode-classic');
   check(await seen('home-replaces') && (await page.textContent('#home-replaces')).includes('round 1'), 'New game says that it replaces the unfinished one');
   await page.click('#home-change');
   await choose('deck-size', '40');
@@ -104,8 +109,10 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
   check(await page.evaluate(() => state.turns === 0 && DECK_SIZE === 40), 'Start replaces it');
   await page.click('#home-btn');
   await page.click('#home-new');
+  await page.click('#mode-classic');
   check(!(await seen('home-replaces')), 'a deal nobody has played in can be replaced without a word');
   await page.click('#home-classic .home-back');
+  await page.click('#home-modes .home-back');
 
   // ---- A finished game is not offered ----
   await page.click('#home-continue');
@@ -124,26 +131,27 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
 
   // ---- The keyboard, and Spanish ----
   await page.click('#home-new');
+  await page.click('#mode-classic');
   check(await page.evaluate(() => document.activeElement.id) === 'home-classic-heading', 'the focus moves to the heading of the step');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   check(await seen('home-summary') && await page.evaluate(() => home.optionsOpen), 'Tab and Enter reach Change');
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => setLanguage('es'));
   check((await page.textContent('#home-new')) === 'Nueva partida' && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'in Spanish too, at 390px');
   await page.screenshot({ path: `${OUT}/home-es-390.png` });
 
-  // ---- "Abuela Takes No Prisoners" only shows with ?run in the address (run_screens.js tests it there) ----
+  // ---- "Abuela Takes No Prisoners" is there for everybody (run_screens.js plays it) ----
   await page.evaluate(() => setLanguage('en'));
-  await page.evaluate(() => { closeHome(); newRun(1); startTable(); leaveTable(); });       // (even with a run saved)
+  await page.evaluate(() => { closeHome(); newRun(1); startTable(); leaveTable(); });
   const visibleText = () => page.evaluate(() => document.body.innerText);
-  let texts = await visibleText();
+  check(await seen('home-continue-run') && (await page.textContent('#home-continue-run')).includes('Abuela'), 'a run has a Continue of its own');
   for (const open of ['#home-records', '#home-help', '#home-new']) {
     await page.click(open);
-    texts += await visibleText();
+    check((await visibleText()).includes('Abuela Takes No Prisoners'), `the other mode shows in ${open.slice(1)}`);
     if (open !== '#home-new') await page.keyboard.press('Escape');
   }
-  check(texts.includes('Classic') && !texts.includes('Abuela') && await seen('home-classic'), 'nothing shows of the mode that is not public yet');
 
   // ---- Without localStorage (blocked site data) the game is kept until the page is closed ----
   const blocked = await open();

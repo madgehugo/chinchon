@@ -41,7 +41,7 @@ globalThis.__game = {
   drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
-  mayRedraw, unseenCards, bestAfterDiscard, expectedCostAfterDraw,
+  mayPlayCharm, CHARM_MOVES, DIG_DEPTH, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
   CHARMS, RIVALS, RUN_PLAYER_RULES, charmIds, runRules, newRun, dealTable, startTable, chooseCharm, charmOffer, runIsOver, isValidRun,
   playHere, undoStep, goBack, thisMoment, runSelfTests,
 };`;
@@ -101,15 +101,20 @@ function registerSpec(g, spec) {
 // Play the current round to the end, every seat (seat 0 included) run by the strategy
 // named in `seat`, as cpuTurn() does in the game. The benchmarks drive the turns
 // themselves, so the CPU timer that endTurn() queues is dropped each time.
-// `afterDraw(p, source)` (optional) is called when player p has drawn and not yet played on.
-function playTurns(g, seat, afterDraw = () => {}) {
+// Two optional hooks, for moves that no strategy knows of (runbench.js):
+//   beforeDraw(p)          player p is about to draw. It may return the pile to draw from, or
+//                          "drawn" if it has made p take a card already.
+//   afterDraw(p, source)   player p has drawn from a pile and not yet played on.
+function playTurns(g, seat, { beforeDraw = () => null, afterDraw = () => {} } = {}) {
   const s = g.state;
   for (let guard = 0; s.phase !== "roundOver" && guard < 3000; guard++) {
     const p = s.currentPlayer;
     const strategy = g.STRATEGIES[seat[p]];
-    const source = strategy.chooseSource(p);
-    if (!g.drawCard(p, source)) return;                     // stalemate ended the round
-    afterDraw(p, source);
+    const source = beforeDraw(p) ?? strategy.chooseSource(p);
+    if (source !== "drawn") {
+      if (!g.drawCard(p, source)) return;                   // stalemate ended the round
+      afterDraw(p, source);
+    }
     const closeIndex = strategy.chooseClose(p);
     if (closeIndex !== null) { g.closeRound(p, closeIndex); return; }
     g.discardCard(p, strategy.chooseDiscard(p));

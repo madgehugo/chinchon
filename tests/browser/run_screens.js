@@ -24,7 +24,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     endRoundStalemate();
   }, won);
 
-  await page.goto(`${GAME_URL}?run`);
+  await page.goto(GAME_URL);
   await noCpuClose(page);
   await page.click('#tutorial-no');
 
@@ -46,11 +46,12 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(await seen('run') && !(await seen('table')) && !(await seen('home')), 'a run starts at once, on its own screen');
   check(await text('run-table') === 'Table 1 of 6' && await text('run-heading') === 'El Primo' && await text('run-rule') === 'Plays by the usual rules.',
         'which table, who, and by which rules');
+  check((await text('run-quote')).includes('Drinks are on you today.'), 'the rival says something when you meet');
   check(!(await seen('run-charms')), 'no charms yet');
   await page.click('#run-go');
   check(await seen('table') && !(await seen('run')) && (await text('round-chip')) === 'Table 1 · Round 1', 'Sit down: the table');
   check((await page.innerText('#seat-1 .seat-name')).includes('El Primo'), 'the rival is called by name');
-  check(!(await seen('undo-btn')) && !(await seen('redraw-btn')), 'no Undo, and no Second Look without the charm');
+  check(!(await seen('undo-btn')) && !(await seen('charm-btns')), 'no Undo, and no buttons for charms you do not have');
 
   // ---- What is not there in a run ----
   await page.click('#settings-btn');
@@ -63,7 +64,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
 
   // ---- Win it: the results, then the choice of a charm ----
   await endTable(true);
-  check(await seen('results') && (await text('results')).includes('You beat El Primo!') && !(await seen('res-newgame')), 'a table won: the results say so');
+  check(await seen('results') && (await text('results')).includes('You beat El Primo!') && (await text('results')).includes('I was just warming up.') && !(await seen('res-newgame')), 'a table won: the results say so, and so does the rival');
   await page.click('#res-run');
   check(await seen('run-offer') && !(await seen('results')) && await page.locator('#run-offer .charm').count() === 3 && await page.isDisabled('#run-go'),
         'three charms, and nothing to take before you pick one');
@@ -102,7 +103,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
         state.currentPlayer = 1; state.phase = 'discard'; state.turns = 8;
         closeRound(1, 7);
       });
-      check((await text('results')).includes('3 of them because El Camarero closed'), 'the results show the three extra points');
+      check((await text('results')).includes('+3 because El Camarero closed'), 'the results show the three extra points');
       await page.keyboard.press('Enter');
       check(await page.evaluate(() => state.round === 2 && !state.gameOver), 'Enter: the next round of the same table');
     }
@@ -143,7 +144,70 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.screenshot({ path: `${OUT}/run-table-390.png` });
   check(await fits(), 'the fullest table fits');
 
+  // ---- The other charms that are moves: each at a fresh table where it can be used ----
+  const buttons = () => page.locator('#charm-btns button:visible').count();
+  const sit = charms => page.evaluate(charms => {
+    state.run.charms = charms;
+    dealTable();
+    clearTimeout(state.timer);
+    state.run.phase = 'playing';
+    const want = keys => keys.split(' ').map(key => createDeck().find(card => cardKey(card) === key));
+    state.hands = [want('o1 c2 e4 b6 o7 c10 e12'), want('o2 c4 e6 b7 o10 c11 b12')];
+    const held = new Set(state.hands.flat().map(cardKey));
+    const rest = createDeck().filter(card => !held.has(cardKey(card)));
+    state.discardPile = rest.splice(0, 6);
+    state.drawPile = rest;
+    render();
+  }, charms);
+  const top = pile => page.evaluate(pile => cardKey(state[pile].at(-1)), pile);
+
+  await sit(['peephole', 'switcheroo', 'rummage', 'stickyFingers', 'siesta']);
+  check(await buttons() === 5 && await fits(), 'five charms that are moves: five buttons');
+  await page.click('#peek-btn');
+  check(await page.locator('#draw-pile .card:not(.back)').count() === 1 && await page.isDisabled('#peek-btn'), 'Peephole turns the next card up');
+  await page.screenshot({ path: `${OUT}/run-moves-390.png` });
+
+  const swapped = await top('discardPile');
+  await page.click('#swap-btn');
+  check((await text('status')) === 'Choose the card to give away.' && await page.getAttribute('#swap-btn', 'aria-pressed') === 'true', 'The Switcheroo asks for a card');
+  await page.keyboard.press('Escape');
+  check(await page.getAttribute('#swap-btn', 'aria-pressed') === 'false' && await hand() === 'o1 c2 e4 b6 o7 c10 e12', 'Escape: no swap after all');
+  await page.click('#swap-btn');
+  await page.locator('#hand-0 .card').last().click();
+  check((await hand()).split(' ').includes(swapped) && await top('discardPile') === 'e12' && await page.isDisabled('#swap-btn'), '...and a tap gives it for the top discard');
+
+  await page.click('#steal-btn');
+  await page.locator('#hand-0 .card').first().click();
+  check(await page.evaluate(() => state.hands[1].some(card => cardKey(card) === 'o1') && state.hands[0].length === 7 && state.phase === 'draw'), 'Sticky Fingers: your card is with the rival');
+
+  await page.click('#siesta-btn');
+  check((await page.innerText('#seat-1 .seat-name')).includes('💤'), 'Siesta shows beside the name of the rival');
+
+  await page.click('#dig-btn');
+  check(await seen('dig') && await page.locator('#dig-cards button').count() === 5, 'Rummage shows the last five discards');
+  await page.screenshot({ path: `${OUT}/run-dig-390.png` });
+  await page.click('#dig-cancel');
+  check(!(await seen('dig')) && await page.isEnabled('#dig-btn'), 'Cancel leaves the charm for later');
+  await page.click('#dig-btn');
+  await page.locator('#dig-cards button').first().click();
+  check(!(await seen('dig')) && await page.evaluate(() => state.phase === 'discard' && state.hands[0].length === 8 && state.discardPile.length === 5), 'one of them is your draw');
+  await page.locator('#hand-0 .card').first().click();
+  await page.waitForFunction(() => state.currentPlayer === 0 && state.phase === 'draw' && state.turns === 2);
+  check((await text('status')).includes('El Primo is asleep.') || (await text('status')).includes('La Abuela is asleep.'), 'the sleeping rival misses the turn');
+
+  await sit(['freshHand', 'ordago']);
+  check(await buttons() === 2 && await fits(), 'two charms: two buttons');
+  await page.screenshot({ path: `${OUT}/run-two-moves-390.png` });
+  await page.click('#newHand-btn');
+  check(await hand() !== 'o1 c2 e4 b6 o7 c10 e12' && await page.isDisabled('#newHand-btn'), 'Fresh Hand: seven other cards');
+  await page.click('#ordago-btn');
+  check((await text('round-chip')).includes('×2') && (await text('status')).startsWith('Órdago'), 'Órdago: the top bar keeps saying that the round counts double');
+  await page.evaluate(() => { state.totals = [-200, 0]; endRoundStalemate(); });
+  check((await text('results')).includes('×2: Órdago'), '...and so do the results');
+  await page.click('#res-hide');
+
   // ---- Reload during a table, then the end of the run ----
+  await sit(['secondLook']);
   const held = await hand();
   await goHome();
   await page.click('#home-continue-run');
@@ -172,7 +236,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(await seen('run-record') && !(await seen('record')) && !(await seen('achievements')), 'at a table, only the records of its own mode');
   await page.keyboard.press('Escape');
   await endTable(false);
-  check((await text('results')).includes('El Primo wins the table'), 'a table lost');
+  check((await text('results')).includes('El Primo wins the table') && (await text('results')).includes("I'll teach you one day."), 'a table lost, and what the rival says to that');
   await page.click('#res-run');
   check(await text('run-line') === 'El Primo beat you at table 1 of 6. The run is over.', 'how far you got');
   const lostId = (await run()).id;

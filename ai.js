@@ -57,7 +57,10 @@ const SMART = {
 
 // Is this 7-card hand a Chinchón (one suit, 7 consecutive cards)? Cheap check.
 function isSingleSuitRun(hand, rules) {
-  if (hand.length !== CHINCHON_LENGTH) return false;
+  if (hand.length !== CARDS_PER_HAND) return false;
+  if (rules.chinchonLength < CARDS_PER_HAND) {              // (a shorter one will do: ask rules.js, if there are enough of a suit)
+    return SUITS.some(suit => hand.filter(card => card.suit === suit).length >= rules.chinchonLength) && isChinchon(hand, rules);
+  }
   if (!hand.every(card => card.suit === hand[0].suit)) return false;
   const ranks = hand.map(rankIndex).sort((a, b) => a - b);
   const gaps = ranks.filter((r, i) => i > 0 && r !== ranks[i - 1] + 1).length;

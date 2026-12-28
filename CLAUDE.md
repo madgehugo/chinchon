@@ -49,7 +49,9 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * **A run** is `state.run` (null in every other game, and whatever sets up another table must set it to null). It is saved in its own
   place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
   `newRun`, `startTable` and `chooseCharm` are not actions: the server must never run them.
-  Its screens are in `ui_run.js`. Everything about the mode outside a run must stay behind `RUNS_SHOWN` (`?run`; `home.js` checks).
+  Its screens are in `ui_run.js`.
+* **Charms that are moves** (`CHARM_MOVES` in `run.js`) are actions that a rule of the player allows (`peeks: 2`), 0 in `DEFAULT_RULES`, so that
+  Classic and the server refuse them. `playCharm` counts them in `state.charmsUsed`. They need simple play for the bot in `runbench.js` (`beforeDraw`).
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
 * **Title screen** (`ui_home.js`): the page shows it, the run screen (`runScreenOpen()`) or the table (`home.open`, not part of `state`), and `render()` draws only that one.
   While it is open `state` holds settings and no game: nothing may be dealt, timed or saved. Save before calling `openHome()`. Going there
@@ -84,8 +86,8 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   Practice mode is the exception, by the player's choice: it goes back turn by turn within the round, and the rest of the game
   then does not count (`state.uncounted`). It asks only the first time ever, not once per game. Never online or in the tutorial.
 * Runs ("Abuela Takes No Prisoners"): no Undo at all, no Practice mode, no Suggest a move, never online, and going over the limit
-  always loses, even if the rival goes over too. They do not count for the Classic record or achievements. Until the owner says
-  otherwise they only show with `?run` in the address.
+  always loses, even if the rival goes over too. They do not count for the Classic record or achievements. The mode is
+  public: New game asks which of the two. 20 charms, at least 6 of them moves of the player.
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
 * The Undo counter in Your record and the "Indecisive" achievement (50 undos) count every undo, also in games that do not count.
 * The game opens on the title screen, also with an unfinished game (Continue is one tap). Only an online room or a room link goes past it.

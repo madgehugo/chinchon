@@ -127,12 +127,24 @@ const DEFAULT_RULES = Object.freeze({
   freeClosePoints:     null,  // closing on exactly this many unmatched points scores 0 (null = no such number)
   closePenalty:        0,     // extra points for every other player when this player closes
   closeInFirstLap:     false, // may this player close before everyone has played once?
-  redraws:             0,     // how often per round this player may put a deck card back and draw again
   mayWinWhenOver:      true,  // if everyone goes over the score limit in one round, can this player still win?
+  startPoints:         0,     // the total this player starts a game with
+  closeDiscount:       0,     // points taken off the closing score of this player, whatever it is
+  shield:              0,     // points taken off this player's round when somebody else closes (never below 0)
+  takesLayoffs:        true,  // may the others lay off cards onto this player's melds?
+  chinchonLength:      7,     // this many cards in a row of one suit are a Chinchón
+  // How often per round this player may make a move that only some charms allow (CHARM_MOVES in run.js)
+  redraws:             0,     // put the deck card just drawn back and draw again
+  peeks:               0,     // look at the next card of the draw pile
+  swaps:               0,     // swap a card for the top discard, before drawing
+  digs:                0,     // take a discard from under the top one
+  steals:              0,     // swap a card for a random one of the next player's, before drawing
+  siestas:             0,     // make the next player miss a turn
+  newHands:            0,     // swap all seven cards on the first turn
+  ordagos:             0,     // make the round count double, before drawing
 });
 
 // ---- Rules that are the same in every game ----
-const CHINCHON_LENGTH        = 7;    // a 7-card run in one suit = Chinchón
 const CPU_REENTRY_MAX        = 70;   // a CPU re-enters only if the entry score is <= this
 const MAX_RESHUFFLES         = 5;    // default for state.maxReshuffles: if the deck runs out more
                                      // than this many times in a round, the round ends with no closer
@@ -255,18 +267,23 @@ function evaluateHand(hand, rules) {
   };
 }
 
-// Chinchón: the whole 7-card hand is a single run in one suit.
-// Checked separately because a 7-run can also be split as 3+4, which
-// would hide it from the "fewest points" search above.
-function isChinchon(hand, rules) {
-  return hand.length === CHINCHON_LENGTH &&
-         findAllMelds(hand, rules).some(m => m.type === "run" && m.indices.length === CHINCHON_LENGTH);
+// Chinchón: the whole 7-card hand is a single run in one suit (or, by a player's own rules, 6 of
+// the 7 cards are: rules.chinchonLength). Checked separately because a 7-run can also be split as
+// 3+4, which would hide it from the "fewest points" search above.
+// chinchonRun gives the cards of that run (the longest, if there are several), or null.
+function chinchonRun(hand, rules) {
+  if (hand.length !== CARDS_PER_HAND) return null;
+  const runs = findAllMelds(hand, rules).filter(m => m.type === "run" && m.indices.length >= rules.chinchonLength);
+  if (runs.length === 0) return null;
+  const longest = runs.reduce((a, b) => b.indices.length > a.indices.length ? b : a);
+  return longest.indices.map(i => hand[i]);
 }
+const isChinchon = (hand, rules) => chinchonRun(hand, rules) !== null;
 
 // Everything the game needs to know about a hand at closing time, under these `rules`
 // (see DEFAULT_RULES; in a game, the rules of the player closing: rulesFor in game.js).
 //   canClose    - at least one meld AND few enough unmatched points (rules.maxUnmatchedToClose)
-//   chinchon    - 7-card run: wins the round outright
+//   chinchon    - 7-card run (see chinchonRun): wins the round outright
 //   closerScore - what the closer adds to their total
 //                 (closingScore below; null for a Chinchón)
 //   perfect     - a close with no unmatched cards that is not a Chinchón. Ask this rather than
@@ -284,10 +301,11 @@ function getCloseInfo(hand, rules) {
 
 // What closing with `points` unmatched points scores: the bonus for none at all, nothing for the
 // number that is free by these rules (if there is one), and otherwise the points themselves.
+// Then the closer's discount comes off, if their rules give them one.
 // (Every card costs at least 1 point, so "no points" and "no unmatched cards" are the same.)
 function closingScore(points, rules) {
-  if (points === 0) return rules.closeBonus;
-  return points === rules.freeClosePoints ? 0 : points;
+  const score = points === 0 ? rules.closeBonus : points === rules.freeClosePoints ? 0 : points;
+  return score - rules.closeDiscount;
 }
 
 // With 8 cards in hand (after drawing), which card should be discarded to
@@ -367,7 +385,7 @@ function bestLayoff(cards, melds, rules) {
    The key must hold everything the answer depends on. That is the cards (and the deck:
    setDeckSize empties the cache) and the rules that change melds or the points of a card,
    which rulesKey turns into a letter each. A new rule of that kind must be added to rulesKey;
-   plannerCache (ai.js) uses it too. The other rules (whether a hand may close, and for what
+   plannerCache (ai.js) uses it too, and also remembers whether a hand is a Chinchón. The other rules (whether a hand may close, and for what
    score: getCloseInfo) are not remembered here. Emptying the cache when the rules change would
    not do instead: two players at one table may have different rules.
    --------------------------------------------------------- */
@@ -375,7 +393,8 @@ const cardKey = card => card.suit[0] + card.value;                 // e.g. "o12"
 const handKey = hand => hand.map(cardKey).sort().join(" ");        // order-independent
 
 // The rules that change melds or points, as text for a cache key: "" for the usual ones
-const rulesKey = rules => (rules.runsWrap ? "w" : "") + (rules.figurePoints === 10 ? "" : `f${rules.figurePoints} `);
+const rulesKey = rules => (rules.runsWrap ? "w" : "") + (rules.figurePoints === 10 ? "" : `f${rules.figurePoints} `) +
+                          (rules.chinchonLength === CARDS_PER_HAND ? "" : `c${rules.chinchonLength} `);
 
 const evalCache = new Map();
 // Returns { points, melds } where `melds` is how many melds the best split uses.
