@@ -542,6 +542,7 @@ node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # whole games: one A ag
 node tools/gamebench.js 1200 planner finish 40 2 --reshuffles 2 --layoff auto --jobs 8   # with the browser's default rules
 node tools/runbench.js 1500 --jobs 8            # runs of "Abuela Takes No Prisoners" played by a bot: share won per table and per run
 node tools/runbench.js 300 --charms --jobs 8    # ...and what each charm is worth, on the same shuffles with and without it
+node tools/runbench.js 1600 --last planner,finish --jobs 8   # ...and how well each strategy plays as La Abuela, at the last table
 node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at most 2 reshuffles (gamebench: also --rounds, --reentries)
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
@@ -588,6 +589,7 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
   another fifth with random charms for every player. It also plays whole runs, with saves and restores at the choice of a charm.
 * `runbench.js` can try out a change to the design without editing `run.js` (`--start`, `--you`, `--rival`, `--prefer`; see the
   top of the file). Do not judge a charm by the results of whoever owns it: they have already won tables. `--charms` compares fairly.
+  `--seed N` gives other shuffles: use it to check a result on deals it was not chosen on.
 * After changing `ui.js` (or the other screen files) or `style.css`, run the browser tests and check the page at phone width (about 390px), in both
   languages (Spanish labels are longer). `tools/stress.js` does not depend on any text: it reads `state.roundResult`.
 

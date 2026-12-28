@@ -56,6 +56,36 @@ on the discard pile, so a player with a good memory knows which cards can still 
 +0.7 points of win share with 4 players and 40 cards, and nothing with 2 or 3 (the pile hardly ever
 runs out). It needs a new field in `state`, which would discard everybody's saved game.
 
+## La Abuela: `planner` trained on their own rules (commit `43b3340`)
+
+In a run (`ROGUELIKE.md`) La Abuela may close with up to 10 points and scores -25 for a clean close, but plays
+`planner`, whose values were worked out for the usual rules. So the values were worked out again for La Abuela's
+rules, against an opponent playing `finish`: once with the usual rules ("plain") and once with 5 random charms
+in every round, as at table 6 ("charms"; Round Trip and Second Look were left out of the training, not of the test).
+
+Tables won by La Abuela at table 6, on the same shuffles for every strategy (`runbench.js --last`):
+
+| La Abuela plays | 1,600 tables | Difference from `planner` | 4,000 other tables | Difference from `planner` |
+| --- | --- | --- | --- | --- |
+| **`planner`** | 35.0% | | 35.4% | |
+| `finish` | 31.6% | -3.4 se 1.0 | 33.9% | -1.6 se 0.7 |
+| Trained, plain | 33.2% | -1.8 se 0.9 | 33.5% | -2.0 se 0.5 |
+| Trained, charms | 35.4% | +0.4 se 0.8 | 35.7% | +0.3 se 0.5 |
+| The same, your points count 1.5 times | 34.5% | -0.5 se 0.7 | | |
+| The same, your points count twice | 34.3% | -0.8 se 0.8 | | |
+| Trained, plain, may wait to close | 27.6% | -7.4 se 1.0 | | |
+| Trained, charms, may wait to close | 31.2% | -3.8 se 0.9 | | |
+
+Against a bot that plays `planner` the best of them gained nothing either (2,400 tables: +0.3 se 0.6).
+
+* **No gain from the right rules.** If there is any, it is about 1 point at most. Training against the wrong opponent (without charms) is worse
+  than not training at all.
+* **Waiting for a clean close is bad**, even at -25. La Abuela then makes one in 4% to 7% of the rounds instead of 2%, but
+  the other player closes first more often. The same was found for `planner` with the usual rules (above).
+
+The code was taken out again. The commit has all of it: `--abuela` in `solve.c` and `fit.py`, `makePlanner` in `ai.js`
+and `tools/train/abuela_bench.js`, which says how to repeat the comparison.
+
 ## Tuning settings for `smart` (4 players)
 
 Two CPUs using the idea against two plain `smart` CPUs, seats and starting player rotated,

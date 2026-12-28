@@ -112,7 +112,8 @@ Before `planner`, many ideas were benchmarked and none beat plain `smart`: tunin
 awareness, game-risk awareness, deeper search, Monte Carlo rollouts and a simple opponent model (from what each player took, passed on and threw;
 commit `588aa48`), at 2, 3 and 4 players. The results are in
 `CPU_EXPERIMENTS.md`, and the experiment code was removed from `ai.js` (it is in git history up to `e8550f9`). Do not
-re-run those without a new idea. What was tried and left out of `planner` (waiting to close, remembering reshuffled cards) is there too.
+re-run those without a new idea. What was tried and left out of `planner` (waiting to close, remembering reshuffled cards) is there too, and so are
+hand values worked out for La Abuela's own rules (no gain; waiting for a clean close is clearly worse).
 
 Benchmark with `tools/bench.js`; the harness rotates seats and the starting player because an earlier version without
 that rotation gave a false advantage to whoever started. It also deals each hand twice with the two sides in swapped
@@ -132,7 +133,7 @@ A against a field of B's), since `bench.js` plays single rounds with all totals 
 node tools/stress.js 20                      # engine: random games on both decks, card audit (must print "stress test passed")
 node tools/bench.js 1600 smart greedy        # CPU strength
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # CPU strength over whole games (~5 min)
-node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --charms: what each charm is worth
+node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --charms: what each charm is worth; --last: strategies as La Abuela
 npm run test:browser                         # needs: npm install && npx playwright install chromium, and cd server && npm install
 cd server && npm test                        # online server: whole games, hidden-card audit, disconnects, limits
 ```

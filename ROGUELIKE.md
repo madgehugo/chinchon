@@ -147,8 +147,10 @@ The numbers in the design are not tuned without asking the owner.
 ## Where it clashed with the code
 
 * **La Abuela.** `planner` judges hands by numbers worked out for the usual closing rules, and a note in `ai.js` said it should give way
-  to `finish` under other rules. Over 900 tables each the bot won 63% against `planner` and 64% against `finish`: no
-  clear difference, so La Abuela keeps `planner`.
+  to `finish` under other rules. Measured at table 6, it should not: La Abuela wins 35.4% of the tables with `planner` and 33.9% with
+  `finish` (4,000 tables each on the same shuffles; difference 1.6, se 0.7). (An earlier test of 900 tables each was too small to show it.)
+  Numbers worked out for La Abuela's own rules were tried too. They play no better, so La Abuela keeps `planner`: see "La Abuela" in
+  `CPU_EXPERIMENTS.md`.
 * **Wrapped runs** were shown sorted by number (1-11-12). `inMeldOrder` in `rules.js` puts them in the order they are played (11-12-1).
 * **Rules per seat.** `state.rules` was one set of rules for the whole table. `state.seatRules` now holds one per seat, and is null in every other game.
 * **Second Look** leaves as many cards in the hand and the pile as before, so the animation code does not notice it by itself:

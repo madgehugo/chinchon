@@ -41,7 +41,7 @@ globalThis.__game = {
   drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
-  makePlanner, mayRedraw, unseenCards, bestAfterDiscard, expectedCostAfterDraw,
+  mayRedraw, unseenCards, bestAfterDiscard, expectedCostAfterDraw,
   CHARMS, RIVALS, RUN_PLAYER_RULES, charmIds, runRules, newRun, dealTable, startTable, chooseCharm, charmOffer, runIsOver, isValidRun,
   playHere, undoStep, goBack, thisMoment, runSelfTests,
 };`;

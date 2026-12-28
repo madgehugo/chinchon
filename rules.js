@@ -366,8 +366,8 @@ function bestLayoff(cards, melds, rules) {
 
    The key must hold everything the answer depends on. That is the cards (and the deck:
    setDeckSize empties the cache) and the rules that change melds or the points of a card,
-   which rulesKey turns into a letter each. A new rule of that kind must be added to rulesKey
-   (the planners in ai.js use it too, for what they remember). The other rules (whether a hand may close, and for what
+   which rulesKey turns into a letter each. A new rule of that kind must be added to rulesKey;
+   plannerCache (ai.js) uses it too. The other rules (whether a hand may close, and for what
    score: getCloseInfo) are not remembered here. Emptying the cache when the rules change would
    not do instead: two players at one table may have different rules.
    --------------------------------------------------------- */
