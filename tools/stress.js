@@ -18,6 +18,7 @@
    Then it plays whole runs (run.js), saving and restoring them also at the choice of a charm.
    In the games with one human it undoes moves at random moments, normally or as in Practice
    mode, and checks that the game is back exactly where it was.
+   In some games against the CPUs, once the human is out, the CPUs skip to the end (playAhead).
    Now and then it saves the game and restores it (as the browser does when the
    app is closed and opened again) and keeps playing from the restored copy.
    Exits with a non-zero code if anything failed.
@@ -35,7 +36,7 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, charmGames: 0, redraws: 0, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
+  const stats = { games: 0, charmGames: 0, redraws: 0, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
@@ -330,6 +331,19 @@ for (const size of [40, 48]) {
         else g.runAction(p, "reenter", [Math.random() < 0.5]);
       }
       if (state.gameOver) break;
+      // Out of a game against the CPUs: now and then, skip to the end instead of watching
+      if (state.seats.filter(x => x !== "cpu").length === 1 && !state.inGame[0] && Math.random() < 0.5) {
+        const comeBacks = state.reentries[0];
+        for (let k = 0; k < 100000 && !state.gameOver; k++) {
+          g.playAhead(1);
+          audit("skip");
+          if (!state.gameOver && state.phase === "roundOver") fail("skipping stopped between two rounds");
+        }
+        if (!state.gameOver || g.queued()) fail("skipping to the end did not end the game");
+        if (state.winner === 0 || state.inGame[0] || state.reentries[0] !== comeBacks) fail("skipping brought the human back");
+        rounds = state.round; stats.skips++;
+        break;
+      }
       maybeBack();
       // Every person presses Next round, in any order; the round starts only after the last one
       const people = state.seats.map((x, q) => q).filter(human).sort(() => Math.random() - 0.5);
@@ -350,6 +364,7 @@ for (const size of [40, 48]) {
       }
     }
     if (!state.gameOver && state.roundLimit !== null && rounds >= 300) fail("round-limit game never ended");
+    for (let p = 0; p < state.numPlayers; p++) if (state.inGame[p] !== (state.outRound[p] === null)) fail("outRound and inGame do not agree", p, state.outRound);
     for (let p = 0; p < state.numPlayers; p++) if (state.inGame[p] && state.totals[p] > g.rulesFor(p).scoreLimit) fail("active over limit", p, state.totals[p]);
   }
   if (size === 40) playRuns(Math.ceil(GAMES / 4));          // (a run is always played with 40 cards)

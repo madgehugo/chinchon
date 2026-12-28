@@ -455,6 +455,23 @@ function answerUndo(yes) {
 document.getElementById("undo-yes").addEventListener("click", () => answerUndo(true));
 document.getElementById("undo-no").addEventListener("click", () => answerUndo(false));
 
+// ---- Skip to the end (once you are out of a game against the CPUs) ----
+// Offered in the same games as Undo, when you are out and not being asked whether to re-enter
+const skipOffered = () => undoOffered() && !state.inGame[0] && !state.gameOver && !state.reentryPending.includes(0);
+const SKIP_STEP_MS = 40;        // how long the CPUs play between two looks at the table
+
+// The CPUs play on for a moment (playAhead in game.js), the table is drawn as it is by then, and so on
+// until the game is over, which opens the results. The next step waits in state.timer, where a CPU's
+// next move would be, so whatever stops the CPUs (a new game, the title screen...) stops this too.
+function skipToEnd() {
+  if (!skipOffered()) return;
+  hideToast();
+  playAhead(SKIP_STEP_MS);
+  settleTable();                                        // (effects.js) no sliding cards, no sounds
+  render();
+  if (!state.gameOver) state.timer = setTimeout(skipToEnd, 0);
+}
+
 // Text that came from a person (an online nickname), made safe to put into innerHTML:
 // characters that mean something in HTML are written as entities, so "<b>" shows as
 // itself instead of turning the rest of the page bold.
@@ -577,6 +594,7 @@ function renderTurnIndicator() {
 // between two tables of a run (ui_run.js) or the table, one at a time; the panels that open over them
 // (Settings, Scores, Help...) are the same for all three.
 function render() {
+  if (playingAhead) return;           // (game.js) the CPUs are skipping to the end: skipToEnd draws now and then
   advanceTutorial();                  // (tutorial.js) first, so the highlights below are for the right step
   applyStaticText();
   // style.css hides the table and everything around it while this class is on. It comes
@@ -710,7 +728,11 @@ function renderControls() {
   // Close round during the play, Next round and Round results once the round is over.
   const roundOver = state.phase === "roundOver";
   const tableOver = Boolean(state.run) && state.gameOver;      // a run does not end here: on to the next table
-  document.getElementById("close-btn").hidden = roundOver;
+  // Once you are out, Skip to the end takes the place of the buttons for playing.
+  const skip = skipOffered();
+  document.getElementById("skip-btn").hidden = !skip;
+  document.getElementById("sort-btn").hidden = skip;
+  document.getElementById("close-btn").hidden = roundOver || skip;
   document.getElementById("next-btn").hidden = !roundOver;
   document.getElementById("results-btn").hidden = !roundOver;
 
@@ -723,7 +745,7 @@ function renderControls() {
 
   // Undo keeps its place all through the round, greyed out while there is nothing to undo, so
   // that the other buttons never move
-  document.getElementById("undo-btn").hidden = roundOver || !undoOffered();
+  document.getElementById("undo-btn").hidden = roundOver || !undoOffered() || skip;
   document.getElementById("undo-btn").disabled = !undoStep(practiceOn) || undoQuestionOpen();
   document.getElementById("undo-ask").hidden = !undoQuestionOpen();
   renderRedraw();                     // (ui_run.js) in a run, Second Look has Undo's place
@@ -992,6 +1014,7 @@ function renderResults() {
   next.textContent = state.ready[0]
     ? t("res.waitingFor", { names: state.seats.map((x, p) => p).filter(p => isHuman(p) && !state.ready[p]) })
     : t("btn.next");
+  document.getElementById("res-skip").hidden     = !skipOffered();
   document.getElementById("res-reenter").hidden  = !askMe;
   document.getElementById("res-stayout").hidden  = !askMe;
   document.getElementById("res-newgame").hidden  = !state.gameOver || Boolean(state.run);
@@ -1000,7 +1023,7 @@ function renderResults() {
 }
 
 // At the end of a game, the results panel opens with a banner: who won, and the final
-// standings (the winner first, then the others still in by total, then those who are out).
+// standings (finalStandings in game.js).
 // When you win, or anyone makes a Chinchón, a few suit symbols float up from it.
 const CELEBRATION_PIPS = 10;    // how many suit symbols float up from the banner
 function renderGameOverBanner() {
@@ -1008,12 +1031,7 @@ function renderGameOverBanner() {
   banner.hidden = !state.gameOver;
   if (!state.gameOver) { banner.innerHTML = ""; return; }
 
-  const order = Array.from({ length: state.numPlayers }, (_, p) => p)
-    .filter(p => p !== state.winner)
-    .sort((a, b) => (state.inGame[b] - state.inGame[a]) || (state.totals[a] - state.totals[b]));
-  order.unshift(state.winner);
-  // (state.inGame[b] - state.inGame[a]: true counts as 1 and false as 0, so players still in come first)
-  const rows = order.map((p, i) =>
+  const rows = finalStandings().map((p, i) =>
     `<li class="${p === state.winner ? "winner" : ""}${state.inGame[p] ? "" : " out"}">` +
     `<span>${i + 1}. ${escapeHtml(playerName(p))}</span><span>${state.totals[p]}</span></li>`).join("");
 
@@ -1048,6 +1066,7 @@ function setResultsOpen(open) {
 // What a CPU drew is shown as a toast near the piles instead (see showToast).
 function setStatus(...messages) {
   state.status = messages;
+  if (playingAhead) return;           // (as in render)
   messages.filter(isToast).forEach(showToast);
   renderStatus();
 }
@@ -1134,6 +1153,7 @@ function goOn() {
 }
 document.getElementById("next-btn").addEventListener("click", goOn);
 document.getElementById("sort-btn").addEventListener("click", sortMyHand);
+for (const id of ["skip-btn", "res-skip"]) document.getElementById(id).addEventListener("click", skipToEnd);
 document.getElementById("undo-btn").addEventListener("click", (e) => {
   undoMove();
   e.currentTarget.blur();       // it is greyed out now, and some browsers send no keys while such a button has the focus

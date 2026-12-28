@@ -296,7 +296,8 @@ internet the sheet says it could not reach the server and keeps the text.
   the Settings panel (hidden on touch screens, where the longer messages say "tap" instead of "click").
 * A short status line under the piles says what to do next, on one line in normal play ("Discard a card or close." when you can
   close).
-* The end of a game opens the results with a banner: the winner and the final standings. A few suit symbols float up
+* The end of a game opens the results with a banner: the winner and the final standings (who was knocked out last ranks highest;
+  knocked out in the same round, the lower total does: `finalStandings` in `game.js`). A few suit symbols float up
   when you win or someone makes a Chinchón (not with reduced motion).
 * Easter egg: a Chinchón (anyone's) fills the whole screen with fireworks and emojis for about six seconds, with a
   boom and crackle per burst (`launchFireworks` in `effects.js`, a particle system on a `<canvas>` that taps go through;
@@ -321,6 +322,8 @@ internet the sheet says it could not reach the server and keeps the text.
 * A game in progress is saved whenever you leave it (the title screen, another app, closing the tab), and Continue goes on
   where it was, even mid-way through a CPU's turn. An app that is still in memory simply stays at the table.
 * Installable on a phone, with offline play (see "Install on your phone" above).
+* **Skip to the end:** once you are out of a game against the CPUs (and not asked whether to re-enter), this button at the table and in the
+  round results plays the rest of the game without pauses, and opens its results. It does not ask you to re-enter again.
 * You pick which card to close with.
 * Round results screen showing every hand split into melds and leftovers.
 * Elimination and re-entry. Works with mouse, touch and pen.
@@ -458,8 +461,12 @@ the game also works from `file://`, where browsers block modules.
   CPU's pending timer. They never touch the page or storage. `saveGame()` / `loadGame()` in `ui.js` keep the JSON in
   `localStorage` and save on `visibilitychange` / `pagehide`. **If you add or rename a field of `state`, bump
   `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right, or teach `upgradeSave()` to fill the field in
-  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, and `state.seatRules` and `state.redrawsUsed`, which came with version 8). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
+  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, `state.seatRules` and `state.redrawsUsed`, which came with version 8, and `state.outRound`, which came with version 9). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
   (`state.lastDrawn`, `state.known`), so `restoreGame` re-links those to the card objects in the hands.
+* **Skip to the end.** `playAhead(ms)` in `game.js` lets the CPUs play without their timers for a moment, with `render()` and
+  `setStatus()` switched off (`playingAhead`); `skipToEnd()` in `ui.js` calls it again and again, drawing the table in between, so
+  that the page never freezes. The next step waits in `state.timer`, so whatever cancels a CPU's move cancels this too. It is not
+  one of the `ACTIONS`: the server never runs it.
 * **Undo** (the last section of `game.js`). `act()` sends your moves on this device through `playHere()`, which remembers the position
   before each draw and discard in `undoHistory`, outside `state`, so it is never saved or sent. `undoStep(practice)` says what Undo
   would take back now, and whether the game would then stop counting; `goBack(step)` does it. It puts back only the

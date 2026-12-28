@@ -87,6 +87,7 @@ const state = {
   deals: 0,                           // how many times cards have been dealt (the UI plays the dealing animation when it changes)
   totals: [0, 0, 0, 0],               // running score per player (lower is better)
   inGame: [true, true, true, true],   // false = eliminated (may re-enter)
+  outRound: [null, null, null, null], // the round in which each player was knocked out (null = still in; see finalStandings)
   startPlayer: 0,                     // who plays first this round (rotates)
   roundPoints: [null, null, null, null], // points from the last round (null = didn't play)
   entryScore: 0,                      // total a re-entering player starts with
@@ -130,6 +131,7 @@ function newGame(cpuCount, table, deck) {
   state.round = 0;
   state.totals = Array(state.numPlayers).fill(0);
   state.inGame = Array(state.numPlayers).fill(true);
+  state.outRound = Array(state.numPlayers).fill(null);
   state.reentries = Array(state.numPlayers).fill(0);
   state.startPlayer = 0;                       // you play first in round 1
   state.roundPoints = Array(state.numPlayers).fill(null);
@@ -749,6 +751,7 @@ function scoreRound(closer, info, points) {
   for (let p = 0; p < state.numPlayers; p++) {
     if (state.inGame[p] && state.totals[p] > rulesFor(p).scoreLimit) {
       state.inGame[p] = false;
+      state.outRound[p] = state.round;
       busted.push(p);
     }
   }
@@ -835,6 +838,7 @@ function canReenter(p) {
 // Put a player back in the game with the entry score
 function reenter(p) {
   state.inGame[p] = true;
+  state.outRound[p] = null;
   state.totals[p] = state.entryScore;
   state.reentries[p]++;
 }
@@ -866,6 +870,20 @@ function endGame(winner, reason) {
   setStatus(msg("msg.gameOver", { winner, reason }));
 }
 
+// The final ranking, as a list of players, best first: the winner, then the others still in (by
+// total), then those who are out, the last one knocked out first. Players knocked out in the same
+// round are ranked by total. Who re-entered and went out again counts from the last time.
+// (sort() takes a function that compares two players; `x || y` means "use y only when x is 0", a tie.)
+function finalStandings() {
+  const lasted = p => state.inGame[p] ? Infinity : state.outRound[p];
+  const compare = (a, b) => {
+    if (a === state.winner || b === state.winner) return a === state.winner ? -1 : 1;
+    if (lasted(a) !== lasted(b)) return lasted(b) > lasted(a) ? 1 : -1;     // (not lasted(b) - lasted(a): Infinity - Infinity is NaN)
+    return state.totals[a] - state.totals[b];
+  };
+  return state.totals.map((total, p) => p).sort(compare);
+}
+
 // Is the round over and scored, with nothing left to answer, so that the next one may start?
 function roundCanAdvance() {
   return state.phase === "roundOver" && !state.layoff && !state.reentryPending.length && !state.gameOver;
@@ -894,6 +912,31 @@ function nextRound() {
   startRound();
 }
 
+// ---- Skip to the end: you are out, and the CPUs play the rest of the game without pauses ----
+// Play on for about `ms` milliseconds, or until the game is over. The CPUs make the same moves as
+// always (cpuTurn, cpuFinishTurn), only without waiting for their timers. It never stops between two
+// rounds, and it answers "no" if you are asked to re-enter. Like Undo it is not one of the ACTIONS,
+// so the server never runs it: skipToEnd in ui.js calls this, again and again until the game is over.
+// (Hard CPUs need a second or more for the rest of a game, and a browser is frozen while a
+// function runs, hence the short turns.)
+let playingAhead = false;           // true meanwhile: render() and setStatus() in ui.js then draw nothing
+function playAhead(ms) {
+  const until = Date.now() + ms;
+  playingAhead = true;
+  try {
+    while (!state.gameOver && (Date.now() < until || state.phase === "roundOver")) {
+      clearTimeout(state.timer);    // the pause that the last move began
+      if (state.phase === "draw") cpuTurn();
+      else if (state.phase === "discard") cpuFinishTurn();
+      else if (state.reentryPending.includes(0)) humanReenter(0, false);
+      else nextRound();
+    }
+    clearTimeout(state.timer);
+  } finally {
+    playingAhead = false;           // (`finally` runs even after an error, as in Python)
+  }
+}
+
 /* ---------------------------------------------------------
    5. SAVING AND RESTORING A GAME
    ---------------------------------------------------------
@@ -903,7 +946,7 @@ function nextRound() {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 8;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 9;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -911,7 +954,8 @@ const SAVE_VERSION = 8;   // bump when the shape of `state` changes: older saves
                           //  5: state.levelsUsed, state.helped and roundResult.seats, for the achievements;
                           //  6: state.rules;
                           //  7: state.uncounted, for Undo in Practice mode;
-                          //  8: state.seatRules, state.redrawsUsed and state.run, for runs)
+                          //  8: state.seatRules, state.redrawsUsed and state.run, for runs;
+                          //  9: state.outRound, for the final standings)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -928,20 +972,23 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5, 6 or 7 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 8 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
 // (`...undefined` adds nothing, so a save without rules just gets the defaults.)
 // Before version 7 there was no Undo, so those games all count (Boolean(undefined) is false).
 // Before version 8 there were no runs, so no rules per seat and nobody who could put a card back.
+// Before version 9 nobody noted when a player went out: call it round 0 for all of them, so that
+// they rank by total among themselves, below whoever goes out later.
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
   const seatRules = Array.isArray(saved.seatRules) ? saved.seatRules.map(rules => ({ ...DEFAULT_RULES, ...rules })) : null;
   return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules }, seatRules,
            uncounted: Boolean(saved.uncounted), run: saved.run ?? null,
-           redrawsUsed: saved.redrawsUsed ?? [0, 0, 0, 0].slice(0, saved.numPlayers) };
+           redrawsUsed: saved.redrawsUsed ?? [0, 0, 0, 0].slice(0, saved.numPlayers),
+           outRound: saved.outRound ?? (saved.inGame ?? []).map(isIn => isIn ? null : 0) };
 }
 
 // Is `saved` a game we can safely continue? Checks the version, that every field is there,

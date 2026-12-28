@@ -66,8 +66,8 @@ function measure() {
   for (const b of boxes) {
     if (b.left < table.left || b.right > table.right || b.top < table.top || b.bottom > table.bottom) problems.push(`${b.name} off the table`);
   }
-  for (const id of ['sort-btn', 'close-btn', 'undo-btn', 'redraw-btn']) {
-    if (document.getElementById(id).hidden) continue;            // (Undo in the tutorial and in a run; Second Look anywhere else)
+  for (const id of ['sort-btn', 'close-btn', 'undo-btn', 'redraw-btn', 'next-btn', 'results-btn', 'skip-btn']) {
+    if (document.getElementById(id).hidden) continue;            // (Undo in the tutorial and in a run; Second Look anywhere else; Skip until you are out)
     const r = document.getElementById(id).getBoundingClientRect();
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) problems.push(`${id} off the screen`);
     if (r.left < table.right && r.right > table.left && r.top < table.bottom && r.bottom > table.top) problems.push(`${id} over the table`);
@@ -151,6 +151,18 @@ function measureHome(step) {
           problems.push(...(await page.evaluate(measure)).map(p => `${moment}: ${p}`));
           const file = `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-${moment}.png`;
           await page.screenshot({ path: path.join(OUT, file) });
+        }
+        if (cpus > 1) {                               // you are out, and the CPUs play on: Skip to the end
+          await page.evaluate(() => {
+            state.inGame[0] = false; state.outRound[0] = 1; state.totals[0] = 104;
+            startRound(); clearTimeout(state.timer);
+          });
+          problems.push(...(await page.evaluate(measure)).map(p => `out: ${p}`));
+          if (!(await page.isVisible('#skip-btn'))) problems.push('out: no Skip button');
+          await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-out.png`) });
+          await page.evaluate(() => { state.phase = 'roundOver'; render(); });       // (after a round, with its results hidden)
+          problems.push(...(await page.evaluate(measure)).map(p => `out, round over: ${p}`));
+          await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-outover.png`) });
         }
         check(problems.length === 0, `${name} (${width}x${height}) ${lang}, ${cpus} CPU(s)${problems.length ? ': ' + problems.join('; ') : ''}`);
       }

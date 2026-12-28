@@ -71,6 +71,44 @@ const { OUT, makeChecker, cpu1Closes, openTable } = require('./helpers');
   await page.click('#res-next');
   check(await read(() => state.round === 2 && state.phase !== 'roundOver'), 'D the next round starts');
 
+  // --- E: out of the game, you may skip to the end ---
+  const goOut = () => page.evaluate(() => {
+    const c = (value, suit) => ({ value, suit });
+    newGame(3);
+    state.maxReentries = null;
+    state.totals = [99, 10, 20, 30];
+    state.hands[0] = [c(12,'oros'),c(11,'copas'),c(10,'espadas'),c(12,'bastos'),c(7,'oros'),c(5,'copas'),c(3,'espadas')];
+  });
+  check(!(await vis('#skip-btn')), 'E no Skip while you are playing');
+  await goOut();
+  await cpu1Closes(page);
+  check(!(await vis('#res-skip')), 'E no Skip while you are asked to re-enter');
+  await page.click('#res-stayout');
+  check(await vis('#res-skip') && await vis('#res-next'), 'E staying out: Skip to the end beside Next round');
+  await page.click('#res-next');
+  check(await vis('#skip-btn') && !(await vis('#close-btn')) && !(await vis('#sort-btn')) && !(await vis('#undo-btn')),
+        'E while the CPUs play on, Skip takes the place of the other buttons');
+  const gamesBefore = await read(() => stats.levels[state.cpuMode].games);
+  await page.click('#skip-btn');
+  await page.waitForFunction(() => state.gameOver, null, { timeout: 30000 });
+  check(await vis('#results-banner') && await vis('#res-newgame') && !(await vis('#res-skip')), 'E the game is played to its end, and its results open');
+  check(await read(() => state.winner !== 0 && !state.inGame[0] && state.reentries[0] === 0), 'E you were not brought back');
+  check(await read(() => stats.levels[state.cpuMode].games) === gamesBefore + 1, 'E it counts as one game in your record');
+  check(await read(() => [...document.querySelectorAll('.standings li')].length === 4 &&
+        document.querySelector('.standings li').classList.contains('winner')), 'E the standings are shown');
+  await page.screenshot({ path: OUT + '/skipped.png' });
+
+  // Straight from the results, and stopped half-way by the title screen: the game waits there as it was
+  await goOut();
+  await cpu1Closes(page);
+  await page.click('#res-stayout');
+  await page.evaluate(() => { document.getElementById('res-skip').click(); leaveTable(); });
+  const left = await read(() => localStorage.getItem('chinchon-game'));
+  await page.waitForTimeout(300);
+  check(await read(() => home.open && !state.timer) && await read(() => localStorage.getItem('chinchon-game')) === left, 'E the title screen stops it');
+  await page.click('#home-continue');
+  check(await vis('#skip-btn'), 'E ...and Continue goes on from there');
+
   await browser.close();
   finish();
 })();

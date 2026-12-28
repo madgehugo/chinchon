@@ -37,7 +37,7 @@ function setStatus(...messages) { state.status = messages; __hooks.status(messag
 globalThis.__game = {
   state, STRATEGIES, FINISH, SMART, PLANNER, CPU_MODES, DEFAULT_RULES, rulesFor, CPU_PAUSE, MIN_PLAYERS, MAX_PLAYERS,
   setRandom, setDecisionRandom, makeSeededRandom, setDeckSize, deckSize: () => DECK_SIZE,
-  newGame, startRound, nextRound, roundCanAdvance, everyoneReady, REACTIONS, humanDraw, humanDiscard, humanCloseWith, humanReenter,
+  newGame, startRound, nextRound, playAhead, finalStandings, roundCanAdvance, everyoneReady, REACTIONS, humanDraw, humanDiscard, humanCloseWith, humanReenter,
   drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,

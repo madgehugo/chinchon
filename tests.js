@@ -13,7 +13,7 @@
 function runSelfTests() {
   const originalDeck = DECK_SIZE;
   setDeckSize(40);                                // the tests below assume the 40-card deck
-  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRun(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
+  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRun(); runTestsStandings(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
   finally { setDeckSize(originalDeck); }          // always restore the player's choice
 }
 
@@ -262,6 +262,8 @@ function runTestsRules() {
   check(old.uncounted === false && upgradeSave({ version: SAVE_VERSION, uncounted: true }).uncounted === true, "a game that no longer counts stays so");
   const seven = upgradeSave({ version: 7, numPlayers: 3, uncounted: true });
   check(seven.seatRules === null && seven.redrawsUsed.length === 3 && seven.uncounted, "a version 7 save has no rules per seat and nothing put back");
+  const eight = upgradeSave({ version: 8, inGame: [false, true, false] });
+  check(eight.outRound.join() === "0,,0", "a version 8 save does not know when players went out");     // (null joins as "")
   check(upgradeSave({ version: 4 }).version === 4 && upgradeSave(null) === null, "older saves are not touched");
   done();
 }
@@ -339,6 +341,22 @@ function runTestsCharms() {
   check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === 0 && score("o11 o12 o1 c12 e2", all) === 9 && score("o11 o12 o1", all) === -25,
         "all eight at once");
   check(rulesKey(DEFAULT_RULES) === "" && new Set([none, light, trip, all].map(rulesKey)).size === 4, "each kind of melds and points has its own cache key");
+  done();
+}
+
+// The final ranking (finalStandings in game.js)
+function runTestsStandings() {
+  const { check, done } = makeChecker("standings");
+  const saved = { totals: state.totals, inGame: state.inGame, outRound: state.outRound, winner: state.winner };
+  const ranking = (winner, totals, outRound) => {
+    Object.assign(state, { winner, totals, outRound, inGame: outRound.map(round => round === null) });
+    return finalStandings().join();
+  };
+  check(ranking(3, [101, 130, 105, 60], [2, 7, 5, null]) === "3,1,2,0", "who was knocked out last ranks highest, whatever the totals");
+  check(ranking(3, [120, 130, 105, 60], [4, 7, 4, null]) === "3,1,2,0", "knocked out in the same round: the lower total ranks higher");
+  check(ranking(2, [102, 80, 90, 40], [9, null, null, null]) === "2,3,1,0", "a Chinchón wins, then those still in by total, then those out");
+  check(ranking(1, [110, 104, 101], [6, 6, 3]) === "1,0,2", "everybody out: the winner still comes first");
+  Object.assign(state, saved);
   done();
 }
 

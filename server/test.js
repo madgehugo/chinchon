@@ -108,6 +108,10 @@ function auditView(state, me, view) {
   if (rr && rr.seats.some((seat, p) => view.roundResult.seats[(p - me + rr.seats.length) % rr.seats.length] !== seat) && auditFailures++ < 5) {
     console.error("FAIL roundResult.seats is not renumbered for seat", me);
   }
+  // (and when each player was knocked out, for the final standings)
+  if (state.outRound.some((round, p) => view.outRound[(p - me + state.numPlayers) % state.numPlayers] !== round) && auditFailures++ < 5) {
+    console.error("FAIL outRound is not renumbered for seat", me);
+  }
   // The rules go along unchanged: the page needs them to know which closes are allowed
   if (JSON.stringify(view.rules) !== JSON.stringify(state.rules) && auditFailures++ < 5) {
     console.error("FAIL the view for seat", me, "has other rules than the game");

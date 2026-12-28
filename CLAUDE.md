@@ -29,6 +29,8 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   `playHere` (`game.js`, called by `act()`), which remembers them in `undoHistory`, outside `state`. Going back restores only
   `TURN_FIELDS`: a new field of `state` that changes during a turn must be added there, and nothing else may be (Hints,
   `helped`, `levelsUsed` and settings must not turn back). After replacing `state` like this, call `settleTable()` before rendering.
+* **Skip to the end** (`skipToEnd` in `ui.js`, `playAhead` in `game.js`) is not an action either: only games on this device, once you are
+  out. It plays the CPUs' ordinary moves without their timers, and its next step is in `state.timer`, so that clearing that stops it.
 * **Seats:** never assume seat 0 is the only human; use `isHuman(p)` (`state.seats`: human / cpu / away). On a screen,
   seat 0 is always the viewer (the server renumbers seats per player). A message about a player carries `who`, and if its
   wording differs for "you" it has `.you` / `.cpu` keys, chosen when shown (`messageKey` in `i18n.js`).
@@ -69,6 +71,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * The player chooses which card to close with. Closing with no unmatched cards scores -10 (and is not a Chinchón).
 * Close rule: at least one meld and at most 7 unmatched points, any number of cards. No jokers.
 * Re-entry after elimination uses the highest current total among players still in.
+* The final standings go by who was knocked out last, and by total only among players knocked out in the same round (`finalStandings`).
 * CPU turns are deliberately slow by default so the player can follow discards (`CPU_PAUSE` in `game.js`).
 * Sort button defaults to sorting by number; the user can switch to suit.
 * CPU draws show as a toast that replaces the previous one and fades before the next turn; it must never become a
