@@ -101,6 +101,8 @@
       <!-- Two lines: what it does, and to which game or room -->
       <button id="home-room" class="home-wide" hidden><span class="home-main"></span><span class="home-sub"></span></button>
       <button id="home-continue" class="home-wide" hidden><span class="home-main" data-i18n="home.continue">Continue</span><span class="home-sub"></span></button>
+      <!-- The same for a run (only with ?run in the address). renderMenu puts the latest of the two first. -->
+      <button id="home-continue-run" class="home-wide" hidden><span class="home-main" data-i18n="home.continue">Continue</span><span class="home-sub"></span></button>
       <button id="home-new" class="home-wide" data-i18n="btn.newGame">New game</button>
       <button id="home-friends" class="secondary" data-i18n="online.top">Play with friends</button>
       <button id="home-records" class="secondary" data-i18n="home.records">Records and achievements</button>
@@ -108,8 +110,25 @@
       <button id="home-help" class="quiet" data-i18n="btn.help">Help</button>
     </div>
   </div>
-  <div id="home-classic" hidden>
-    <button id="home-back" class="quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
+  <!-- New game with ?run in the address: which game? (Without it, straight to #home-classic.) -->
+  <div id="home-modes" class="home-step" hidden>
+    <button class="home-back quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
+    <h2 id="home-modes-heading" tabindex="-1" data-i18n="btn.newGame">New game</h2>
+    <button id="mode-classic" class="home-mode secondary"><span class="home-main" data-i18n="mode.classic">Classic</span><span class="home-sub" data-i18n="mode.classic.line">Go over 100 points and you are out. The last player left wins.</span></button>
+    <button id="mode-run" class="home-mode secondary"><span class="home-main" data-i18n="mode.run">Abuela Takes No Prisoners</span><span class="home-sub" data-i18n="mode.run.line"></span></button>
+  </div>
+  <!-- A new run over an unfinished one: asks first, because the old one then counts as lost -->
+  <div id="home-run" class="home-step" hidden>
+    <button class="home-back quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
+    <h2 id="home-run-heading" tabindex="-1" data-i18n="mode.run">Abuela Takes No Prisoners</h2>
+    <p id="home-run-replaces" class="home-note"></p>
+    <div class="home-buttons">
+      <button id="home-run-start" data-i18n="run.new">New run</button>
+      <button id="home-run-keep" class="secondary" data-i18n="home.keepRun">Keep my run</button>
+    </div>
+  </div>
+  <div id="home-classic" class="home-step" hidden>
+    <button class="home-back quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
     <h2 id="home-classic-heading" tabindex="-1" data-i18n="mode.classic">Classic</h2>
     <p data-i18n="mode.classic.line">Go over 100 points and you are out. The last player left wins.</p>
     <div class="home-chosen">
@@ -118,10 +137,31 @@
     </div>
     <!-- #game-settings moves in here from the Settings sheet while this step is open (renderHome) -->
     <div id="home-options" hidden></div>
-    <p id="home-replaces" hidden></p>
+    <p id="home-replaces" class="home-note" hidden></p>
     <div class="home-buttons">
       <button id="home-start" data-i18n="confirm.yes">Start new game</button>
       <button id="home-keep" class="secondary" data-i18n="home.keep" hidden>Keep my game</button>
+    </div>
+  </div>
+</main>
+
+<!-- "Abuela Takes No Prisoners" between two tables (ui_run.js): the next rival, the choice of a charm,
+     or the end of the run. Like the title screen it takes the table's place. renderRun fills it. -->
+<main id="run" hidden>
+  <div id="run-box">
+    <p id="run-table"></p>
+    <h2 id="run-heading" tabindex="-1"></h2>
+    <p id="run-line"></p>
+    <p id="run-rule" class="home-note" hidden></p>
+    <div id="run-offer" hidden></div>
+    <p id="run-unlocked" class="unlocked" role="status" hidden></p>
+    <div id="run-charms" hidden>
+      <h3 data-i18n="run.yourCharms">Your charms</h3>
+      <div id="run-chips"></div>
+    </div>
+    <div class="home-buttons">
+      <button id="run-go"></button>
+      <button id="run-title" class="secondary" data-i18n="home.btn">Title screen</button>
     </div>
   </div>
 </main>
@@ -201,6 +241,8 @@
   <button id="results-btn" class="secondary" data-i18n="btn.results" disabled>Round results</button>
   <!-- On a phone only the arrow shows (style.css), hence the name in aria-label too -->
   <button id="undo-btn" class="secondary icon" data-i18n-title="btn.undo" data-i18n-aria="btn.undo" title="Undo" aria-label="Undo" disabled><svg class="ui-icon" aria-hidden="true"><use href="#ico-undo"/></svg><span data-i18n="btn.undo">Undo</span></button>
+  <!-- Only in a run, with the charm Second Look: put the card you just drew back and draw again (ui_run.js) -->
+  <button id="redraw-btn" class="secondary icon" data-i18n-title="charm.secondLook.name" data-i18n-aria="charm.secondLook.name" title="Second Look" aria-label="Second Look" hidden disabled><span class="btn-emoji" aria-hidden="true">👀</span><span class="btn-word" data-i18n="charm.secondLook.name">Second Look</span></button>
   <!-- Online only: opens #react-picker, a row of emoji to send the table (REACTIONS in i18n.js) -->
   <button id="react-btn" class="secondary icon" aria-expanded="false" aria-controls="react-picker" data-i18n-title="online.react" data-i18n-aria="online.react" title="Send a reaction" aria-label="Send a reaction" hidden><span aria-hidden="true">😊</span></button>
 </div>
@@ -499,6 +541,8 @@
     </div>
     <div id="scoreboard"></div>
     <!-- Your record over many games on this device, by CPU level (renderRecord in ui.js) -->
+    <!-- (the mode headings only show when both modes do: on the title screen, with ?run; see ui_run.js) -->
+    <h3 id="records-classic" class="records-mode" data-i18n="mode.classic" hidden>Classic</h3>
     <section id="record" aria-labelledby="record-title">
       <h3 id="record-title" data-i18n="stats.title">Your record</h3>
       <p id="record-uncounted" data-i18n="stats.uncounted" hidden></p>
@@ -521,6 +565,30 @@
       </div>
       <button id="ach-reset" class="secondary" data-i18n="ach.reset" hidden>Reset achievements</button>
     </section>
+    <!-- The same two for "Abuela Takes No Prisoners" (renderRunRecords in ui_run.js) -->
+    <div id="run-records" hidden>
+      <h3 class="records-mode" data-i18n="mode.run">Abuela Takes No Prisoners</h3>
+      <section id="run-record" aria-labelledby="run-record-title">
+        <h3 id="run-record-title" data-i18n="stats.title">Your record</h3>
+        <div id="run-record-body"></div>
+        <div id="run-record-confirm" hidden>
+          <span data-i18n="stats.resetAsk">Clear your record on this device?</span>
+          <button id="run-record-yes" data-i18n="stats.resetYes">Clear</button>
+          <button id="run-record-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
+        </div>
+        <button id="run-record-reset" class="secondary" data-i18n="stats.reset" hidden>Reset record</button>
+      </section>
+      <section id="run-achievements" aria-labelledby="run-ach-title">
+        <h3 id="run-ach-title"></h3>
+        <ul id="run-ach-list"></ul>
+        <div id="run-ach-confirm" hidden>
+          <span data-i18n="ach.resetAsk">Clear your achievements on this device?</span>
+          <button id="run-ach-yes" data-i18n="stats.resetYes">Clear</button>
+          <button id="run-ach-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
+        </div>
+        <button id="run-ach-reset" class="secondary" data-i18n="ach.reset" hidden>Reset achievements</button>
+      </section>
+    </div>
   </div>
 </div>
 
@@ -531,7 +599,7 @@
     <!-- Winner and final standings; only shown once the game is over (see renderGameOverBanner) -->
     <div id="results-banner" hidden></div>
     <!-- "Achievement unlocked", when this round unlocked one (role="status": screen readers say it) -->
-    <p id="results-achievements" role="status" hidden></p>
+    <p id="results-achievements" class="unlocked" role="status" hidden></p>
     <div id="results-body"></div>
     <p id="results-notice"></p>
     <div class="panel-buttons">
@@ -541,8 +609,23 @@
       <button id="res-reenter" data-i18n="btn.reenter">Re-enter</button>
       <button id="res-stayout" data-i18n="btn.stayOut">Stay out</button>
       <button id="res-newgame" data-i18n="btn.newGame">New game</button>
+      <!-- In a run, when the table is over: on to the choice of a charm, or the end of the run -->
+      <button id="res-run" hidden></button>
       <button id="res-hide" class="secondary" data-i18n="btn.hide">Hide</button>
     </div>
+  </div>
+</div>
+
+<!-- In a run: what your charms and the rival's rule do. A tap on a name at the table opens it (ui_run.js). -->
+<div id="run-info" class="overlay" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="run-info-title">
+    <p id="run-info-table"></p>
+    <h2 id="run-info-title" data-i18n="run.yourCharms">Your charms</h2>
+    <p id="run-info-none" data-i18n="run.noCharms">None yet. You choose one after each table you win.</p>
+    <ul id="run-info-charms"></ul>
+    <h2 id="run-info-rival"></h2>
+    <p id="run-info-rule"></p>
+    <div class="panel-buttons"><button id="run-info-close" data-i18n="btn.closeHelp">Close</button></div>
   </div>
 </div>
 
@@ -637,6 +720,17 @@
         <li data-i18n="help.scores.li5"></li>
       </ul>
     </details>
+    <!-- Only with ?run in the address (renderRun in ui_run.js) -->
+    <details id="help-run" hidden><summary data-i18n="mode.run"></summary>
+      <p data-i18n="help.run.p"></p>
+      <ul>
+        <li data-i18n="help.run.li1"></li>
+        <li data-i18n="help.run.li2"></li>
+        <li data-i18n="help.run.li3"></li>
+        <li data-i18n="help.run.li4"></li>
+      </ul>
+      <p class="keys-help" data-i18n="help.run.keys"></p>
+    </details>
     <details><summary data-i18n="help.deck.h"></summary>
       <p data-i18n="help.deck.p"></p>
     </details>
@@ -692,6 +786,7 @@
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>
 <script src="ui_home.js"></script>
+<script src="ui_run.js"></script>
 <script src="achievements.js"></script>
 <script src="run_record.js"></script>
 <script src="start.js"></script>

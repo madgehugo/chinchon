@@ -151,7 +151,10 @@ The numbers in the design are not tuned without asking the owner.
   clear difference, so La Abuela keeps `planner`.
 * **Wrapped runs** were shown sorted by number (1-11-12). `inMeldOrder` in `rules.js` puts them in the order they are played (11-12-1).
 * **Rules per seat.** `state.rules` was one set of rules for the whole table. `state.seatRules` now holds one per seat, and is null in every other game.
-* **Second Look** leaves as many cards in the hand and the pile as before, so the animation code does not notice it by itself (stage D).
+* **Second Look** leaves as many cards in the hand and the pile as before, so the animation code does not notice it by itself:
+  `animateChanges` (`effects.js`) also looks at `state.redrawsUsed`.
+* **Settings.** `state` holds the run's rules during a run, so saving the settings then (after changing the sort order, say) would have
+  written them over Classic's. `saveSettings` now treats a run like an online game: only the settings of the app are saved.
 
 ## Out of scope
 
@@ -160,7 +163,9 @@ one rival at a table.
 
 ## Stages
 
+All four are built.
+
 * **A.** Rules per seat and the charms, with tests and no screens.
 * **B.** The run, its record and achievements, and `runbench.js`, without screens.
-* **C.** The title screen, with the Classic game complete. This mode does not show in it yet, not even with `?run`.
-* **D.** The screens for this mode.
+* **C.** The title screen, with the Classic game complete. This mode did not show in it yet.
+* **D.** The screens for this mode (`ui_run.js`).

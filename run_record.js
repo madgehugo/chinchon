@@ -11,7 +11,7 @@
    for the last few runs, how far it has counted them (`seen`), by the run's id. (Classic looks at
    the cards on the table instead; here a table played again would have other cards.)
 
-   No screen shows any of this yet (stage D in ROGUELIKE.md).
+   ui_run.js shows them, in the Scores sheet.
    Loads after achievements.js and before start.js.
    ========================================================= */
 

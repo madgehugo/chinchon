@@ -225,7 +225,7 @@ that runs Node and allows WebSockets would do too (Fly.io, Railway, a VPS...). T
 **Report a bug or send an idea** (in Settings, and at the bottom of Help) opens a sheet where a player picks what
 it is about, types up to 1,000 characters and may leave an email address for an answer. A bug report also carries
 a few details, listed in the sheet before sending: the browser and device (user agent), screen size, web /
-installed / store app, language, the game's settings, and the round, turn and phase (`feedbackDetails` in
+installed / store app, language, the game's settings, and the round, turn and phase (in a run also the table and your charms; `feedbackDetails` in
 `ui_feedback.js`); no cards and no names. The report travels over the online server's WebSocket (`sendFeedback` in
 `net.js`, which opens a connection just for it when you are not playing online, and closes it after), so the game
 still makes no other requests. The server checks it (`cleanReport` in `server/feedback.js`), allows 5 per address
@@ -241,6 +241,11 @@ internet the sheet says it could not reach the server and keeps the text.
   unfolds; it says so if it would replace an unfinished game. Nothing is dealt or played behind this screen. **Title screen** in
   the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
   after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.
+* **Abuela Takes No Prisoners** (only with `?run` in the address): New game then asks which mode, and an unfinished run has a Continue of its
+  own, above or below Classic's (the latest first). Between tables a screen shows the next rival and their special rule, the
+  choice of a charm, or how far you got. At the table your charms are small icons under your name and the rival's rule is
+  under theirs; a tap on either explains them. The charm Second Look has a button where Undo is in Classic (or `R`). A run has no Undo,
+  Practice mode, Suggest a move or game settings, and a record and achievements of its own.
 * A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
   after **Title screen**. On a phone that one is an icon too (a house), and Sound is only in Settings.
   Settings and Scores open as sheets (from the side on a desktop, from the bottom on a phone) that close with their
@@ -354,9 +359,9 @@ internet the sheet says it could not reach the server and keeps the text.
   Each player's melds are their best split (fewest unmatched points); nobody re-arranges a hand to lay off more.
 * No jokers.
 
-The rules above are those of the normal game. A second mode, **Abuela Takes No Prisoners**, is being built: six short tables
-in a row, with a charm that changes your rules after each win. Its rules, charms and record are in place (`run.js`,
-`run_record.js`), but nothing on the page leads to it yet. The design is in `ROGUELIKE.md`.
+The rules above are those of the normal game. A second mode, **Abuela Takes No Prisoners**, is being tried out: six short tables
+in a row, each against one rival, with a charm that changes your rules after each win; lose a table and the run is over. It only shows
+with `?run` in the address (`index.html?run`), until the owner decides otherwise. The design, with every charm and rival, is in `ROGUELIKE.md`.
 
 ## Files
 
@@ -374,7 +379,7 @@ in a row, with a charm that changes your rules after each win. Its rules, charms
 | `ai.js` | The CPU players: base strategies `greedy`, `smart`, `finish` and `planner`, the easy/medium/hard levels built from them, the tunable `SMART` settings, and the advice behind Suggest a move. |
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked, with their results: what worked and what did not. |
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
-| `run.js` | The mode "Abuela Takes No Prisoners" (being built, no screens yet): its rivals and charms, the rules they give each seat, and the run from table to table (`state.run`). |
+| `run.js` | The mode "Abuela Takes No Prisoners": its rivals and charms, the rules they give each seat, and the run from table to table (`state.run`). |
 | `run_record.js` | The record and the achievements of that mode, apart from the Classic ones. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
@@ -386,11 +391,12 @@ in a row, with a charm that changes your rules after each win. Its rules, charms
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
 | `ui_home.js` | The title screen: its menu, the step for a new Classic game, and the way from the table to it and back. |
+| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, Second Look's button, and the run's record in the Scores sheet. |
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
 | `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
-| `tests/browser/` | Playwright browser tests (the title screen, drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run and its record, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
+| `tests/browser/` | Playwright browser tests (the title screen, drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run, its record and its screens, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
 | `app/` | The App Store and Google Play apps (see "Phone app" above). |
@@ -398,7 +404,7 @@ in a row, with a charm that changes your rules after each win. Its rules, charms
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -422,6 +428,10 @@ the game also works from `file://`, where browsers block modules.
   the server runs those for anybody who asks. `endGame()` calls `finishTable()`. The three charms on offer follow from the
   run's `seed` and the table, so a reload cannot change them. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
   per run id, even if an older save is played again, and saves the run whenever it counted something.
+* **The screens of a run** (`ui_run.js`). `state.run.phase` says where the run is (`rival`, `playing`, `charm`, `won`, `lost`), and `runScreenOpen()`
+  works out from it whether the page shows the run screen (`#run`) or the table. The next table is already dealt behind the rival's screen, which is
+  why nothing can be played before Sit down. When a table is over its results come first, and `runView.movedOn` (screen only, not
+  saved) remembers that you went on from them; a run loaded after that point goes straight to the run screen.
 * **Seats and moves.** `state.seats` says who plays each seat: `"human"`, `"cpu"`, or `"away"` (an online player whose
   connection dropped, played by the CPU). On one device it is you in seat 0 and CPUs. A player's moves are the
   `ACTIONS` in `game.js` (draw, redraw, discard, close, order, lay off, take back, done, re-enter, next); `ui.js` never calls the
@@ -459,7 +469,7 @@ the game also works from `file://`, where browsers block modules.
   asks first if need be, and calls `settleTable()` (`effects.js`) so that nothing slides or sounds. Undo is not one of the
   `ACTIONS`, because the server runs those for whoever asks. `state.uncounted` (this game no longer counts) is part of `state`, so it survives closing the game.
 * **The title screen** (`ui_home.js`) belongs to the screen too: `home.open` says whether the page shows it or the table, and
-  `render()` draws only that one (the class `at-home` on the body hides the rest). While it is open there is no game in `state`, only
+  `render()` draws only that one (the class `off-table` on the body hides the rest; the run screen uses it too). While it is open there is no game in `state`, only
   your settings, ready for a new game: `openHome()` stops the CPU's timer and loads them, `saveGame()` does nothing, and Continue reads
   the saved game back. So whoever calls `openHome()` must have saved the game first, as `leaveTable()` does. The settings of a game
   (`#game-settings`) are in the page once, and move between the Settings sheet and the step for a new game.
@@ -536,7 +546,7 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, tutorial, offline, store app, online, feedback
+npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
 node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)

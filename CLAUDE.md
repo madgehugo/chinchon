@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -47,8 +47,9 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * **A run** is `state.run` (null in every other game, and whatever sets up another table must set it to null). It is saved in its own
   place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
   `newRun`, `startTable` and `chooseCharm` are not actions: the server must never run them.
+  Its screens are in `ui_run.js`. Everything about the mode outside a run must stay behind `RUNS_SHOWN` (`?run`; `home.js` checks).
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
-* **Title screen** (`ui_home.js`): the page shows it or the table (`home.open`, not part of `state`), and `render()` draws only that one.
+* **Title screen** (`ui_home.js`): the page shows it, the run screen (`runScreenOpen()`) or the table (`home.open`, not part of `state`), and `render()` draws only that one.
   While it is open `state` holds settings and no game: nothing may be dealt, timed or saved. Save before calling `openHome()`. Going there
   from an online game keeps the seat without a connection (`online.resting`); nothing may reconnect until the player goes back.
 * Files must not contain the text `</script` (the single-file bundler refuses it).
@@ -139,7 +140,7 @@ cd server && npm test                        # online server: whole games, hidde
 * Unit tests (`tests.js`) run on page load while developing (`file://`, localhost or `?test`; `DEVELOPING` in `start.js`)
   and print to the browser console.
 * UI changes: run the browser tests and look at the page at about 390px width (no horizontal overflow, cards tappable).
-* `tests/browser/layout.js` checks overlaps and off-screen buttons at 11 screen sizes, both languages, 1-3 CPUs and the tutorial;
+* `tests/browser/layout.js` checks overlaps and off-screen buttons at 11 screen sizes, both languages, 1-3 CPUs, the tutorial and a run;
   run it alone after a layout change (`node tests/browser/layout.js <dir>` saves pictures of every case).
 * The page opens on the title screen: browser tests sit down with `openTable(page)` and reload with `reloadTable(page)` (`tests/browser/helpers.js`).
 * Tests in `tests.js` that move a CPU by hand must clear `state.timer` first, or the leftover timer goes off in the real game seconds later.

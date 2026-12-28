@@ -1,6 +1,6 @@
 // Browser test: a run of "Abuela Takes No Prisoners" is saved apart from the Classic game, and counted
-// once in its own record and achievements (needs Playwright; see README). There are no screens for it
-// yet, so the test calls the functions of run.js directly.
+// once in its own record and achievements (needs Playwright; see README). It calls the functions of
+// run.js directly; the screens have a test of their own (run_screens.js).
 const { chromium } = require('playwright');
 const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers');
 
@@ -18,7 +18,7 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
   const unlocked = async () => Object.keys((await stored('chinchon-run-achievements')).unlocked).sort().join();
   const handKeys = () => page.evaluate(() => state.hands[0].map(cardKey).join(' '));
   const run = () => page.evaluate(() => state.run);
-  // Leave the page and come back, then continue the run (the page itself opens the Classic game)
+  // Leave the page and come back, then continue the run (without ?run in the address the title screen only offers the Classic game)
   const reloadRun = async () => {
     await reloadTable(page);
     await noCpuClose(page);
@@ -45,8 +45,8 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
   check((await stored('chinchon-run')).run.phase === 'rival', '...and the run is saved in its own place');
   check(await record() === '0,0,0,1', 'table 1 is reached, nothing is won yet');
   const hand = await handKeys();
-  await page.click('#draw-pile .card');
-  check(await handKeys() === hand, 'nothing can be played before you sit down');
+  await page.evaluate(() => act('draw', 'deck'));
+  check(await handKeys() === hand && await page.isHidden('#table'), 'nothing can be played before you sit down');
   await page.evaluate(() => startTable());
   await page.click('#draw-pile .card');
   check(await page.evaluate(() => state.hands[0].length) === 8, '...and then you can');

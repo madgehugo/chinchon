@@ -189,28 +189,35 @@ function countFinish(f) {
 /* ---------------------------------------------------------
    Showing them
    --------------------------------------------------------- */
-const achName = a => t(`ach.${a.id}.name`);
+// (`group` is the start of the text keys: "ach" here, "runAch" for the achievements of a run, which
+// ui_run.js draws with these same functions)
+const achName = (a, group = "ach") => t(`${group}.${a.id}.name`);
+// "🏆 First win". (\u00a0 is a space that keeps the icon and its name on one line)
+const achLabel = (a, group = "ach") => `${a.icon}\u00a0${achName(a, group)}`;
+// "Achievements unlocked: ..." from a list of such labels; "" for none
+const unlockedText = labels => labels.length === 0 ? "" : plural("ach.unlocked", labels.length, { what: labels.join(" · ") });
 
 function renderAchievements() {
   // In the round results: what this round unlocked
   const line = document.getElementById("results-achievements");
   const fresh = state.phase === "roundOver" && justUnlocked.mark === tableFingerprint()
     ? ACHIEVEMENTS.filter(a => justUnlocked.ids.includes(a.id)) : [];
-  line.hidden = fresh.length === 0;
-  // (\u00a0 is a space that keeps the icon and its name on one line)
-  line.textContent = fresh.length === 0 ? ""
-    : plural("ach.unlocked", fresh.length, { what: fresh.map(a => `${a.icon}\u00a0${achName(a)}`).join(" · ") });
+  const labels = fresh.map(a => achLabel(a));
+  if (state.run && state.gameOver) labels.push(...runUnlockedLabels());      // (ui_run.js)
+  line.textContent = unlockedText(labels);
+  line.hidden = labels.length === 0;
 
   // In the Scores sheet: all of them, the locked ones greyed out with how far you are
   if (!state.showScores) return;
   const done = ACHIEVEMENTS.filter(a => a.id in achievements.unlocked).length;
   document.getElementById("ach-title").textContent = t("ach.title", { n: done, total: ACHIEVEMENTS.length });
   document.getElementById("ach-reset").hidden = done === 0;
-  document.getElementById("ach-list").replaceChildren(...ACHIEVEMENTS.map(achievementItem));
+  document.getElementById("ach-list").replaceChildren(...ACHIEVEMENTS.map(a =>
+    achievementItem(a, achievements.unlocked[a.id], achievements.counts[a.count])));
 }
 
-function achievementItem(a) {
-  const when = achievements.unlocked[a.id];
+// One line of the list. `when`: the date it was unlocked, or undefined; `count`: how far you are towards a.goal
+function achievementItem(a, when, count, group = "ach") {
   const li = document.createElement("li");
   li.classList.toggle("locked", !when);
   // One <span> per piece of text, with its class (see "Achievements" in style.css)
@@ -222,10 +229,10 @@ function achievementItem(a) {
     return span;
   };
   add("ach-icon", a.icon).setAttribute("aria-hidden", "true");
-  add("ach-name", achName(a));
-  add("ach-desc", t(`ach.${a.id}.desc`));
+  add("ach-name", achName(a, group));
+  add("ach-desc", t(`${group}.${a.id}.desc`));
   add("ach-state", when ? achDate(when)
-                 : a.goal > 1 ? t("ach.progress", { n: achievements.counts[a.count], goal: a.goal })
+                 : a.goal > 1 ? t("ach.progress", { n: count, goal: a.goal })
                  : t("ach.locked"));
   return li;
 }

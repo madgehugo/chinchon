@@ -11,8 +11,8 @@
    Like game.js, this file never touches the page.
 
    Where a run has got to is state.run (section 2), so it is saved with the table in progress and
-   the two can never disagree. What a run counts for is in run_record.js. No screen leads here
-   yet (stage D in ROGUELIKE.md).
+   the two can never disagree. What a run counts for is in run_record.js, and its screens are in
+   ui_run.js.
    ========================================================= */
 
 "use strict";

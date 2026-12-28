@@ -105,7 +105,7 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
   await page.click('#home-btn');
   await page.click('#home-new');
   check(!(await seen('home-replaces')), 'a deal nobody has played in can be replaced without a word');
-  await page.click('#home-back');
+  await page.click('#home-classic .home-back');
 
   // ---- A finished game is not offered ----
   await page.click('#home-continue');
@@ -133,9 +133,17 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
   check((await page.textContent('#home-new')) === 'Nueva partida' && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'in Spanish too, at 390px');
   await page.screenshot({ path: `${OUT}/home-es-390.png` });
 
-  // ---- The unfinished mode stays out of sight ----
-  await page.goto(`${GAME_URL}?run`);
-  check(!(await page.evaluate(() => document.getElementById('home').textContent)).match(/Abuela/), 'nothing yet about the mode being built, also not with ?run');
+  // ---- "Abuela Takes No Prisoners" only shows with ?run in the address (run_screens.js tests it there) ----
+  await page.evaluate(() => setLanguage('en'));
+  await page.evaluate(() => { closeHome(); newRun(1); startTable(); leaveTable(); });       // (even with a run saved)
+  const visibleText = () => page.evaluate(() => document.body.innerText);
+  let texts = await visibleText();
+  for (const open of ['#home-records', '#home-help', '#home-new']) {
+    await page.click(open);
+    texts += await visibleText();
+    if (open !== '#home-new') await page.keyboard.press('Escape');
+  }
+  check(texts.includes('Classic') && !texts.includes('Abuela') && await seen('home-classic'), 'nothing shows of the mode that is not public yet');
 
   // ---- Without localStorage (blocked site data) the game is kept until the page is closed ----
   const blocked = await open();

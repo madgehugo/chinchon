@@ -19,8 +19,16 @@
 
 const home = {
   open: true,          // the title screen (true) or the table (false)?
-  step: "title",       // "title": the menu. "classic": a new Classic game, with its settings
+  step: "title",       // one of HOME_STEPS
   optionsOpen: false,  // step "classic": are the settings unfolded?
+};
+
+// The steps, and which one Back leads to. Each is an element "home-<step>" in index.html.
+const HOME_STEPS = {
+  title:   null,                               // the menu
+  modes:   "title",                            // New game: which one? (only with ?run in the address: RUNS_SHOWN)
+  classic: "modes",                            // a new Classic game, with its settings
+  run:     "modes",                            // a new run while another is unfinished: are you sure?
 };
 
 // The cards fanned out over the title: one of each suit
@@ -41,6 +49,7 @@ function openHome() {
   state.showSettings = state.showHelp = state.showScores = state.showOnline = state.showResults = false;
   state.closing = false;
   undoQuestion = null;
+  runView.movedOn = runView.infoOpen = false;     // (ui_run.js)
   forgetMoves();                                  // (game.js)
   hideToast();
   stopFireworks();                                // (effects.js)
@@ -84,16 +93,28 @@ document.getElementById("home-yes").addEventListener("click", () => {
    The menu
    --------------------------------------------------------- */
 
+// The game saved under `key` if this version of the game can load it, else null
+function usableSave(key) {
+  const saved = upgradeSave(readSavedGame(key));  // (game.js, ui.js)
+  return isValidSave(saved) ? saved : null;
+}
 // The saved Classic game if there is one to go on with, else null
 function gameToContinue() {
-  const saved = upgradeSave(readSavedGame(GAME_STORAGE_KEY));      // (game.js, ui.js)
-  return isValidSave(saved) && !saved.gameOver ? saved : null;
+  const saved = usableSave(GAME_STORAGE_KEY);
+  return saved && !saved.gameOver ? saved : null;
+}
+// The same for the saved run. (A table that is over is not the end of it: a charm may be waiting.)
+function runToContinue() {
+  const saved = RUNS_SHOWN ? usableSave(RUN_STORAGE_KEY) : null;
+  return saved && saved.run && !runIsOver(saved.run) ? saved : null;
 }
 
-function continueGame() {
-  if (!gameToContinue()) { render(); return; }    // (gone meanwhile, for instance finished in another tab)
+// Go on with the game saved under `key`
+function continueGame(key) {
+  // (it may be gone meanwhile, for instance finished in another tab)
+  if (!(key === RUN_STORAGE_KEY ? runToContinue() : gameToContinue())) { render(); return; }
   closeHome();
-  loadGame(GAME_STORAGE_KEY);
+  loadGame(key);
   syncSettingDropdowns();
   resumeTurn();                                   // (game.js; it draws the table)
 }
@@ -106,6 +127,13 @@ function startClassic() {
   saveGame();
 }
 
+// New game: with one mode there is nothing to choose
+const newGameStep = () => showStep(RUNS_SHOWN ? "modes" : "classic");
+// A new run: at once, unless it would end an unfinished one
+function chooseRun() {
+  if (runToContinue()) showStep("run"); else startRun();          // (ui_run.js)
+}
+
 function showStep(step) {
   home.step = step;
   home.optionsOpen = false;
@@ -113,15 +141,15 @@ function showStep(step) {
   window.scrollTo(0, 0);
   focusHeading();
 }
-// Escape and Android's back button: from a step back to the menu. False if you are there already.
+// Escape, Android's back button and Back: one step back. False if you are at the menu already.
 function homeBack() {
   if (home.step === "title") return false;
-  showStep("title");
+  showStep(RUNS_SHOWN ? HOME_STEPS[home.step] : "title");
   return true;
 }
 // Move the keyboard's focus (and a screen reader) to the top of what just appeared
 function focusHeading() {
-  document.getElementById(home.step === "title" ? "home-heading" : "home-classic-heading").focus();
+  document.getElementById(home.step === "title" ? "home-heading" : `home-${home.step}-heading`).focus();
 }
 
 /* ---------------------------------------------------------
@@ -140,13 +168,16 @@ function renderHome() {
   if (settings.parentNode !== place) place.append(settings);
   if (!home.open) return;
 
-  document.getElementById("home-title").hidden = home.step !== "title";
-  document.getElementById("home-classic").hidden = home.step !== "classic";
-  const game = gameToContinue();
-  if (choosing) renderClassicStep(game); else renderMenu(game);
+  for (const step of Object.keys(HOME_STEPS)) document.getElementById(`home-${step}`).hidden = home.step !== step;
+  const game = gameToContinue(), run = runToContinue();
+  if (home.step === "title") renderMenu(game, run);
+  if (home.step === "classic") renderClassicStep(game);
+  if (home.step === "run" && run) {
+    document.getElementById("home-run-replaces").textContent = t("home.replacesRun", { n: run.run.table, total: RIVALS.length });
+  }
 }
 
-function renderMenu(game) {
+function renderMenu(game, run) {
   // The fan of cards (redrawn only when the language changes, because the figures have names)
   const fan = document.getElementById("home-fan");
   if (fan.dataset.lang !== currentLang) {
@@ -163,12 +194,19 @@ function renderMenu(game) {
       online.resting ? t("home.roomResting") : online.connection === "open" ? t("home.roomOpen") : t("online.connecting");
   }
 
-  const resume = document.getElementById("home-continue");
+  // Continue, once for each mode with an unfinished game, the latest first
+  const resume = document.getElementById("home-continue"), resumeRun = document.getElementById("home-continue-run");
   resume.hidden = !game;
   if (game) resume.querySelector(".home-sub").textContent = t("home.classicAt", { n: game.round });
+  resumeRun.hidden = !run;
+  if (run) resumeRun.querySelector(".home-sub").textContent = t("home.runAt", { n: run.run.table, total: RIVALS.length });
+  const runFirst = Boolean(run && !(game && (game.savedAt ?? 0) > (run.savedAt ?? 0)));   // (saves from before savedAt are the oldest)
+  const [first, second] = runFirst ? [resumeRun, resume] : [resume, resumeRun];
+  if (first.nextElementSibling !== second) second.before(first);
   // One gold button: the first thing you would want to press (on a first visit, the tutorial's)
-  document.getElementById("home-new").classList.toggle("secondary", Boolean(game || online.code || tutorialOffered));
-  resume.classList.toggle("secondary", Boolean(online.code));
+  document.getElementById("home-new").classList.toggle("secondary", Boolean(game || run || online.code || tutorialOffered));
+  first.classList.toggle("secondary", Boolean(online.code));
+  second.classList.add("secondary");
   document.getElementById("home-friends").hidden = !serverUrl() || Boolean(online.code);
 }
 
@@ -188,14 +226,18 @@ function renderClassicStep(game) {
 // Back into the room you are in. The sheet (ui_online.js) connects again if need be and says how that
 // is going, until the room's game takes its place; with no game yet, it shows who is in the room.
 document.getElementById("home-room").addEventListener("click", openOnlineSheet);
-document.getElementById("home-continue").addEventListener("click", continueGame);
-document.getElementById("home-new").addEventListener("click", () => showStep("classic"));
+document.getElementById("home-continue").addEventListener("click", () => continueGame(GAME_STORAGE_KEY));
+document.getElementById("home-continue-run").addEventListener("click", () => continueGame(RUN_STORAGE_KEY));
+document.getElementById("home-new").addEventListener("click", newGameStep);
+document.getElementById("mode-classic").addEventListener("click", () => showStep("classic"));
+document.getElementById("mode-run").addEventListener("click", chooseRun);
 document.getElementById("home-friends").addEventListener("click", openOnlineSheet);
 document.getElementById("home-records").addEventListener("click", () => setScoresOpen(true));
 document.getElementById("home-settings").addEventListener("click", () => setSettingsOpen(true));
 document.getElementById("home-help").addEventListener("click", () => setHelpOpen(true));
-document.getElementById("home-back").addEventListener("click", homeBack);
-document.getElementById("home-keep").addEventListener("click", homeBack);
+document.querySelectorAll(".home-back").forEach(button => button.addEventListener("click", homeBack));
+for (const id of ["home-keep", "home-run-keep"]) document.getElementById(id).addEventListener("click", () => showStep("title"));
+document.getElementById("home-run-start").addEventListener("click", () => startRun());
 document.getElementById("home-start").addEventListener("click", startClassic);
 document.getElementById("home-change").addEventListener("click", () => {
   home.optionsOpen = !home.optionsOpen;

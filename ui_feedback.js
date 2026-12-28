@@ -51,7 +51,8 @@ function feedbackDetails() {
     layoff: state.layoffMode,
     round: state.deals,
     turn: state.turns,
-    phase: home.open ? "title" : state.phase,          // (on the title screen there is no game: ui_home.js)
+    phase: home.open ? "title" : runScreenOpen() ? state.run.phase : state.phase,   // (no game on the title screen)
+    ...(state.run && { mode: "run", table: state.run.table, charms: state.run.charms.join(" ") }),   // (nothing if it is null)
   };
 }
 

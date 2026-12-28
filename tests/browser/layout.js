@@ -1,6 +1,7 @@
 // Browser test: the table fits the screen (needs Playwright; see README). At phone, tablet and
 // desktop sizes, with 1 to 3 CPUs and in both languages: nothing on the table covers anything
-// else, the play buttons are inside the window, and nothing scrolls sideways. The same for the title screen.
+// else, the play buttons are inside the window, and nothing scrolls sideways. The same for the title screen
+// and for the screens of a run ("Abuela Takes No Prisoners") at their fullest.
 const { chromium } = require('playwright');
 const path = require('path');
 const { OUT, makeChecker, GAME_URL } = require('./helpers');
@@ -65,29 +66,31 @@ function measure() {
   for (const b of boxes) {
     if (b.left < table.left || b.right > table.right || b.top < table.top || b.bottom > table.bottom) problems.push(`${b.name} off the table`);
   }
-  for (const id of ['sort-btn', 'close-btn', 'undo-btn']) {
-    if (document.getElementById(id).hidden) continue;            // (Undo, in the tutorial)
+  for (const id of ['sort-btn', 'close-btn', 'undo-btn', 'redraw-btn']) {
+    if (document.getElementById(id).hidden) continue;            // (Undo in the tutorial and in a run; Second Look anywhere else)
     const r = document.getElementById(id).getBoundingClientRect();
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) problems.push(`${id} off the screen`);
     if (r.left < table.right && r.right > table.left && r.top < table.bottom && r.bottom > table.top) problems.push(`${id} over the table`);
   }
   if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problems.push('scrolls sideways');
-  // Sort and Close stay where they are when Undo turns on or off
-  const undo = document.getElementById('undo-btn'), wasOff = undo.disabled;
+  // Sort and Close stay where they are when Undo (in a run: Second Look) turns on or off
+  const undo = document.getElementById(state.run ? 'redraw-btn' : 'undo-btn'), wasOff = undo.disabled;
   const places = off => { undo.disabled = off; return ['sort-btn', 'close-btn'].map(id => {
     const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join(); };
-  if (places(true) !== places(false)) problems.push('Undo moves the other buttons');
+  if (places(true) !== places(false)) problems.push(`${undo.id} moves the other buttons`);
   undo.disabled = wasOff;
   return problems;
 }
 
-// Runs in the page: what overlaps or sticks out on the title screen (`step`: "title" or "classic")
+// Runs in the page: what overlaps or sticks out on the title screen (`step`: "title", or a later step),
+// or on the screen of a run (`step`: "run")
 function measureHome(step) {
+  const root = step === 'run' ? '#run' : '#home';
   const problems = [];
-  const boxes = [...document.querySelectorAll('#home button, #home h1, #home h2, #home p, #home .home-chosen, #tutorial-offer')]
+  const boxes = [...document.querySelectorAll(`${root} :is(button, h1, h2, h3, p, .home-chosen), #tutorial-offer`)]
     .filter(el => el.offsetParent !== null)                       // (null: it is hidden)
     .map(el => ({ el, name: el.id || el.className || el.tagName, box: el.getBoundingClientRect() }));
-  const home = document.getElementById('home').getBoundingClientRect();
+  const home = document.querySelector(root).getBoundingClientRect();
   boxes.forEach((a, i) => {
     if (a.box.left < home.left || a.box.right > home.right || a.box.top < home.top || a.box.bottom > home.bottom) problems.push(`${a.name} off the felt`);
     if (a.box.top < 0 || a.box.bottom > innerHeight) problems.push(`${a.name} off the screen`);
@@ -162,6 +165,50 @@ function measureHome(step) {
       }
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, tutorial${problems.length ? ': ' + problems.join('; ') : ''}`);
       await page.evaluate(() => endTutorial());
+    }
+    // A run at its fullest: five charms, one of them Second Look with its button, against La Abuela, whose rule is the longest
+    await page.evaluate(() => {
+      state.showHints = false;
+      newRun(1);
+      state.run.table = 6;
+      state.run.charms = ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep', 'secondLook'];
+      dealTable();
+      clearTimeout(state.timer);
+    });
+    for (const lang of ['en', 'es']) {
+      const problems = [];
+      const look = async (moment, step, setUp) => {
+        await page.evaluate(`setLanguage('${lang}'); (${setUp})(); render();`);
+        problems.push(...(await page.evaluate(step ? measureHome : measure, step)).map(p => `${moment}: ${p}`));
+        await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-run-${moment}.png`) });
+      };
+      await look('rival', 'run', () => { state.run.phase = 'rival'; });
+      for (const [moment, setUp] of Object.entries(MOMENTS).slice(0, 2)) {
+        await look(moment, null, `() => { state.run.phase = 'playing'; (${setUp})(); }`);
+      }
+      await page.evaluate(() => { state.hands[0].length = 7; state.lastDrawn = null; });      // (as before MOMENTS.discard)
+      // (table 5 has the fullest choice: four charms owned, three on offer)
+      await look('charm', 'run', () => {
+        Object.assign(state.run, { phase: 'charm', table: 5, charms: state.run.charms.slice(0, 4), offer: ['openDoor', 'secondLook', 'roundTrip'] });
+        state.roundResult = { closer: null, chinchon: false };     // (how the last round ended: the achievements look at it)
+        runView.movedOn = true;
+      });
+      await look('lost', 'run', () => {
+        Object.assign(state.run, { phase: 'lost', table: 6, charms: [...state.run.charms, 'secondLook'], offer: null });
+      });
+      await page.evaluate(() => { runView.movedOn = false; state.run.phase = 'rival'; state.roundResult = null; });
+      check(problems.length === 0, `${name} (${width}x${height}) ${lang}, a run${problems.length ? ': ' + problems.join('; ') : ''}`);
+    }
+    // ...and the steps of the title screen that only show with ?run in the address
+    await page.goto(`${GAME_URL}?run`);
+    for (const lang of ['en', 'es']) {
+      const problems = [];
+      await page.evaluate(() => { closeHome(); newRun(1); startTable(); leaveTable(); });
+      for (const step of ['title', 'modes', 'run']) {
+        await page.evaluate(step => showStep(step), step);
+        problems.push(...await homeProblems(lang, `runs-${step}`, step));
+      }
+      check(problems.length === 0, `${name} (${width}x${height}) ${lang}, title screen with a run${problems.length ? ': ' + problems.join('; ') : ''}`);
     }
     await context.close();
   }

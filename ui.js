@@ -530,6 +530,7 @@ const SEAT_AREAS = {
 function renderSeats() {
   const areas = SEAT_AREAS[state.numPlayers];
   document.getElementById("table").dataset.players = state.numPlayers;   // CSS reads this (data-players)
+  document.getElementById("table").toggleAttribute("data-run", Boolean(state.run));      // (and this)
   for (let p = 0; p < MAX_PLAYERS; p++) {
     const seat = document.getElementById(`seat-${p}`);
     seat.hidden = p >= state.numPlayers;
@@ -557,10 +558,11 @@ function renderTurnIndicator() {
     const label = seat.querySelector(".seat-name");
     // Under the name: a CPU's level, "away" for an online player whose seat the CPU is playing
     // for the moment, and nothing for a person
-    const under = state.run ? ""      // (a rival in a run has no level)
+    const under = state.run ? ""                           // (a rival in a run has no level)
                 : state.seats[p] === "cpu"  ? t(`level.${state.cpuLevels[p] || "hard"}`)
                 : state.seats[p] === "away" ? t("seat.away") : "";
-    const level = under ? `<span class="seat-level">${under}</span>` : "";
+    const level = state.run ? seatRunHtml(p)               // (ui_run.js) in a run: your charms, the rival's rule
+                : under ? `<span class="seat-level">${under}</span>` : "";
     label.innerHTML =
       `<span class="avatar suit-${SUITS[p]}">${decorIcon(SUITS[p])}</span>` +
       `<span class="seat-text"><span class="seat-who">${escapeHtml(playerName(p))}</span>${level}</span>` +
@@ -571,15 +573,18 @@ function renderTurnIndicator() {
   }
 }
 
-// Master render: redraw everything from state. The page shows the title screen (ui_home.js) or the
-// table, never both; the panels that open over them (Settings, Scores, Help...) are the same for both.
+// Master render: redraw everything from state. The page shows the title screen (ui_home.js), the screen
+// between two tables of a run (ui_run.js) or the table, one at a time; the panels that open over them
+// (Settings, Scores, Help...) are the same for all three.
 function render() {
   advanceTutorial();                  // (tutorial.js) first, so the highlights below are for the right step
   applyStaticText();
-  // style.css hides everything but the title screen and the panels while this class is on. It comes
+  // style.css hides the table and everything around it while this class is on. It comes
   // before the drawing, because the animations measure where things are on the page.
-  document.body.classList.toggle("at-home", home.open);
-  const rebuilt = home.open ? null : renderTable();
+  const offTable = home.open || runScreenOpen();
+  document.body.classList.toggle("off-table", offTable);
+  if (!home.open) recordRun();        // (run_record.js) count what just happened in a run, and save it
+  const rebuilt = offTable ? null : renderTable();
   renderRecord();
   renderAchievements();               // (achievements.js) their list, and what this round unlocked
   renderToggles();
@@ -589,6 +594,7 @@ function render() {
   renderTitle();
   renderTutorial();                   // (tutorial.js) after renderControls, whose buttons it may hide
   renderHome();                       // (ui_home.js)
+  renderRun();                        // (ui_run.js)
   syncSegments();                     // after everything that sets or locks a dropdown
   if (rebuilt) animateChanges(rebuilt);   // last, because it needs the new cards to be in the page
 }
@@ -606,7 +612,6 @@ function renderTable() {
   renderTurnIndicator();
   renderControls();
   renderScoreboard();
-  recordRun();                        // (run_record.js) count what just happened in a run, and save it
   recordStats();                      // count a round or game that just finished (your record)...
   recordAchievements();               // (achievements.js) ...and the same for the achievements
   renderAnalysis();
@@ -655,7 +660,9 @@ function renderToggles() {
   // from the title screen, is not a game of yours that a setting could start again)
   document.getElementById("scores-title").textContent = t(home.open ? "home.records" : "btn.scores");
   document.getElementById("scoreboard").hidden = home.open;
-  document.getElementById("settings-game").hidden = home.open || (tutorial.active && tutorial.fromHome);
+  // Nor in a run, whose rules are fixed, or in a tutorial that goes back to one.
+  document.getElementById("settings-game").hidden = home.open || Boolean(state.run) ||
+    (tutorial.active && (tutorial.fromHome || savedIn === RUN_STORAGE_KEY));
   document.getElementById("scores-btn").setAttribute("aria-expanded", String(state.showScores));
   // The tip is in the settings panel, so it shows up right where you picked 3 CPUs
   document.getElementById("deck-tip").hidden = !(state.numPlayers === MAX_PLAYERS && DECK_SIZE === 40);
@@ -680,7 +687,8 @@ function renderScoreboard() {
              : state.round > state.roundLimit ? "tieBreak"
              :                                  "roundOf";
   const heading = t(`board.${kind}`, vars);
-  document.getElementById("round-chip").textContent = t(`top.${kind}`, vars);
+  document.getElementById("round-chip").textContent =
+    state.run ? t("top.run", { table: state.run.table, n: state.round }) : t(`top.${kind}`, vars);
   document.getElementById("scoreboard").innerHTML =
     `<b>${heading}</b>` +
     `<table><tr><th>${t("board.player")}</th><th>${t("board.total")}</th>` +
@@ -701,6 +709,7 @@ function renderControls() {
   // button bar stays short (on a phone it would otherwise wrap onto three rows):
   // Close round during the play, Next round and Round results once the round is over.
   const roundOver = state.phase === "roundOver";
+  const tableOver = Boolean(state.run) && state.gameOver;      // a run does not end here: on to the next table
   document.getElementById("close-btn").hidden = roundOver;
   document.getElementById("next-btn").hidden = !roundOver;
   document.getElementById("results-btn").hidden = !roundOver;
@@ -708,7 +717,8 @@ function renderControls() {
   document.getElementById("close-btn").disabled = !closeAllowed;
   document.getElementById("close-btn").textContent = closeButtonText(closeAllowed);
   document.getElementById("sort-btn").disabled = state.hands[0].length === 0;
-  document.getElementById("next-btn").disabled = !(roundCanAdvance() && !state.ready[0]);
+  document.getElementById("next-btn").disabled = !(roundCanAdvance() && !state.ready[0]) && !tableOver;
+  if (tableOver) document.getElementById("next-btn").textContent = leaveResultsText();   // (ui_run.js)
   document.getElementById("results-btn").disabled = !(roundOver && state.roundDetail);
 
   // Undo keeps its place all through the round, greyed out while there is nothing to undo, so
@@ -716,6 +726,7 @@ function renderControls() {
   document.getElementById("undo-btn").hidden = roundOver || !undoOffered();
   document.getElementById("undo-btn").disabled = !undoStep(practiceOn) || undoQuestionOpen();
   document.getElementById("undo-ask").hidden = !undoQuestionOpen();
+  renderRedraw();                     // (ui_run.js) in a run, Second Look has Undo's place
 
   // Re-entry question, shown only while you are out and must choose
   // (while the results panel is open, it asks the question itself)
@@ -791,11 +802,11 @@ function renderAnalysis() {
 // The button asks suggestMove (ai.js) once, and the answer stays until the moment it was for
 // has passed: `advice` remembers that moment and is ignored at any other. Like closing mode it
 // belongs to this screen only, so it is not in `state`. Not in an online game (it would be
-// playing with help against people) nor in the tutorial (its coach says what to do).
+// playing with help against people), nor in the tutorial (its coach says what to do), nor in a run.
 let advice = null;            // { moment, move, card, reason } (see thisMoment in game.js, suggestMove), or null
 
 function renderAdvice() {
-  const offered = state.showHints && !online.playing && !tutorial.active && state.phase !== "roundOver";
+  const offered = state.showHints && !online.playing && !tutorial.active && !state.run && state.phase !== "roundOver";
   document.getElementById("advice").hidden = !offered || state.hands[0].length === 0;
   const now = offered && advice && advice.moment === thisMoment() ? advice : null;
 
@@ -919,7 +930,10 @@ function resultRow(d) {
   head.className = "res-head";
   head.innerHTML = `<b>${escapeHtml(name)}</b>${badges}` +
                    `<span class="res-pts${d.points < 0 || d.chinchon ? " good" : ""}">${pts}</span>` +
-                   `<span class="res-total">${total}</span>`;
+                   `<span class="res-total">${total}</span>` +
+                   // (only in a run: points that the closer's charm or special rule adds)
+                   (d.penalty ? `<span class="res-extra">${t(whoKey("res.penalty", state.roundResult.closer),
+                                                            { n: d.penalty, who: state.roundResult.closer })}</span>` : "");
 
   const cards = document.createElement("div");
   cards.className = "res-cards";
@@ -980,7 +994,9 @@ function renderResults() {
     : t("btn.next");
   document.getElementById("res-reenter").hidden  = !askMe;
   document.getElementById("res-stayout").hidden  = !askMe;
-  document.getElementById("res-newgame").hidden  = !state.gameOver;
+  document.getElementById("res-newgame").hidden  = !state.gameOver || Boolean(state.run);
+  document.getElementById("res-run").hidden      = !state.gameOver || !state.run;       // (ui_run.js)
+  if (state.run) document.getElementById("res-run").textContent = leaveResultsText();
 }
 
 // At the end of a game, the results panel opens with a banner: who won, and the final
@@ -1011,9 +1027,13 @@ function renderGameOverBanner() {
 
   // Online: the games each player has won in this room so far (this one included)
   const tally = roomTally();
+  // In a run it is one table that is over, not the whole game
+  const label = state.run ? tableOf(state.run) : t("res.gameOver");
+  const won = state.run ? t(state.winner === 0 ? "run.tableWon" : "run.tableLost", { rival: playerName(1) })
+                        : t(whoKey("res.noticeWin", state.winner), { who: state.winner });
   banner.innerHTML =
-    `${pips}<div class="banner-label">${t("res.gameOver")}</div>` +
-    `<div class="banner-win">${escapeHtml(t(whoKey("res.noticeWin", state.winner), { who: state.winner }))}</div>` +
+    `${pips}<div class="banner-label">${label}</div>` +
+    `<div class="banner-win">${escapeHtml(won)}</div>` +
     `<div class="banner-label">${t("res.standings")}</div><ol class="standings">${rows}</ol>` +
     (tally ? `<div class="banner-tally">${escapeHtml(t("online.tally", { tally }))}</div>` : "");
 }
@@ -1108,7 +1128,11 @@ document.getElementById("new-game").addEventListener("click", () => { setSetting
 document.getElementById("draw-pile").addEventListener("click", () => act("draw", "deck"));
 document.getElementById("discard-pile").addEventListener("click", () => act("draw", "discard"));
 document.getElementById("close-btn").addEventListener("click", toggleClosing);
-document.getElementById("next-btn").addEventListener("click", () => act("next"));
+// On after a round: to the next one or, when a table of a run is over, to the run screen (ui_run.js)
+function goOn() {
+  if (state.run && state.gameOver) leaveResults(); else act("next");
+}
+document.getElementById("next-btn").addEventListener("click", goOn);
 document.getElementById("sort-btn").addEventListener("click", sortMyHand);
 document.getElementById("undo-btn").addEventListener("click", (e) => {
   undoMove();
@@ -1135,7 +1159,9 @@ function closeTopPanel() {
   else if (state.showOnline) setOnlineOpen(false);
   else if (state.showSettings) setSettingsOpen(false);
   else if (state.showScores) setScoresOpen(false);
+  else if (runView.infoOpen) setRunInfoOpen(false);   // (ui_run.js)
   else if (home.open) return homeBack();              // (ui_home.js)
+  else if (runScreenOpen()) return false;             // (nothing to close there; the results are behind it)
   else if (state.showResults) setResultsOpen(false);
   else if (leaveAsked) askToLeave(false);             // (ui_home.js)
   else if (undoQuestionOpen()) answerUndo(false);
@@ -1337,8 +1363,8 @@ function saveSettings() {
     "layoff":      state.layoffMode,
     "practice":    practiceOn ? "on" : "off",
   };
-  if (online.playing || tutorial.active) {
-    // In an online game (or the tutorial) `state` holds the room's rules, not yours: only remember
+  if (online.playing || tutorial.active || state.run) {
+    // In an online game (or the tutorial, or a run) `state` holds other rules than yours: only remember
     // the choices that are not part of it (the sort method, sound and Practice mode), on top of what was saved
     Object.assign(settings, kept(SETTINGS_STORAGE_KEY), { "sort-mode": settings["sort-mode"], "sound": settings.sound, "practice": settings.practice });
   }
@@ -1390,7 +1416,8 @@ function saveGame() {
   if (online.playing) return;     // an online game lives on the server; keep the game of this device as it was
   if (tutorial.active) return;    // the tutorial's round is not a game to keep (tutorial.js)
   savedIn = state.run ? RUN_STORAGE_KEY : GAME_STORAGE_KEY;
-  keep(savedIn, JSON.stringify(snapshotGame()));
+  // (savedAt: when, in milliseconds, so that the title screen can put the latest game first)
+  keep(savedIn, JSON.stringify({ ...snapshotGame(), savedAt: Date.now() }));
 }
 
 // What is saved under `key`, as it was stored (not checked: restoreGame does that), or null
@@ -1404,6 +1431,7 @@ function loadGame(key = savedIn) {
   state.sortMode = sortMode;          // how you sort your hand is your setting, not the game's: you may have changed it since
   savedIn = key;
   undoQuestion = null;
+  runView.movedOn = state.gameOver;   // (ui_run.js) a run saved after a table goes on at the run screen, not at the old results
   // The table is already as it should be: don't play the deal animation, the deal
   // sound or the score pop-ups again (see settleTable, animateChanges and queueScorePops)
   settleTable();
@@ -1648,7 +1676,7 @@ document.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ")) return;
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
-  if (home.open || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
+  if (home.open || runScreenOpen() || runView.infoOpen || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
   if (key >= "1" && key <= "9" && key.length === 1) {
     const index = Number(key) - 1;
     const el = document.querySelectorAll("#hand-0 .card")[index];
@@ -1666,8 +1694,10 @@ document.addEventListener("keydown", (e) => {
     sortMyHand();
   } else if (key === "u") {
     undoMove();
+  } else if (key === "r") {
+    act("redraw");                                   // (a run with Second Look; else it is refused)
   } else if (key === "enter") {
-    act("next");                                     // does nothing unless a round just ended
+    goOn();                                          // does nothing unless a round just ended
   } else {
     return;                                          // not one of our keys: let the browser have it
   }
