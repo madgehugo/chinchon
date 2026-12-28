@@ -291,10 +291,12 @@ function runTestsCharms() {
   // Clean Sweep: only a close with nothing left over
   check(score("o1 o2 o3 o4 c5 c6 c7", withCharms("cleanSweep")) === -25 && score("o1 o2 o3 c2", withCharms("cleanSweep")) === 2, "Clean Sweep");
 
-  // Light Figures: 8 each, and the cheapest split may be another one
+  // Light Figures: 7 each, and the cheapest split may be another one
   const light = withCharms("lightFigures");
-  check(pointsOf(cards("o10 c11 e12 b1"), none) === 31 && pointsOf(cards("o10 c11 e12 b1"), light) === 25, "Light Figures: 8 for each figure");
+  check(pointsOf(cards("o10 c11 e12 b1"), none) === 31 && pointsOf(cards("o10 c11 e12 b1"), light) === 22, "Light Figures: 7 for each figure");
   check(pointsOf(cards("o10 c11 e12 b1"), none) === 31, "...and the remembered answer for other rules is still right");
+  check(score("o1 o2 o3 c12", none) === null && score("o1 o2 o3 c12", light) === 7 && score("o1 o2 o3 c12 e1", light) === null,
+        "...so one loose figure is few enough to close with, but nothing next to it");
 
   // Round Trip: runs round the corner
   const trip = withCharms("roundTrip");
@@ -326,15 +328,15 @@ function runTestsCharms() {
   check(score("o1 o2 o3 c7", doorSeven) === 0 && score("o1 o2 o3 c7 e1", doorSeven) === 8 && score("o1 o2 o3 c4 e6", doorSeven) === 10,
         "Open Door + Lucky Seven: 7 is free, 8 to 10 are not");
   const doorLight = withCharms("openDoor", "lightFigures");
-  check(score("o1 o2 o3 c12", doorLight) === 8 && score("o1 o2 o3 c12 e2", doorLight) === 10 && score("o1 o2 o3 c12 e3", doorLight) === null,
-        "Open Door + Light Figures: one loose figure, with up to 2 points more");
-  check(score("o1 o2 o3 c12", withCharms("lightFigures", "luckySeven")) === null && score("o1 o2 o3 c7", withCharms("lightFigures", "luckySeven")) === 0,
-        "Light Figures + Lucky Seven: a figure alone is one point too many");
+  check(score("o1 o2 o3 c12", doorLight) === 7 && score("o1 o2 o3 c12 e3", doorLight) === 10 && score("o1 o2 o3 c12 e4", doorLight) === null,
+        "Open Door + Light Figures: one loose figure, with up to 3 points more");
+  check(score("o1 o2 o3 c12", withCharms("lightFigures", "luckySeven")) === 0 && score("o1 o2 o3 c7", withCharms("lightFigures", "luckySeven")) === 0,
+        "Light Figures + Lucky Seven: one loose figure scores 0, as a 7 does");
   const sweepSeven = withCharms("cleanSweep", "luckySeven");
   check(score("o1 o2 o3", sweepSeven) === -25 && score("o1 o2 o3 c7", sweepSeven) === 0, "Clean Sweep + Lucky Seven do not touch each other");
-  check(pointsOf(cards("o11 o12 o1 c10"), withCharms("roundTrip", "lightFigures")) === 8, "Round Trip + Light Figures");
+  check(pointsOf(cards("o11 o12 o1 c10"), withCharms("roundTrip", "lightFigures")) === 7, "Round Trip + Light Figures");
   const all = withCharms(...charmIds());
-  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === 0 && score("o11 o12 o1 c12 e2", all) === 10 && score("o11 o12 o1", all) === -25,
+  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === 0 && score("o11 o12 o1 c12 e2", all) === 9 && score("o11 o12 o1", all) === -25,
         "all eight at once");
   check(rulesKey(DEFAULT_RULES) === "" && new Set([none, light, trip, all].map(rulesKey)).size === 4, "each kind of melds and points has its own cache key");
   done();
@@ -369,7 +371,7 @@ function runTestsRunTable() {
     // Everybody's leftovers cost what their own rules say, and closing follows the closer's
     table(["lightFigures", "openDoor"], 0, "o1 o2 o3 c5 c6 c7 e12 b11", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
-    check(scored() === "8,47", "your 12 costs 8, the rival's figures 10 each");
+    check(scored() === "7,47", "your 12 costs 7, the rival's figures 10 each");
     table([], 4, "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b10 b11");
     close(1);
     check(scored() === "22,10", "La Alcaldesa closes on 10 (and your 4 went onto their run)");
@@ -523,7 +525,7 @@ function runTestsRun() {
     const first = offers(77);
     check(first.length === 5 && first.join() === offers(77).join() && first.join() !== offers(78).join(), "the offers follow from the seed");
     check(new Set(run().charms).size === 5, "a charm you own is never offered again");
-    check(RIVALS.every(r => STRATEGIES[r.strategy]) && state.cpuLevels[1] === "planner" && rulesFor(1).closeBonus === -25, "La Abuela sits at the last table");
+    check(RIVALS.every(r => STRATEGIES[r.id]) && state.cpuLevels[1] === "abuela" && STRATEGIES.abuela === STRATEGIES.planner && rulesFor(1).closeBonus === -25, "La Abuela sits at the last table");
     startTable();
     endTable();
     check(run().phase === "won" && run().offer === null && run().charms.length === 5, "beat all six and the run is won");

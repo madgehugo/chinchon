@@ -25,7 +25,7 @@ Until the owner says otherwise, the mode only shows with `?run` in the address.
 | --- | --- | --- |
 | Open Door | You may close with up to 10 unmatched points. | `maxUnmatchedToClose: 10` |
 | Clean Sweep | Closing with no unmatched cards scores -25 instead of -10. | `closeBonus: -25` |
-| Light Figures | Your unmatched 10s, 11s and 12s cost 8 points each. | `figurePoints: 8` |
+| Light Figures | Your unmatched 10s, 11s and 12s cost 7 points each. | `figurePoints: 7` |
 | Round Trip | Your runs may wrap from 12 to 1. | `runsWrap: true` |
 | Lucky Seven | Closing on exactly 7 unmatched points scores 0. | `freeClosePoints: 7` |
 | Heavy Hand | When you close, your rival gets 5 extra points. | `closePenalty: 5` |
@@ -34,14 +34,18 @@ Until the owner says otherwise, the mode only shows with `?run` in the address.
 
 ### The rivals
 
-| Table | Rival | Strategy | Special rule |
-| --- | --- | --- | --- |
-| 1 | El Primo | `greedy` | none |
-| 2 | La Vecina | `smart` | none |
-| 3 | El Camarero | `finish` | "La cuenta" (The bill): when they close, you pay 3 extra points |
-| 4 | El Cura | `finish` | a clean close scores -25 |
-| 5 | La Alcaldesa | `finish` | may close with up to 10 points |
-| 6 | La Abuela | `planner` | both of the last two |
+| Table | Rival | Strategy | Mistakes | Special rule |
+| --- | --- | --- | --- | --- |
+| 1 | El Primo | `greedy` | 20% | none |
+| 2 | La Vecina | `smart` | 15% | none |
+| 3 | El Camarero | `finish` | 10% | "La cuenta" (The bill): when they close, you pay 3 extra points |
+| 4 | El Cura | `finish` | 5% | a clean close scores -25 |
+| 5 | La Alcaldesa | `finish` | none | may close with up to 10 points |
+| 6 | La Abuela | `planner` | none | both of the last two |
+
+A mistake is what Easy and Medium make in Classic (`withMistakes` in `ai.js`): each time they draw or discard there is this
+chance that they draw from the other pile, or throw a random card. They never miss a close. The mistakes get rarer from
+table to table because the charms alone made the first tables the hardest (see "Balance").
 
 `smart` and `finish` play exactly alike with two players, because the deck hardly ever runs out. That is why El Camarero
 has a rule of their own.
@@ -54,8 +58,9 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Combination | Result |
 | --- | --- |
 | Open Door + Lucky Seven | 7 scores 0; 8, 9 and 10 score as they are. |
-| Open Door + Light Figures | One loose figure (8) is few enough to close with, alone or with a 1 or a 2. |
-| Lucky Seven + Light Figures | The 7 is counted with your own card values. |
+| Light Figures alone | One loose figure (7) is few enough to close with, if nothing else is loose. |
+| Open Door + Light Figures | One loose figure, alone or with up to 3 more points. |
+| Lucky Seven + Light Figures | The 7 is counted with your own card values, so closing with one loose figure scores 0. |
 | Lucky Seven + laying off | A 7 that scores 0 is not a clean close: the rival still lays off. |
 | Lucky Seven + Clean Sweep | Separate: no unmatched cards scores -25, exactly 7 scores 0. |
 | Lucky Seven, breaking up a meld | Not possible: 7 must be the fewest points your cards can leave. |
@@ -89,25 +94,53 @@ one as played and lost, after a confirmation.
 * 3 to 5 rounds per table on average
 * no charm that is useless, and none far stronger than the rest
 
-Measured with `runbench.js` in stage B (se: standard error):
+As the design is now (2400 runs), the bot wins **13.5% of the runs** (se 0.7), a little under the aim. A table lasts 4.0 rounds
+and a run 14.2. From El Primo to La Abuela it wins 86%, 78%, 71%, 73%, 63% and 62% of the tables, so the run gets harder as it goes on.
 
-| Runs | Change to the design | Runs won by the bot | Rounds per table |
-| --- | --- | --- | --- |
-| 1500 | none | 5.7% (se 0.6) | 4.5 |
-| 600 | the bot takes the strongest charm on offer | 7.0% (se 1.0) | 4.4 |
-| 2400 | start with 1 charm | 8.1% (se 0.6) | 4.3 |
-| 600 | start with 2 charms | 12.7% (se 1.4) | 4.1 |
-| 2400 | your score limit 65, the rival's 50 | 17.5% (se 0.8) | 4.9 |
-| 2400 | start with 1 charm, your limit 60 | 18.4% (se 0.8) | 4.5 |
-| 2400 | start with 1 charm, your limit 65 | 24.7% (se 0.9) | 4.6 |
+What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each; Light
+Figures 1000 deals; se: standard error):
 
-As designed, the bot wins 59%, 57%, 57%, 68%, 62% and 71% of the tables, from El Primo to La Abuela: your charms grow faster than the
-rivals do, so the first tables are the hardest.
+| Charm | Points added | se |
+| --- | --- | --- |
+| Second Look | +7.7 | 1.7 |
+| Heavy Hand | +6.8 | 0.8 |
+| Open Door | +6.3 | 1.0 |
+| Lucky Seven | +6.1 | 0.8 |
+| Round Trip | +3.3 | 1.0 |
+| Light Figures | +3.0 | 0.7 |
+| Early Bird | +0.4 | 0.3 |
+| Clean Sweep | +0.4 | 0.2 |
 
-What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each):
-Open Door +11.2 points, Heavy Hand +10.6, Second Look +8.9, Lucky Seven +6.9, Round Trip +4.9, Clean Sweep +1.1, Early
-Bird +0.6, Light Figures +0.4 (se 0.3 to 1.7). The bot closes as soon as it can, so it makes too little of Clean Sweep and
-Lucky Seven, and it never plans for Early Bird.
+The bot closes as soon as it can, so it makes too little of Clean Sweep and Lucky Seven, and it never plans for Early Bird. A
+person who plays for them should get more out of these three.
+
+### How it got here
+
+In the first design no rival made mistakes and Light Figures cost 8 per figure. The bot won 5.7% of the runs, and 59%, 57%, 57%, 68%, 62%
+and 71% of the tables: the charms grew faster than the rivals did, so the first tables were the hardest. What was measured then:
+
+| Runs | Change to the first design | Runs won by the bot |
+| --- | --- | --- |
+| 1500 | none | 5.7% (se 0.6) |
+| 600 | the bot takes the strongest charm on offer | 7.0% (se 1.0) |
+| 2400 | start with 1 charm | 8.1% (se 0.6) |
+| 600 | start with 2 charms | 12.7% (se 1.4) |
+| 2400 | your score limit 65, the rival's 50 | 17.5% (se 0.8) |
+| 2400 | start with 1 charm, your limit 60 | 18.4% (se 0.8) |
+| 2400 | start with 1 charm, your limit 65 | 24.7% (se 0.9) |
+
+The owner wants neither a charm to start with nor a higher limit for the player. So these were measured next, all with Light Figures at 6:
+
+| Runs | Change | Runs won by the bot |
+| --- | --- | --- |
+| 2400 | only Light Figures at 6 | 5.8% |
+| 2400 | choose two charms after table 1 | 8.9% |
+| 2400 | choose two charms after tables 1 and 2 | 12.0% |
+| 2400 | one lost table per run may be played again | 19.2% |
+| 2400 | rivals make mistakes: 20, 15, 10, 5, 0 and 0% | 14.7% |
+| 2400 | rivals make more mistakes: 25, 20, 15, 10, 5 and 0% | 21.5% |
+
+The owner chose the gentler mistakes, with Light Figures at 7.
 
 The numbers in the design are not tuned without asking the owner.
 

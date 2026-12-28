@@ -31,7 +31,7 @@ const RUN_PLAYER_RULES = { mayWinWhenOver: false };
 const CHARMS = {
   openDoor:     { maxUnmatchedToClose: 10 },    // close with up to 10 unmatched points
   cleanSweep:   { closeBonus: -25 },            // a close with no unmatched cards scores -25
-  lightFigures: { figurePoints: 8 },            // unmatched 10s, 11s and 12s cost 8 points
+  lightFigures: { figurePoints: 7 },            // unmatched 10s, 11s and 12s cost 7 points, few enough to close with one
   roundTrip:    { runsWrap: true },             // runs may go on from 12 to 1
   luckySeven:   { freeClosePoints: 7 },         // closing on exactly 7 unmatched points scores 0
   heavyHand:    { closePenalty: 5 },            // when you close, your rival gets 5 extra points
@@ -40,16 +40,21 @@ const CHARMS = {
 };
 const charmIds = () => Object.keys(CHARMS);
 
-// The rivals, in the order you meet them: how they play (STRATEGIES in ai.js) and what is
-// different in their rules
+// The rivals, in the order you meet them: how they play (a strategy from ai.js, and the chance that
+// they make a mistake when they draw or discard) and what is different in their rules. The mistakes
+// get rarer from table to table, because your charms alone would make the first tables the hardest.
 const RIVALS = [
-  { id: "primo",     strategy: "greedy",  rules: {} },
-  { id: "vecina",    strategy: "smart",   rules: {} },
-  { id: "camarero",  strategy: "finish",  rules: { closePenalty: 3 } },          // "the bill": when they close, you pay 3 extra
-  { id: "cura",      strategy: "finish",  rules: { closeBonus: -25 } },
-  { id: "alcaldesa", strategy: "finish",  rules: { maxUnmatchedToClose: 10 } },
-  { id: "abuela",    strategy: "planner", rules: { closeBonus: -25, maxUnmatchedToClose: 10 } },
+  { id: "primo",     strategy: "greedy",  mistakes: 0.20, rules: {} },
+  { id: "vecina",    strategy: "smart",   mistakes: 0.15, rules: {} },
+  { id: "camarero",  strategy: "finish",  mistakes: 0.10, rules: { closePenalty: 3 } },   // "the bill": when they close, you pay 3 extra
+  { id: "cura",      strategy: "finish",  mistakes: 0.05, rules: { closeBonus: -25 } },
+  { id: "alcaldesa", strategy: "finish",  mistakes: 0,    rules: { maxUnmatchedToClose: 10 } },
+  { id: "abuela",    strategy: "planner", mistakes: 0,    rules: { closeBonus: -25, maxUnmatchedToClose: 10 } },
 ];
+// Each rival is an entry of STRATEGIES under their own id, which is what state.cpuLevels holds in a run
+for (const { id, strategy, mistakes } of RIVALS) {
+  STRATEGIES[id] = mistakes ? withMistakes(STRATEGIES[strategy], mistakes) : STRATEGIES[strategy];
+}
 
 // The rules per seat for a table: yours (seat 0) with the charms you own, and those of `rival`,
 // one of RIVALS. (Object.assign(a, b, c) copies the fields of b, then of c, into a.)
@@ -104,7 +109,7 @@ function dealTable() {
   setDeckSize(40);
   state.rules = { ...DEFAULT_RULES };
   state.seatRules = runRules(state.run.charms, currentRival());
-  state.cpuLevels = [null, currentRival().strategy, null, null];
+  state.cpuLevels = [null, currentRival().id, null, null];
   state.maxReshuffles = 2;
   state.maxReentries = 0;
   state.roundLimit = null;
