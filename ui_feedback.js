@@ -15,8 +15,10 @@
 "use strict";
 
 const FEEDBACK_MAX = 1000;       // characters in a report (MAX_TEXT in server/feedback.js; the textarea's maxlength)
+const THANKS_MS = 4000;          // how long the "thank you" toast stays
 let feedbackOpen = false;        // is the feedback sheet open?
 let feedbackCleared = false;     // has the form been emptied for the report just sent?
+let thanksTimer = null;          // takes the "thank you" toast away again
 
 function setFeedbackOpen(open) {
   feedbackOpen = open;
@@ -62,15 +64,18 @@ function renderFeedback() {
   const available = Boolean(serverUrl());
   document.getElementById("feedback-open").hidden = !available;
   document.getElementById("help-feedback").hidden = !available;
-  document.getElementById("feedback-sheet").hidden = !feedbackOpen;
   const fb = online.feedback;
-  // Once a report has gone, the form empties, once (if it failed, the text stays, to try
-  // again). Done even with the sheet closed: the answer may come after it was closed.
+  // Once a report has gone, the form empties, the sheet closes and a toast says thank you, once
+  // (if it failed, the sheet and the text stay, to try again). Done even with the sheet closed:
+  // the answer may come after it was closed.
   if (fb.status === "sent" && !feedbackCleared) {
     document.getElementById("feedback-text").value = "";
     document.getElementById("feedback-contact").value = "";
+    feedbackOpen = false;
+    showThanks();
   }
   feedbackCleared = fb.status === "sent";
+  document.getElementById("feedback-sheet").hidden = !feedbackOpen;
   if (!feedbackOpen) return;
 
   const bug = document.getElementById("feedback-kind").value === "bug";
@@ -85,12 +90,29 @@ function renderFeedback() {
   document.getElementById("feedback-send").disabled = fb.status === "sending" || !text.trim();
 
   const status = document.getElementById("feedback-status");
-  status.textContent = fb.status === "sent" ? t("fb.thanks")
-    : fb.status === "sending" ? t(online.waking ? "online.waking" : "fb.sending") : "";
+  status.textContent = fb.status === "sending" ? t(online.waking ? "online.waking" : "fb.sending") : "";
   status.hidden = !status.textContent;
   const error = document.getElementById("feedback-error");
   error.hidden = fb.status !== "failed";
   error.textContent = fb.status === "failed" ? t(fb.error || "feedback.err.failed") : "";
+}
+
+// The "thank you" toast. It has a place of its own at the top of the window, not the one over the piles
+// (showToast in ui.js): the sheet also opens from the title screen, where there is no table, and what a
+// CPU draws must not replace it. It looks the same (.toast in style.css).
+function showThanks() {
+  const box = document.getElementById("feedback-toast");
+  clearTimeout(thanksTimer);
+  box.innerHTML = "";
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.dataset.i18n = "fb.thanks";                       // (so that a language switch rewrites it too)
+  el.textContent = t("fb.thanks");
+  box.appendChild(el);
+  thanksTimer = setTimeout(() => {
+    el.classList.add("leaving");                       // fade out, then go
+    thanksTimer = setTimeout(() => el.remove(), 250);
+  }, THANKS_MS);
 }
 
 document.getElementById("feedback-open").addEventListener("click", () => setFeedbackOpen(true));

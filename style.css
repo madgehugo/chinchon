@@ -862,6 +862,15 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   transition: opacity .25s;
 }
 .toast.leaving { opacity: 0; }
+/* The thank-you for a feedback report: the same toast, at the top of the window over whatever is open
+   (max() keeps it clear of a phone's notch) */
+#feedback-toast {
+  position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top, 0px)); z-index: 50;
+  width: max-content;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#feedback-toast .toast { background: var(--panel); }   /* solid: there may be text behind it */
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 /* A seat's round score, floating up from its name (the movement is in ui.js) */
 .score-pop {

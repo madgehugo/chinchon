@@ -10,7 +10,9 @@
      - with FEEDBACK_GITHUB_TOKEN and FEEDBACK_REPO set (on Render), as a new issue
        in that GitHub repository, through GitHub's web API. Use a PRIVATE repo
        (reports may hold an email address) and a "fine-grained" token that may only
-       write issues in that one repo. GitHub then emails the repo's owner as usual.
+       write issues in that one repo. GitHub counts the token's owner as the author, and
+       does not tell people about what they did themselves: if that is you, turn on
+       "Include your own updates" in GitHub's notification settings to get emails.
      - otherwise (running on your own computer, the tests), printed to the console.
 
    The server keeps no copy. Everything in a report is typed or sent by a page,

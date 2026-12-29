@@ -57,12 +57,21 @@ feedbackModule.forward = async (report) => {
   await page.screenshot({ path: `${OUT}/feedback-en-390.png` });
   await page.click('#feedback-send');
   await page.waitForFunction(() => online.feedback.status === 'sent');
-  check(await page.textContent('#feedback-status') === await tr('fb.thanks'), 'sent: the sheet says thank you');
+  check(await page.textContent('#feedback-toast') === await tr('fb.thanks') && !(await page.isVisible('#feedback-sheet')),
+        'sent: the sheet closes and a toast says thank you');
+  check(await noOverflow(), '...which fits at 390px');
+  await page.waitForTimeout(300);                // (the toast's fade-in, for the screenshot)
+  await page.screenshot({ path: `${OUT}/feedback-thanks-390.png` });
   check(forwarded.length === 1 && forwarded[0].kind === 'bug' && forwarded[0].contact === 'player@example.com' &&
         forwarded[0].details.lang === 'en' && forwarded[0].details.online === false, '...and the server passed it on, with its details');
   check(await page.inputValue('#feedback-text') === '' && await page.isDisabled('#feedback-send'), '...and the form is empty again');
   await page.waitForFunction(() => online.connection === 'off');
   check(true, 'the connection opened for the report is closed again');
+  await page.waitForFunction(() => document.getElementById('feedback-toast').childElementCount === 0, null, { timeout: 8000 });
+  check(true, 'the toast goes away by itself');
+  await page.click('#settings-btn');
+  await page.click('#feedback-open');
+  check(!(await page.isVisible('#feedback-error')) && await page.isVisible('#feedback-sheet'), 'the sheet opens again for another report');
   await page.keyboard.press('Escape');
   check(!(await page.isVisible('#feedback-sheet')), 'Escape closes the sheet');
 
@@ -87,10 +96,13 @@ feedbackModule.forward = async (report) => {
   await page.click('#feedback-send');
   await page.waitForFunction(() => online.feedback.status === 'sent');
   check(forwarded.length === 2 && forwarded[1].kind === 'idea' && Object.keys(forwarded[1].details).length === 0, '...and trying again works');
+  check(await page.textContent('#feedback-toast') === await tr('fb.thanks'), '...with a thank you in Spanish');
 
   // ---- No server: the report fails and the text stays ----
   await page.waitForFunction(() => online.connection === 'off');
   await server.close();
+  await page.click('#help-btn');
+  await page.click('#help-feedback');
   await page.fill('#feedback-text', 'Otra idea');
   await page.click('#feedback-send');
   await page.waitForFunction(() => online.feedback.status === 'failed', null, { timeout: 10000 });

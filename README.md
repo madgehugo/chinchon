@@ -231,7 +231,9 @@ installed / store app, language, the game's settings, and the round, turn and ph
 still makes no other requests. The server checks it (`cleanReport` in `server/feedback.js`), allows 5 per address
 per hour and 200 a day in all, and opens an issue in a private GitHub repository (`forward`), or prints it in the
 log when `FEEDBACK_GITHUB_TOKEN` / `FEEDBACK_REPO` are not set (setup: step 6 of "Deploying the server"). With no
-internet the sheet says it could not reach the server and keeps the text.
+internet the sheet says it could not reach the server and keeps the text. Once a report is sent, the sheet closes
+and a toast at the top says thank you. GitHub does not email you about issues made with your own token unless
+"Include your own updates" is on in its notification settings.
 
 ## Features
 

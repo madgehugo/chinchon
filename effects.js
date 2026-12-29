@@ -50,6 +50,15 @@ function slideFrom(el, from, matchSize, delay = 0) {
   anim.oncancel = done;
 }
 
+// The card you just gave up, sliding onto the discard pile. It starts out right under your finger, and a
+// touch screen sends the click of a tap only after the finger is lifted, so after this render(): the click
+// would hit this card, which is part of the discard pile already, and so take it straight back whenever it
+// is your turn to draw (after the charms Siesta and The Switcheroo). So clicks go through it as it flies.
+function slideToDiscard(el, from, matchSize) {
+  el.style.pointerEvents = "none";                        // (the next render() makes a new element, without this)
+  slideFrom(el, from, matchSize);
+}
+
 const rectOf = id => document.getElementById(id).getBoundingClientRect();
 
 // The cards of a new round fly out of the draw pile one at a time, round the table
@@ -92,7 +101,7 @@ function animateChanges(rebuilt) {
         else if (motion) slideFrom(cards[cards.length - 1], rectOf(from), from !== "hand-1");
         // The Switcheroo: and yours goes to the discard pile
         const top = document.querySelector("#discard-slot .card");
-        if (motion && justPlayed("swap") && top && discardFrom) slideFrom(top, discardFrom, true);
+        if (motion && justPlayed("swap") && top && discardFrom) slideToDiscard(top, discardFrom, true);
         playSound("draw");
       } else if (after === before + 1) {
         // A card was drawn. It came from the discard pile if that shrank and the draw pile did not.
@@ -104,7 +113,7 @@ function animateChanges(rebuilt) {
         // A card was discarded: slide the new top of the discard pile in from the hand
         const top = document.querySelector("#discard-slot .card");
         const from = (p === 0 && discardFrom) ? discardFrom : rectOf(`hand-${p}`);
-        if (top && motion) slideFrom(top, from, p === 0 && discardFrom !== null);
+        if (top && motion) slideToDiscard(top, from, p === 0 && discardFrom !== null);
         playSound("discard");
       }
     }

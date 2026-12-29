@@ -676,6 +676,8 @@
      Settings or Help. ui_feedback.js draws it and sends the report through the online
      server (sendFeedback in net.js); a bug report also carries the details listed in
      #feedback-details, which the player can open and read before sending. -->
+<!-- "Thank you" once a report has been sent (showThanks in ui_feedback.js) -->
+<div id="feedback-toast" aria-live="polite"></div>
 <div id="feedback-sheet" class="overlay sheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
     <div class="sheet-head">

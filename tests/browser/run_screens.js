@@ -212,6 +212,23 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.waitForFunction(() => state.currentPlayer === 0 && state.phase === 'draw' && state.turns === 2);
   check((await text('status')).includes('El Primo is asleep.') || (await text('status')).includes('La Abuela is asleep.'), 'the sleeping rival misses the turn');
 
+  // ---- A real tap (not a mouse click): its click comes after the card has begun to slide to the pile ----
+  // It must not hit that card, or the discard pile would give it straight back
+  const settle = () => page.waitForTimeout(500);          // (the slide, and the click)
+  await sit(['siesta', 'switcheroo']);
+  await page.locator('#swap-btn').tap();
+  await page.locator('#hand-0 .card').last().tap();
+  await settle();
+  check(await page.evaluate(() => state.phase === 'draw' && state.hands[0].length === 7) && await top('discardPile') === 'e12',
+        'The Switcheroo with a finger: you still choose where to draw');
+  await page.locator('#draw-pile').tap();
+  await page.locator('#siesta-btn').tap();
+  await page.locator('#hand-0 .card').first().tap();
+  await settle();
+  check(await page.evaluate(() => state.currentPlayer === 0 && state.phase === 'draw' && state.hands[0].length === 7), 'Siesta with a finger: the same');
+  await page.locator('#discard-pile').tap();
+  check(await page.evaluate(() => state.phase === 'discard' && state.hands[0].length === 8), '...and your own discard can still be taken');
+
   await sit(['freshHand', 'ordago']);
   check(await buttons() === 2 && await fits(), 'two charms: two buttons');
   await page.screenshot({ path: `${OUT}/run-two-moves-390.png` });
