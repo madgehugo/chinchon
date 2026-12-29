@@ -16,7 +16,8 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const hand = () => page.evaluate(() => state.hands[0].map(cardKey).join(' '));
   const run = () => page.evaluate(() => state.run);
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-  const goHome = async () => { await page.reload(); await noCpuClose(page); };
+  const goHome = async () => { await page.reload(); await noCpuClose(page); await sameRivals(); };
+  const face = where => page.getAttribute(`${where} .portrait`, 'data-face');       // "primo calm": who, and in which mood
   // End the table with a round nobody closes: the loser is far over the limit
   const endTable = won => page.evaluate(won => {
     clearTimeout(state.timer);
@@ -24,8 +25,19 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     endRoundStalemate();
   }, won);
 
+  // Who turns up is drawn from a seed. This test wants the same people every time, in an order of its own
+  // (`function drawRivals` in run.js is a global, so it can be replaced), and nobody to remember it.
+  const sameRivals = () => page.evaluate(() => {
+    drawRivals = (seed, level) => ({ rivals: ['primo', 'vecina', 'camarero', 'cura', 'alcaldesa', 'abuela'],
+      learned: ['cura', 'camarero', 'alcaldesa'].slice(0, level >= 3 ? 3 : 2), second: level === 5 ? ['taxista', 'cartero', 'cura', 'maestro', 'lotera'] : null });
+    // Nor may Peephole turn up: with Second Look it is a pair, and then that works twice per round
+    const offered = charmOffer;
+    charmOffer = run => offered(run).map((id, _, all) =>
+      id !== 'peephole' ? id : charmIds().find(other => other !== 'peephole' && !all.includes(other) && !run.charms.includes(other)));
+  });
   await page.goto(GAME_URL);
   await noCpuClose(page);
+  await sameRivals();
   await page.click('#tutorial-no');
 
   // ---- A Classic game first, to come back to ----
@@ -44,9 +56,10 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.click('#home-new');
   await page.click('#mode-run');
   check(await seen('run') && !(await seen('table')) && !(await seen('home')), 'a run starts at once, on its own screen');
-  check(await text('run-table') === 'Table 1 of 6' && await text('run-heading') === 'El Primo' && await text('run-rule') === 'Plays by the usual rules.',
+  check(await text('run-table') === 'Table 1 of 6' && await text('run-heading') === 'El Primo' && await text('run-rule-text') === 'Plays by the usual rules.',
         'which table, who, and by which rules');
   check((await text('run-quote')).includes('Drinks are on you today.'), 'the rival says something when you meet');
+  check(await face('#run-portrait') === 'primo calm', '...and has a face');
   check(!(await seen('run-charms')), 'no charms yet');
   await page.click('#run-go');
   check(await seen('table') && !(await seen('run')) && (await text('round-chip')) === 'Table 1 · Round 1', 'Sit down: the table');
@@ -65,7 +78,10 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   // ---- Win it: the results, then the choice of a charm ----
   await endTable(true);
   check(await seen('results') && (await text('results')).includes('You beat El Primo!') && (await text('results')).includes('I was just warming up.') && !(await seen('res-newgame')), 'a table won: the results say so, and so does the rival');
+  check(await face('#results') === 'primo sad' && await face('#seat-1') === 'primo sad', '...whose face says it too');
   await page.click('#res-run');
+  check((await text('run-next')) === 'Next: La Vecina' && await face('#run-next-face') === 'vecina calm' && (await text('run-rule-text')) === 'Plays by the usual rules.',
+        'while you choose a charm you see who is next, and their rule');
   check(await seen('run-offer') && !(await seen('results')) && await page.locator('#run-offer .charm').count() === 3 && await page.isDisabled('#run-go'),
         'three charms, and nothing to take before you pick one');
   const { offer } = await run();
@@ -122,6 +138,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     await page.click('#run-go');
   }
   check(await text('run-heading') === 'La Abuela' && await page.locator('#run-chips button').count() === 5, 'table 6: La Abuela, and five charms');
+  check((await text('run-rule-text')).includes('Like El Cura: ') && (await text('run-rule-text')).includes('Like El Camarero: '), '...with the rules of two rivals you have beaten');
   await page.screenshot({ path: `${OUT}/run-abuela-390.png` });
   await page.click('#run-go');
 
@@ -213,8 +230,19 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.click('#home-continue-run');
   check(await seen('table') && await hand() === held, 'a reload during a table: Continue goes on there');
   await endTable(true);
+  check(await face('#results') === 'abuela calm' && (await text('res-run')) === 'See what La Abuela says', 'La Abuela shows nothing yet...');
   await page.click('#res-run');
   check(await text('run-heading') === 'You beat La Abuela!' && await text('run-go') === 'New run', 'the end of a run won');
+  const sternOpacity = () => page.evaluate(() => getComputedStyle(document.querySelector('#run-portrait .before')).opacity);
+  check(await face('#run-portrait') === 'abuela proud' && await sternOpacity() === '1', '...looks at you for a moment...');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#run-portrait .before')).opacity === '0' && fireworks);
+  check((await text('run-quote')).includes('who gets my deck'), '...and is proud, with hearts and fireworks');
+  check(await page.locator('#run-faces .portrait').count() === 5 && await fits(), 'the five others came to see it');
+  check(await text('run-line') === 'Next, level 1: You lose a table if you go over 45 points, not 50.', '...and the first level is open');
+  await page.evaluate(() => { document.querySelector('#run-portrait').dataset.kept = 'yes'; document.querySelector('#run-portrait img').dataset.kept = 'yes'; render(); });
+  check(await page.evaluate(() => document.querySelector('#run-portrait img').dataset.kept === 'yes'), 'drawing the page again does not start it all over');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${OUT}/run-won-390.png` });
   await page.click('#run-title');
   check(!(await seen('home-continue-run')) && await seen('home-continue'), 'a finished run is not offered to continue');
 
@@ -223,10 +251,75 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const sheet = await text('scores');
   check(await seen('record') && await seen('run-record') && await seen('run-achievements') && sheet.includes('6 / 6') && sheet.includes('Part of the Family'),
         'the title screen has the records of both modes');
+  check((await text('gallery-title')) === 'Rivals beaten: 6 of 16' && await page.locator('#gallery li').count() === 16 &&
+        await page.locator('#gallery .unknown').count() === 10 && !sheet.includes('El Taxista'), 'the gallery: six faces, and ten shapes without a name');
   await page.click('#run-record-reset');
   await page.click('#run-record-yes');
   check(!(await text('run-record')).includes('6 / 6') && await page.evaluate(() => 'family' in runAchievements.unlocked), 'its record can be reset by itself');
+  check(await page.locator('#gallery .unknown').count() === 16, '...and the gallery with it');
   await page.keyboard.press('Escape');
+
+  // ---- The levels: open one by one, and chosen before a run ----
+  const level = n => page.locator(`#level-buttons button[data-level="${n}"]`);
+  await page.click('#home-new');
+  await page.click('#mode-run');
+  check(await seen('home-run-levels') && !(await seen('home-run-replaces')) && !(await seen('home-run-keep')), 'with a level open, a new run asks for the level');
+  check(await level(1).getAttribute('aria-pressed') === 'true' && await level(2).isDisabled() && await level(1).isEnabled(), '...the new one is chosen (also after a reset of the record), the next still locked');
+  check((await text('level-rules')).includes('over 45 points'), '...and it says what it adds');
+  await level(0).click();
+  check((await text('level-rules')).includes('As strict as always'), 'the usual game can still be chosen');
+  await level(1).click();
+  await page.click('#home-run-start');
+  check(await text('run-table') === 'Table 1 of 6 · Level 1' && await text('run-line') === 'Go over 45 points and you lose the table.', 'level 1: a limit of 45');
+  // The strictest, up to La Abuela, and with a pair of charms on the way
+  await page.evaluate(() => { giveUpRun(state.run); runRecord.unlocked = 5; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); chooseLevel(5); openHome(); });
+  await page.click('#home-new');
+  await page.click('#mode-run');
+  check(await page.locator('#level-rules li').count() === 5, 'level 5: five restrictions');
+  await page.click('#home-run-start');
+  check((await text('run-rule-text')).includes('Like El Taxista: Their runs may go on'), "level 5: El Primo has learned El Taxista's rule");
+  for (const table of [1, 2, 3, 4, 5]) {
+    await page.click('#run-go');
+    await endTable(true);
+    await page.click('#res-run');
+    check(await page.locator('#run-offer .charm').count() === 2, `level 5, table ${table}: two charms to choose from`);
+    if (table === 1) await page.evaluate(() => { state.run.offer = ['lightFigures', 'umbrella']; render(); });
+    if (table === 2) {
+      await page.evaluate(() => { state.run.offer = ['openDoor', 'tipJar']; render(); });
+      check(await page.locator('#run-offer .charm-pair').count() === 1 && (await page.innerText('#run-offer .charm-pair')).includes('With Light Figures: figures cost 5 each'), 'a charm that completes a pair says so');
+      await page.screenshot({ path: `${OUT}/run-pair-390.png` });
+    }
+    await page.locator('#run-offer .charm').nth(0).click();
+    await page.click('#run-go');
+    if (table === 1) {
+      await page.click('#run-chips button');
+      check((await text('run-info-charms')).includes('Goes with Open Door'), 'the panel names the partner you do not have yet');
+      await page.click('#run-info-close');
+    }
+    if (table === 2) {
+      await page.click('#run-chips button');
+      check((await text('run-info-charms')).includes('Dance Floor') && !(await text('run-info-charms')).includes('Goes with'), '...and the pair once you have both');
+      await page.click('#run-info-close');
+      check(await page.evaluate(() => rulesFor(0).figurePoints === 5), '...which counts');
+    }
+  }
+  const { confiscated, charms } = await run();
+  check(charms.includes(confiscated) && await seen('run-confiscated') && await page.locator('#run-chips .taken').count() === 1, 'La Abuela confiscates a charm, and says which');
+  check((await text('run-rule-text')).split('\n').filter(line => line.startsWith('Like ')).length === 3 && await fits(), '...and has learned three rules');
+  await page.screenshot({ path: `${OUT}/run-strict-390.png` });
+  await page.click('#run-go');
+  check(await page.evaluate(() => [...document.querySelector('#seat-0 .seat-more').textContent.replace(/\u200a|\ufe0f/g, '')].length) === 4, 'four charms at the table');
+  await endTable(true);
+  await page.click('#res-run');
+  check((await text('run-line')).startsWith('You beat La Abuela at her strictest'), 'beyond level 5 there is nothing left');
+  await page.click('#run-go');
+  check(await seen('home-run') && await level(5).getAttribute('aria-pressed') === 'true', 'New run after a win goes to the choice of the level');
+  await page.click('#home-run .home-back');
+  await page.keyboard.press('Escape');
+  await page.click('#home-records');
+  check((await text('run-record-body')).includes('5 / 5'), 'the record knows the strictest level won');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { runRecord.unlocked = runRecord.level = runRecord.wins = 0; runRecord.rivals = {}; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
 
   // ---- Losing, and a new run from there ----
   await page.click('#home-new');
@@ -237,11 +330,13 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.keyboard.press('Escape');
   await endTable(false);
   check((await text('results')).includes('El Primo wins the table') && (await text('results')).includes("I'll teach you one day."), 'a table lost, and what the rival says to that');
+  check(await face('#results') === 'primo happy', '...with a big smile');
   await page.click('#res-run');
   check(await text('run-line') === 'El Primo beat you at table 1 of 6. The run is over.', 'how far you got');
   const lostId = (await run()).id;
   await page.click('#run-go');
   check((await run()).id !== lostId && await text('run-heading') === 'El Primo' && !(await seen('home')), 'New run starts another');
+  check((await text('run-quote')).includes('You again?') && await face('#run-portrait') === 'primo happy', '...and El Primo remembers beating you');
 
   // ---- A new run over an unfinished one asks first ----
   const kept = (await run()).id;
@@ -258,6 +353,33 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.click('#mode-run');
   await page.click('#home-run-start');
   check((await run()).id !== kept && await page.evaluate(() => runRecord.runs) === before + 1, 'New run: the old one counts as lost');
+
+  // ---- Every portrait is complete ----
+  const wrong = await page.evaluate(() => {
+    const bad = [], ids = [...Object.keys(RIVALS), BOSS];
+    for (const id of ids) {
+      if (!PORTRAITS[id]) { bad.push(`${id}: no portrait`); continue; }
+      const { colours, under, over, faces, extra } = PORTRAITS[id], known = { ...COMMON_COLOURS, ...colours };
+      for (const layer of [BUST, ...Object.values(FACES), under, over, ...Object.values(faces ?? {}), ...Object.values(extra ?? {})].filter(Boolean)) {
+        if (layer.from + layer.rows.length > PORTRAIT_SIZE) bad.push(`${id}: too many rows`);
+        layer.rows.forEach((row, i) => {
+          if (row.length !== PORTRAIT_SIZE) bad.push(`${id}: row ${layer.from + i} has ${row.length} pixels`);
+          for (const letter of row) if (letter !== '.' && !known[letter]) bad.push(`${id}: no colour ${letter}`);
+        });
+      }
+    }
+    if (new Set(ids.map(id => portraitUrl(id, 'calm'))).size !== ids.length) bad.push('two rivals look the same');
+    // ...and everybody has all their words in both languages
+    for (const id of ids) for (const lang of ['en', 'es']) for (const moment of ['', '.intro', '.again', '.sulk', '.loses', '.wins'])
+      if (!STRINGS[lang][`rival.${id}${moment}`]) bad.push(`${id}${moment} is missing in ${lang}`);
+    for (const id of Object.keys(PAIRS)) for (const lang of ['en', 'es']) for (const part of ['name', 'text'])
+      if (!STRINGS[lang][`pair.${id}.${part}`]) bad.push(`pair ${id} has no ${part} in ${lang}`);
+    LEVELS.forEach((_, i) => { for (const lang of ['en', 'es']) if (!STRINGS[lang][`strict.${i + 1}`]) bad.push(`level ${i + 1} is missing in ${lang}`); });
+    for (const rules of Object.values(RIVALS)) for (const rule of Object.keys(rules)) for (const lang of ['en', 'es'])
+      if (!STRINGS[lang][`rivalRule.${rule}`] || !STRINGS[lang][`rivalRule.${rule}.short`]) bad.push(`rule ${rule} is missing in ${lang}`);
+    return bad;
+  });
+  check(wrong.length === 0, `16 rivals, each with a face and all their words ${wrong.join('; ')}`);
 
   // ---- Spanish, the tutorial from a run, and back to Classic ----
   await page.click('#run-go');

@@ -590,7 +590,8 @@ function renderTurnIndicator() {
     // (a run: the rival is going to miss a turn, thanks to the charm Siesta)
     const asleep = state.skipNext && state.phase !== "roundOver" && p === nextActivePlayer(state.currentPlayer);
     label.innerHTML =
-      `<span class="avatar suit-${SUITS[p]}">${decorIcon(SUITS[p])}</span>` +
+      (state.run && p !== 0 ? rivalFace("avatar", asleep ? "asleep" : rivalMood())       // (ui_run.js) a rival has a face
+                            : `<span class="avatar suit-${SUITS[p]}">${decorIcon(SUITS[p])}</span>`) +
       `<span class="seat-text"><span class="seat-who">${escapeHtml(playerName(p))}${asleep ? "\u00a0💤" : ""}</span>${level}</span>` +
       `<span class="score-badge">${state.totals[p]}</span>` +
       (state.inGame[p] ? "" : `<span class="seat-out">${t("board.out")}</span>`);
@@ -1063,6 +1064,7 @@ function renderGameOverBanner() {
                         : t(whoKey("res.noticeWin", state.winner), { who: state.winner });
   banner.innerHTML =
     `${pips}<div class="banner-label">${label}</div>` +
+    (state.run ? rivalFace("banner-face") : "") +           // (ui_run.js)
     `<div class="banner-win">${escapeHtml(won)}</div>` +
     (state.run ? `<p class="rival-line"><q>${rivalLine(state.winner === 0 ? "loses" : "wins")}</q></p>` : "") +   // (ui_run.js)
     `<div class="banner-label">${t("res.standings")}</div><ol class="standings">${rows}</ol>` +
@@ -1343,7 +1345,7 @@ function makeSegments(select) {
 // Make every row of buttons agree with its dropdown: the text (the language may have
 // changed), which one is chosen, and whether it is locked (the room's rules, online)
 function syncSegments() {
-  for (const row of document.querySelectorAll(".segments")) {
+  for (const row of document.querySelectorAll("select + .segments")) {
     const select = row.previousElementSibling;
     row.setAttribute("aria-label", row.closest(".opt").querySelector("[data-i18n]").textContent);
     [...row.children].forEach((button, i) => {

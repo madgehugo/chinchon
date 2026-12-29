@@ -28,7 +28,7 @@ const HOME_STEPS = {
   title:   null,                               // the menu
   modes:   "title",                            // New game: which one?
   classic: "modes",                            // a new Classic game, with its settings
-  run:     "modes",                            // a new run while another is unfinished: are you sure?
+  run:     "modes",                            // a new run: at which level, and is it all right to end the unfinished one?
 };
 
 // The cards fanned out over the title: one of each suit
@@ -127,9 +127,9 @@ function startClassic() {
   saveGame();
 }
 
-// A new run: at once, unless it would end an unfinished one
+// A new run: at once, unless it would end an unfinished one or you have a level to choose
 function chooseRun() {
-  if (runToContinue()) showStep("run"); else startRun();          // (ui_run.js)
+  if (runToContinue() || runRecord.unlocked > 0) showStep("run"); else startRun();          // (ui_run.js)
 }
 
 function showStep(step) {
@@ -170,9 +170,32 @@ function renderHome() {
   const game = gameToContinue(), run = runToContinue();
   if (home.step === "title") renderMenu(game, run);
   if (home.step === "classic") renderClassicStep(game);
-  if (home.step === "run" && run) {
-    document.getElementById("home-run-replaces").textContent = t("home.replacesRun", { n: run.run.table, total: RIVALS.length });
-  }
+  if (home.step === "run") renderRunStep(run);
+}
+
+// A new run: how strict La Abuela is, once there is a choice, and a warning if it ends an unfinished one
+function renderRunStep(run) {
+  const { unlocked, level } = runRecord;                          // (run_record.js)
+  document.getElementById("home-run-levels").hidden = unlocked === 0;
+  document.getElementById("level-buttons").replaceChildren(...Array.from({ length: LEVELS.length + 1 }, (_, n) => {
+    const button = makeElement("button", "", n === 0 ? t("strict.none") : n <= unlocked ? String(n) : "🔒");      // (ui_run.js)
+    button.dataset.level = n;
+    button.disabled = n > unlocked;
+    button.setAttribute("aria-pressed", String(n === level));
+    button.setAttribute("aria-label", n === 0 ? t("strict.none") : levelName(n));
+    button.addEventListener("click", () => {
+      chooseLevel(n);
+      render();
+      document.querySelector(`#level-buttons [data-level="${n}"]`).focus();       // (render made new buttons)
+    });
+    return button;
+  }));
+  // Everything that holds at this level, the newest first. The whole list, because each level keeps what the ones before it brought.
+  const rules = Array.from({ length: level }, (_, i) => levelText(level - i));
+  document.getElementById("level-rules").replaceChildren(...(rules.length ? rules : [t("strict.none.text")]).map(text => makeElement("li", "", `${text} `)));      // (the space: in low windows they follow each other)
+
+  document.getElementById("home-run-replaces").hidden = document.getElementById("home-run-keep").hidden = !run;
+  if (run) document.getElementById("home-run-replaces").textContent = t("home.replacesRun", { n: run.run.table, total: TABLES.length });
 }
 
 function renderMenu(game, run) {
@@ -197,7 +220,7 @@ function renderMenu(game, run) {
   resume.hidden = !game;
   if (game) resume.querySelector(".home-sub").textContent = t("home.classicAt", { n: game.round });
   resumeRun.hidden = !run;
-  if (run) resumeRun.querySelector(".home-sub").textContent = t("home.runAt", { n: run.run.table, total: RIVALS.length });
+  if (run) resumeRun.querySelector(".home-sub").textContent = t("home.runAt", { n: run.run.table, total: TABLES.length });
   const runFirst = Boolean(run && !(game && (game.savedAt ?? 0) > (run.savedAt ?? 0)));   // (saves from before savedAt are the oldest)
   const [first, second] = runFirst ? [resumeRun, resume] : [resume, resumeRun];
   if (first.nextElementSibling !== second) second.before(first);

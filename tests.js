@@ -276,7 +276,7 @@ function runTestsCharms() {
   // Cards from their keys, to keep the hands below short: cards("o1 c12") is the 1 of oros and the 12 of copas
   const suitOf = Object.fromEntries(SUITS.map(suit => [suit[0], suit]));
   const cards = keys => keys.split(" ").map(key => ({ suit: suitOf[key[0]], value: Number(key.slice(1)) }));
-  const withCharms = (...ids) => runRules(ids, RIVALS[0])[0];       // your rules with these charms
+  const withCharms = (...ids) => runRules(ids, RIVALS.primo)[0];       // your rules with these charms
   const none = withCharms();
   const score = (keys, rules) => getCloseInfo(cards(keys), rules).closerScore;   // null = this hand may not close
   const show = list => list.map(cardKey).join(" ");
@@ -285,8 +285,28 @@ function runTestsCharms() {
         "every charm changes a rule that exists");
   const changed = charmIds().flatMap(id => Object.keys(CHARMS[id]));
   check(new Set(changed).size === changed.length, "no two charms change the same rule");
-  check(runRules(["heavyHand"], RIVALS[2])[1].closePenalty === 3 && runRules(["openDoor"], RIVALS[0])[1].maxUnmatchedToClose === 7,
+  check(runRules(["heavyHand"], RIVALS.camarero)[1].closePenalty === 3 && runRules(["openDoor"], RIVALS.primo)[1].maxUnmatchedToClose === 7,
         "a rival has their own rule, and none of your charms");
+
+  // Pairs of charms: the bonus takes the place of what one of the two says
+  const paired = Object.values(PAIRS).flatMap(pair => pair.charms);
+  check(new Set(paired).size === paired.length && paired.every(id => id in CHARMS), "no charm is in two pairs");
+  check(Object.values(PAIRS).every(({ charms, rules }) => Object.keys(rules).every(rule => charms.some(id => rule in CHARMS[id])) &&
+        Object.entries(rules).every(([rule, value]) => runRules(charms, {})[0][rule] === value && charms.every(id => runRules([id], {})[0][rule] !== value))),
+        "a pair makes one of its charms stronger, and only with both");
+  check(isChinchon(cards("o11 o12 o1 o2 o3 c7 b4"), withCharms("littleChinchon", "roundTrip")) && !isChinchon(cards("o11 o12 o1 o2 c3 c7 b4"), withCharms("littleChinchon", "roundTrip")),
+        "The Grand Tour: five in a row, round the corner too");
+  check(score("o1 o2 o3 c10 e12", withCharms("lightFigures", "openDoor")) === 10, "Dance Floor: close with two loose figures");
+  check(score("o1 o2 o3 o4 c5 c6 c7", withCharms("cleanSweep", "handsOff")) === -40, "Spotless");
+  check(score("o1 o2 o3 c5 c6 c7 e7", withCharms("luckySeven", "tipJar")) === -7, "Lucky Tips");
+
+  // The levels: each adds one restriction to those before it
+  check(LEVELS.length === 5 && LEVELS.every(change => Object.keys(change).every(key => key in USUAL)) &&
+        JSON.stringify(strictness(0)) === JSON.stringify(USUAL), "five levels, and level 0 is the usual game");
+  check(LEVELS.every((change, i) => Object.keys(USUAL).filter(key => strictness(i + 1)[key] !== strictness(i)[key]).join() === Object.keys(change).join()),
+        "every level adds one restriction");
+  const [me, them] = runRules([], RIVALS.primo, 1);
+  check(me.scoreLimit === 45 && them.scoreLimit === 50, "level 1: your limit is 45, the rival's 50");
 
   // Open Door: up to 10 points
   check(score("o1 o2 o3 c4 e6", none) === null && score("o1 o2 o3 c4 e6", withCharms("openDoor")) === 10, "Open Door closes on 10");
@@ -332,15 +352,15 @@ function runTestsCharms() {
   check(score("o1 o2 o3 c7", doorSeven) === 0 && score("o1 o2 o3 c7 e1", doorSeven) === 8 && score("o1 o2 o3 c4 e6", doorSeven) === 10,
         "Open Door + Lucky Seven: 7 is free, 8 to 10 are not");
   const doorLight = withCharms("openDoor", "lightFigures");
-  check(score("o1 o2 o3 c12", doorLight) === 7 && score("o1 o2 o3 c12 e3", doorLight) === 10 && score("o1 o2 o3 c12 e4", doorLight) === null,
-        "Open Door + Light Figures: one loose figure, with up to 3 points more");
+  check(score("o1 o2 o3 c12", doorLight) === 5 && score("o1 o2 o3 c12 e5", doorLight) === 10 && score("o1 o2 o3 c12 e6", doorLight) === null,
+        "Open Door + Light Figures: a loose figure costs 5, with up to 5 points more");
   check(score("o1 o2 o3 c12", withCharms("lightFigures", "luckySeven")) === 0 && score("o1 o2 o3 c7", withCharms("lightFigures", "luckySeven")) === 0,
         "Light Figures + Lucky Seven: one loose figure scores 0, as a 7 does");
   const sweepSeven = withCharms("cleanSweep", "luckySeven");
   check(score("o1 o2 o3", sweepSeven) === -25 && score("o1 o2 o3 c7", sweepSeven) === 0, "Clean Sweep + Lucky Seven do not touch each other");
   check(pointsOf(cards("o11 o12 o1 c10"), withCharms("roundTrip", "lightFigures")) === 7, "Round Trip + Light Figures");
   const all = withCharms(...charmIds());
-  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === -5 && score("o11 o12 o1 c12 e2", all) === 4 && score("o11 o12 o1", all) === -30,
+  check(getCloseInfo(corner, all).chinchon && score("o11 o12 o1 c7", all) === -7 && score("o11 o12 o1 c12 e1", all) === -1 && score("o11 o12 o1", all) === -47,
         "all of them at once");
   check(rulesKey(DEFAULT_RULES) === "" && new Set([none, light, trip, all].map(rulesKey)).size === 4, "each kind of melds and points has its own cache key");
   done();
@@ -371,7 +391,7 @@ function runTestsRunTable() {
   try {
     const suitOf = Object.fromEntries(SUITS.map(suit => [suit[0], suit]));
     const cards = keys => keys.split(" ").map(key => ({ suit: suitOf[key[0]], value: Number(key.slice(1)) }));
-    // A table with these charms against RIVALS[rival]. The hands may be given; the other cards are the draw pile.
+    // A table with these charms against this rival (an id of RIVALS). The hands may be given; the other cards are the draw pile.
     const table = (charms, rival, yours, theirs, turns = 4) => {
       state.maxReentries = 0; state.maxReshuffles = 2; state.roundLimit = null; state.layoffMode = "auto";
       state.seatRules = runRules(charms, RIVALS[rival]);
@@ -390,52 +410,65 @@ function runTestsRunTable() {
     const scored = () => state.roundPoints.join();
 
     // Everybody's leftovers cost what their own rules say, and closing follows the closer's
-    table(["lightFigures", "openDoor"], 0, "o1 o2 o3 c5 c6 c7 e12 b11", "o10 c11 e10 b3 c2 e5 b7");
+    table(["lightFigures"], "primo", "o1 o2 o3 c5 c6 c7 e12 b11", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(scored() === "7,47", "your 12 costs 7, the rival's figures 10 each");
-    table([], 4, "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b10 b11");
+    table([], "alcaldesa", "o1 o2 o3 e4 c12 b7 b5", "c4 c5 c6 c7 e1 e2 b6 b11");
     close(1);
-    check(scored() === "22,10", "La Alcaldesa closes on 10 (and your 4 went onto their run)");
+    check(scored() === "26,9", "La Alcaldesa closes on 9");
     state.hands = [cards("o1 o2 o3 c5 c6 c7 b10 b11"), []]; state.phase = "discard"; state.currentPlayer = 0; state.turns = 4;
     check(closeOptions(0).length === 0, "...which you may not do");
 
     // Heavy Hand and the bill: the others pay when that player closes, and only then
-    table(["heavyHand"], 2, "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
+    table(["heavyHand"], "camarero", "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(scored() === "2,52" && state.roundDetail[1].penalty === 5 && state.gameOver && state.winner === 0, "Heavy Hand: 47 and 5 more, which puts the rival out");
-    table(["heavyHand"], 2, "o1 o2 o3 e5 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
+    table(["heavyHand"], "camarero", "o1 o2 o3 e5 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
     close(1);
     check(scored() === "30,2", "the bill: 27 and 3 more for you, nothing extra for the rival");
-    table(["heavyHand", "cleanSweep"], 0, "o1 o2 o3 o4 c5 c6 c7 b12", "o10 c11 e10 b3 c2 e5 b7");
+    table(["heavyHand", "cleanSweep"], "primo", "o1 o2 o3 o4 c5 c6 c7 b12", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(scored() === "-25,52", "Heavy Hand + Clean Sweep: both on one close");
-    table(["heavyHand"], 0, "o1 o2 o3 c5 c6 c7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    table(["heavyHand"], "primo", "o1 o2 o3 c5 c6 c7 e2", "o10 c11 e10 b3 c2 e5 b7");
     endRoundStalemate();
     check(scored() === "2,47", "nobody pays extra when nobody closed");
-    table(["heavyHand"], 0, "o1 o2 o3 o4 o5 o6 o7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    table(["heavyHand"], "primo", "o1 o2 o3 o4 o5 o6 o7 e2", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(state.gameOver && state.winner === 0 && state.totals.join() === "0,0", "a Chinchón wins the table");
 
+    // El Abuelo: a limit on what a round costs, which comes last, whoever closes
+    const most = RIVALS.abuelo.maxRoundPoints;
+    table(["heavyHand"], "abuelo", "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
+    state.stakes = 2;
+    close(0);
+    check(scored() === `4,${most}` && state.roundDetail[1].cut === 2 * (47 + 5) - most && !state.gameOver, "El Abuelo's limit holds, also for a double round");
+    table([], "abuelo", "o10 c11 e10 b3 c2 e5 b7", "o11 c12 e11 b4 c1 e6 b2");
+    endRoundStalemate();
+    check(scored() === `47,${most}` && state.roundDetail[1].cut === 43 - most, "...and when nobody closed, and never for you");
+    table([], "abuelo", "o1 o2 o3 e5 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
+    close(1);
+    check(scored() === "27,2" && state.roundDetail[1].cut === 0, "...and it changes nothing below it");
+
     // Laying off: a meld follows the rules of whoever made it
-    table(["roundTrip"], 0, "o11 o12 o1 c5 c6 c7 e2 b12", "o2 o3 c11 e10 b3 c2 e5");
+    table(["roundTrip"], "primo", "o11 o12 o1 c5 c6 c7 e2 b12", "o2 o3 c11 e10 b3 c2 e5");
     close(0);
     check(state.roundDetail[1].laidOff.map(cardKey).join() === "o2,o3" && scored() === "2,30", "the rival adds 2 and 3 to your 11-12-1");
     check(state.roundDetail[0].melds.some(m => inMeldOrder(meldCards(m)).map(cardKey).join() === "o11,o12,o1,o2,o3"), "...shown in the order it is played");
-    table(["roundTrip"], 0, "o1 c2 c4 e4 b6 e7 b7", "o10 o11 o12 c5 c6 c7 e2 b12");
+    table(["roundTrip"], "primo", "o1 c2 c4 e4 b6 e7 b7", "o10 o11 o12 c5 c6 c7 e2 b12");
     close(1);
     check(!state.roundDetail[0].laidOff.some(card => cardKey(card) === "o1"), "you may not add the 1 to the rival's 10-11-12");
-    table(["luckySeven"], 0, "o1 o2 o3 c4 c5 c6 e7 b12", "o4 c11 e10 b3 c2 e5 b7");
+    table(["luckySeven"], "primo", "o1 o2 o3 c4 c5 c6 e7 b12", "o4 c11 e10 b3 c2 e5 b7");
     close(0);
     check(state.roundPoints[0] === 0 && !closedPerfectly() && state.roundDetail[1].laidOff.length > 0, "Lucky Seven scores 0, and the rival still lays off");
 
     // Early Bird: you may close at once, the rival may not
-    table(["earlyBird"], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "e1 e2 e3 b5 b6 b7 c2", 0);
+    table(["earlyBird"], "primo", "o1 o2 o3 c5 c6 c7 e2 b12", "e1 e2 e3 b5 b6 b7 c2", 0);
     check(closeOptions(0).length > 0 && closingAllowed(0) && !closingAllowed(1), "Early Bird closes in the first lap");
-    table([], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "e1 e2 e3 b5 b6 b7 c2", 0);
+    table([], "primo", "o1 o2 o3 c5 c6 c7 e2 b12", "e1 e2 e3 b5 b6 b7 c2", 0);
     check(closeOptions(0).length === 0, "...and without it nobody does");
 
     // Over 50 you lose, whatever the rival has
-    table([], 0, "o12 c12 e11 b10 c5 e3 b7", "o10 c11 e10 b11 o7 e5 b12");
+    table([], "primo", "o12 c12 e11 b10 c5 e3 b7", "o10 c11 e10 b11 o7 e5 b12");
     state.totals = [20, 40];                                     // you end on 75, the rival on 102
     endRoundStalemate();
     check(state.gameOver && state.winner === 1 && state.status[0].vars.reason === "reason.outLoses", "both over: you lose, even with the lower total");
@@ -448,7 +481,7 @@ function runTestsRunTable() {
 
     // Second Look
     const all = () => [...state.drawPile, ...state.discardPile, ...state.hands.flat()].map(cardKey).sort().join();
-    table(["secondLook"], 0);
+    table(["secondLook"], "primo");
     const whole = all(), next = cardKey(state.drawPile[state.drawPile.length - 2]);
     check(!mayPlayCharm(0, "redraw"), "Second Look: not before you draw");
     playHere("draw", ["deck"]);
@@ -466,51 +499,51 @@ function runTestsRunTable() {
     check(!("redraw" in state.charmsUsed[0]), "...and again in the next round");
     playHere("draw", ["discard"]);
     check(!mayPlayCharm(0, "redraw"), "...not for a card from the discard pile");
-    table(["secondLook"], 0);
+    table(["secondLook"], "primo");
     state.discardPile.unshift(...state.drawPile.splice(0, state.drawPile.length - 1));
     playHere("draw", ["deck"]);
     check(state.drawPile.length === 0 && !mayPlayCharm(0, "redraw"), "...nor for the last card of the pile");
-    table([], 0);
+    table([], "primo");
     playHere("draw", ["deck"]);
     check(!mayPlayCharm(0, "redraw"), "...nor without the charm");
 
     // ---- The charms that change the score ----
-    table(["umbrella"], 2, "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
+    table(["umbrella"], "camarero", "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
     close(1);
     check(scored() === "22,2" && state.roundDetail[0].penalty === 3 && state.roundDetail[0].shield === 3, "Umbrella: it takes off what the bill adds (and your 4 went onto their run)");
-    table(["umbrella"], 0, "o1 o2 o3 c4 c5 c6 b1", "e1 e2 e3 c10 c11 c12 b2 b11");
+    table(["umbrella"], "primo", "o1 o2 o3 c4 c5 c6 b1", "e1 e2 e3 c10 c11 c12 b2 b11");
     close(1);
     check(scored() === "0,2" && state.roundDetail[0].shield === 1, "...and never leaves you below 0");
-    table(["umbrella"], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
+    table(["umbrella"], "primo", "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(scored() === "2,47", "...nor counts when you close");
-    table(["tipJar", "luckySeven"], 0, "o1 o2 o3 c4 c5 c6 e7 b12", "o10 c11 e10 b3 c2 e5 b2");
+    table(["tipJar", "luckySeven"], "primo", "o1 o2 o3 c4 c5 c6 e7 b12", "o10 c11 e10 b3 c2 e5 b2");
     close(0);
-    check(state.roundPoints[0] === -5 && !closedPerfectly(), "Tip Jar + Lucky Seven: 5 fewer than 0");
-    table(["handsOff"], 0, "o1 o2 o3 c5 c6 c7 e2 b12", "o4 c4 e10 b3 c2 e5 b7");
+    check(state.roundPoints[0] === -7 && !closedPerfectly(), "Tip Jar + Lucky Seven: 7 fewer than 0");
+    table(["handsOff"], "primo", "o1 o2 o3 c5 c6 c7 e2 b12", "o4 c4 e10 b3 c2 e5 b7");
     close(0);
     check(state.roundDetail[1].laidOff.length === 0 && scored() === "2,35", "Hands Off: the rival lays off nothing");
-    table(["handsOff"], 0, "o4 c4 e10 b3 c2 e5 b7", "o1 o2 o3 c5 c6 c7 e2 b12");
+    table(["handsOff"], "primo", "o4 c4 e10 b3 c2 e5 b7", "o1 o2 o3 c5 c6 c7 e2 b12");
     close(1);
     check(state.roundDetail[0].laidOff.length === 2, "...but you still may");
-    table(["headStart"], 0);
+    table(["headStart"], "primo");
     check(state.totals.join() === "-10,0", "Head Start: you start with -10");
     state.seatRules = null; newGame(1); clearTimeout(state.timer);
     check(state.totals.join() === "0,0", "...and nobody does in a Classic game");
 
     // Little Chinchón: six in a row will do, for you only, and the seventh card may be anything
-    table(["littleChinchon"], 0, "o1 o2 o3 o4 o5 o6 c12 b12", "o10 c11 e10 b3 c2 e5 b7");
+    table(["littleChinchon"], "primo", "o1 o2 o3 o4 o5 o6 c12 b12", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(state.gameOver && state.winner === 0 && state.roundDetail[0].melds[0].cards.length === 6 && state.roundDetail[0].unmatched.length === 1, "Little Chinchón: six cards win the table");
     check(isSingleSuitRun(cards("o1 o2 o3 o4 o5 o6 c12"), rulesFor(0)) && !isSingleSuitRun(cards("o1 o2 o3 o4 o5 c6 c12"), rulesFor(0)), "...and a strategy sees it too");
     check(!isChinchon(state.hands[0], rulesFor(1)), "...but not for the rival");
-    check(isChinchon(cards("o10 o11 o12 o1 o2 o3 c5"), runRules(["littleChinchon", "roundTrip"], RIVALS[0])[0]), "...also round the corner, with Round Trip");
+    check(isChinchon(cards("o10 o11 o12 o1 o2 o3 c5"), runRules(["littleChinchon", "roundTrip"], RIVALS.primo)[0]), "...also round the corner, with Round Trip");
 
     // ---- The other charms that are moves ----
     const mine = "o1 c2 e4 b6 o7 c10 e12", theirs = "o2 c4 e6 b7 o10 c11 b12";
     const topOf = pile => cardKey(pile[pile.length - 1]), held = p => state.hands[p].map(cardKey);
 
-    table(["peephole"], 0, mine, theirs);
+    table(["peephole"], "primo", mine, theirs);
     let was = all();
     playHere("peek", []);
     const nextUp = topOf(state.drawPile);
@@ -522,7 +555,7 @@ function runTestsRunTable() {
     state.phase = "draw"; playHere("peek", []);
     check(!state.peeking, "...twice per round, no more");
 
-    table(["switcheroo"], 0, mine, theirs);
+    table(["switcheroo"], "primo", mine, theirs);
     was = all();
     const wanted = topOf(state.discardPile);
     playHere("swap", ["o2"]);
@@ -532,7 +565,7 @@ function runTestsRunTable() {
     playHere("swap", ["o1"]);
     check(topOf(state.discardPile) === "e12", "...once per round");
 
-    table(["rummage"], 0, mine, theirs);
+    table(["rummage"], "primo", mine, theirs);
     check(!mayPlayCharm(0, "dig"), "Rummage: not with a single discard");
     state.discardPile = [...state.drawPile.splice(0, 7), ...state.discardPile];
     was = all();
@@ -544,14 +577,14 @@ function runTestsRunTable() {
     check(state.phase === "discard" && cardKey(state.lastDrawn) === pile[8 - DIG_DEPTH] && state.discardPile.length === 7 && state.known[0].length === 1 && all() === was,
           "...but the deepest you can reach: it is your draw, and everyone saw it");
 
-    table(["stickyFingers", "secondLook"], 0, mine, theirs);
+    table(["stickyFingers", "secondLook"], "primo", mine, theirs);
     was = all();
     playHere("steal", ["e12"]);
     const stolen = held(0).find(key => theirs.split(" ").includes(key));
     check(held(1).includes("e12") && stolen && !held(1).includes(stolen) && held(0).length === 7 && held(1).length === 7 && all() === was, "Sticky Fingers: one of theirs for the card you give");
     check(state.known[0].map(cardKey).join() === stolen && state.known[1].map(cardKey).join() === "e12" && state.phase === "draw", "...both know what went where, and you still draw");
 
-    table(["siesta"], 0, mine, theirs, 0);
+    table(["siesta"], "primo", mine, theirs, 0);
     playHere("siesta", []);
     playHere("draw", ["deck"]); playHere("discard", [held(0)[0]]);
     check(state.currentPlayer === 0 && state.phase === "draw" && state.turns === 2 && !state.skipNext && held(1).join(" ") === theirs, "Siesta: the rival misses a turn");
@@ -560,16 +593,16 @@ function runTestsRunTable() {
     clearTimeout(state.timer);
     check(state.currentPlayer === 1, "...only one");
 
-    table(["freshHand"], 0, mine, theirs, 0);
+    table(["freshHand"], "primo", mine, theirs, 0);
     was = all();
     const seven = state.drawPile.slice(-7).map(cardKey).sort().join();
     playHere("newHand", []);
     check([...held(0)].sort().join() === seven && state.drawPile.slice(0, 7).map(cardKey).sort().join(" ") === mine.split(" ").sort().join(" ") && all() === was,
           "Fresh Hand: seven new cards, and the old ones go to the bottom");
-    table(["freshHand"], 0, mine, theirs, 2);
+    table(["freshHand"], "primo", mine, theirs, 2);
     check(!mayPlayCharm(0, "newHand"), "...on your first turn only");
 
-    table(["ordago", "tipJar", "umbrella"], 2, "o1 o2 o3 c5 c6 c7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    table(["ordago", "tipJar", "umbrella"], "camarero", "o1 o2 o3 c5 c6 c7 e2", "o10 c11 e10 b3 c2 e5 b7");
     playHere("ordago", []);
     playHere("draw", ["deck"]);
     check(state.stakes === 2 && !mayPlayCharm(0, "ordago"), "Órdago: before you draw");
@@ -578,13 +611,13 @@ function runTestsRunTable() {
     check(scored() === "-6,94", "...the round counts double for both, after everything else");
     startRound(); clearTimeout(state.timer);
     check(state.stakes === 1, "...and the next one is an ordinary round");
-    table(["ordago"], 0, mine, theirs);
+    table(["ordago"], "primo", mine, theirs);
     playHere("ordago", []);
     endRoundStalemate();
     check(scored() === "80,98", "...also when nobody closes");
 
     // Without its charm none of them does anything
-    table([], 0, mine, theirs, 0);
+    table([], "primo", mine, theirs, 0);
     was = JSON.stringify(snapshotGame());
     for (const [name, action] of Object.entries(ACTIONS)) {
       if (name in CHARM_MOVES) playHere(name, action.args.length ? [held(0)[0]] : []);
@@ -615,7 +648,7 @@ function runTestsRun() {
     const offers = seed => {
       const seen = [];
       newRun(seed);
-      while (state.run.table < RIVALS.length) {
+      while (state.run.table < TABLES.length) {
         startTable();
         endTable();
         seen.push(state.run.offer.join("+"));
@@ -636,7 +669,7 @@ function runTestsRun() {
     check(state.hands[0].length === hand + 1 && !undoStep(false) && !undoStep(true), "...then you play, with no Undo, not even in Practice mode");
 
     endTable();
-    check(run().phase === "charm" && run().offer.length === CHARMS_OFFERED && new Set(run().offer).size === CHARMS_OFFERED, "a table won: three charms to choose from");
+    check(run().phase === "charm" && run().offer.length === 3 && new Set(run().offer).size === 3, "a table won: three charms to choose from");
     playHere("next", []);
     check(state.gameOver && !chooseCharm("nonsense") && !chooseCharm(charmIds().find(id => !run().offer.includes(id))), "...only one of those on offer may be taken");
 
@@ -644,11 +677,15 @@ function runTestsRun() {
     const offer = run().offer.join(), save = JSON.stringify(snapshotGame());
     check(restoreGame(JSON.parse(save)) && run().offer.join() === offer && run().phase === "charm", "a saved run comes back with the same offer");
     const broken = change => { const copy = JSON.parse(save); change(copy); return !restoreGame(copy); };
-    check(broken(s => { s.run.charms = ["nonsense"]; }) && broken(s => { s.run.table = 7; }) && broken(s => { s.run.phase = "?"; }) &&
+    check(broken(s => { s.run.charms = ["nonsense"]; }) && broken(s => { s.run.table = 7; }) && broken(s => { s.run.rivals[0] = "abuela"; }) && broken(s => { s.run.learned = ["nonsense"]; }) && broken(s => { s.run.phase = "?"; }) &&
           broken(s => { s.run.offer = null; }) && broken(s => { s.seatRules = null; }), "a damaged run is not continued");
     const older = JSON.parse(save);
     delete older.seatRules[0].redraws;               // (as if this rule had been added since)
     check(restoreGame(older) && rulesFor(0).redraws === 0, "a rule added after a run was saved gets its default");
+    const ten = JSON.parse(save);                    // (a run from before the rivals were shuffled)
+    ten.version = 10; ten.cpuLevels = [null, "primo", null, null]; for (const field of ["rivals", "learned", "level", "second", "confiscated"]) delete ten.run[field];
+    check(restoreGame(ten) && currentRival().id === "primo" && run().level === 0 && run().rivals.at(-1) === BOSS && state.cpuLevels[1] === "table1", "a version 10 run keeps its rivals");
+    restoreGame(JSON.parse(save));
 
     const taken = run().offer[1];
     check(chooseCharm(taken) && !chooseCharm(taken), "one charm per table");
@@ -663,13 +700,46 @@ function runTestsRun() {
     const first = offers(77);
     check(first.length === 5 && first.join() === offers(77).join() && first.join() !== offers(78).join(), "the offers follow from the seed");
     check(new Set(run().charms).size === 5, "a charm you own is never offered again");
-    check(RIVALS.every(r => STRATEGIES[r.id]) && state.cpuLevels[1] === "abuela" && STRATEGIES.abuela === STRATEGIES.planner && rulesFor(1).closeBonus === -25, "La Abuela sits at the last table");
+    check(currentRival().id === BOSS && state.cpuLevels[1] === "table6" && STRATEGIES.table6 === STRATEGIES.planner, "La Abuela sits at the last table");
+    check(run().learned.length === 2 && run().learned.every(id => run().rivals.includes(id) &&
+          Object.entries(RIVALS[id]).length > 0 && Object.entries(RIVALS[id]).every(([rule, value]) => rulesFor(1)[rule] === value)),
+          "...and plays by the rules of two rivals you beat");
+
+    // Who you meet: other people in every run, and always La Abuela at the end
+    const drawn = Array.from({ length: 200 }, (_, seed) => drawRivals(seed));
+    check(Object.keys(RIVALS).length + 1 >= 15 && Object.keys(RIVALS).every(id => drawn.some(d => d.rivals[0] === id)), "at least 15 rivals, and each may be the first");
+    check(drawn.every(d => d.rivals.length === 6 && new Set(d.rivals).size === 6 && d.rivals[5] === BOSS), "six different rivals, La Abuela the last");
+    check(new Set(drawn.map(d => [...d.learned].sort().join())).size > 50, "what she has learned changes from run to run");
+    const taught = Object.values(RIVALS).flatMap(rules => Object.keys(rules));
+    check(new Set(taught).size === taught.length && taught.every(rule => rule in DEFAULT_RULES), "every rival changes a rule that exists, and no two the same one");
+    check(JSON.stringify(drawRivals(7)) === JSON.stringify(drawn[7]), "the rivals follow from the seed");
     startTable();
     endTable();
     check(run().phase === "won" && run().offer === null && run().charms.length === 5, "beat all six and the run is won");
     run().phase = "lost";
     finishTable();
     check(run().phase === "lost", "a run given up stays lost");
+
+    // The strictest level
+    const strictest = LEVELS.length;
+    newRun(9, strictest);
+    check(rulesFor(0).scoreLimit === 45 && run().learned.length === 3 && run().second.length === 5 &&
+          run().second.every((id, i) => id !== run().rivals[i] && Object.keys(RIVALS[id]).length > 0), "level 5: three rules for La Abuela, and a second for everybody else");
+    check(Object.entries({ ...RIVALS[run().rivals[0]], ...RIVALS[run().second[0]] }).every(([rule, value]) => rulesFor(1)[rule] === value), "...which count at the table");
+    while (run().table < TABLES.length) {
+      startTable(); endTable();
+      check(run().offer.length === 2 && run().confiscated === null, "level 5: two charms to choose from");
+      chooseCharm(run().offer[0]);
+    }
+    const gone = run().confiscated, kept = run().charms.filter(id => id !== gone);
+    check(run().charms.length === 5 && kept.length === 4 && charmsInPlay(run()).join() === kept.join(), "La Abuela confiscates one of your five charms");
+    check(JSON.stringify(state.seatRules) === JSON.stringify(runRules(kept, currentRival().rules, strictest)), "...and you play her without it");
+    const last = JSON.stringify(snapshotGame());
+    check(restoreGame(JSON.parse(last)) && run().confiscated === gone, "...also after a reload");
+    const odd = change => { const copy = JSON.parse(last); change(copy.run); return !restoreGame(copy); };
+    check(odd(r => { r.level = 6; }) && odd(r => { r.second = ["primo"]; }) && odd(r => { r.confiscated = "nonsense"; }), "a damaged level is not continued");
+    newRun(9, 3);
+    check(run().second === null && run().learned.length === 3, "level 3 has neither of these yet");
 
     // Hints on at any time in the run
     newRun(5);

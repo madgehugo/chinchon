@@ -31,6 +31,7 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
     endRoundStalemate();
   }, total);
   const loseTable = () => page.evaluate(() => { clearTimeout(state.timer); state.totals = [200, 0]; endRoundStalemate(); });
+  // (which rivals turn up does not matter here, except where a test says so)
   const next = charm => page.evaluate(charm => { chooseCharm(charm ?? state.run.offer[0]); startTable(); }, charm);
 
   // ---- A Classic game in progress, with a record of its own ----
@@ -137,11 +138,53 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
   await winTable();
   check((await unlocked()).includes('regular') && await record() === '4,1,10,6', 'Regular: the tenth table');
 
+  // ---- What the rivals remember of you ----
+  const met = () => page.evaluate(() => runRecord.rivals);
+  const meet = (id, phase = 'rival') => page.evaluate(([id, phase]) => {       // sit across from this rival at table 1 of a new run
+    newRun(8); state.run.rivals = [id, ...Object.keys(RIVALS).filter(other => other !== id).slice(0, 4), BOSS];
+    dealTable(); state.run.phase = phase; render();
+    return meeting(currentRival()).line === t(`rival.${id}.intro`) ? 'intro' : meeting(currentRival()).line === t(`rival.${id}.again`) ? 'again' : 'sulk';
+  }, [id, phase]);
+  await page.evaluate(() => { runRecord.rivals = {}; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
+  check(await meet('cura') === 'intro', 'a rival you have never met says the usual line');
+  await meet('cura', 'playing');
+  await loseTable();
+  check((await met()).cura.last === 'lost' && await meet('cura') === 'again', 'whoever beat you says so when you meet again');
+  await meet('cura', 'playing');
+  await winTable();
+  check(JSON.stringify((await met()).cura) === '{"won":1,"lost":1,"last":"won"}' && await meet('cura') === 'sulk', '...and sulks once you have beaten them');
+  await page.evaluate(() => { giveUpRun(state.run); });
+  check((await met()).cura.lost === 1, 'a run you give up is no victory of theirs');
+
+  // ---- The levels: a win opens the next one, once ----
+  const levels = () => page.evaluate(() => [runRecord.unlocked, runRecord.level, runRecord.levelWon].join());
+  const winRun = level => page.evaluate(level => {
+    newRun(9, level); render();
+    Object.assign(state.run, { table: 6, phase: 'won', charms: [] }); state.roundResult = { closer: null, chinchon: false }; render();
+  }, level);
+  await page.evaluate(() => { localStorage.setItem(RUN_RECORD_KEY, JSON.stringify({ ...runRecord, unlocked: undefined, level: undefined, levelWon: undefined })); });
+  await reloadTable(page);
+  await noCpuClose(page);
+  check(await levels() === '1,0,0', 'whoever won a run before there were levels has the first one open');
+  await winRun(0);
+  check(await levels() === '1,0,0', 'winning the usual game again opens nothing more');
+  await winRun(1);
+  check(await levels() === '2,2,1', 'winning level 1 opens level 2, and suggests it');
+  await page.evaluate(() => { chooseLevel(3); });
+  check(await levels() === '2,2,1', 'a level that is not open cannot be chosen');
+  await page.evaluate(() => { chooseLevel(1); });
+  await winRun(1);
+  check(await levels() === '2,1,1', 'winning a level again changes nothing');
+  await page.evaluate(() => { runRecord.unlocked = 5; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
+  await winRun(5);
+  check(await levels() === '5,1,5', 'level 5 is the last');
+
   // ---- None of this touched Classic, and each reset clears one thing only ----
   check(JSON.stringify(await stored('chinchon-stats')) === classicStats && JSON.stringify(await stored('chinchon-achievements')) === classicAchievements,
         'the Classic record and achievements are as they were');
   await page.evaluate(() => resetRunRecord());
   check(await record() === '0,0,0,0' && (await unlocked()).includes('regular'), 'resetting the record keeps the achievements');
+  check(await levels() === '5,1,0', '...and the levels that are open');
   await page.evaluate(() => render());
   check(await record() === '0,0,0,0', '...and does not count the table in progress again');
   await page.evaluate(() => resetRunAchievements());

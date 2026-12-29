@@ -260,9 +260,11 @@ function isLastRound() {
 // Nobody can close and the deck keeps running out: end the round with no
 // closer. Everyone just scores their own unmatched points (no -10 bonus).
 function endRoundStalemate() {
-  const points = state.hands.map((hand, p) => evaluateHand(hand, rulesFor(p)).points * state.stakes);
+  const full = state.hands.map((hand, p) => evaluateHand(hand, rulesFor(p)).points * state.stakes);
+  const points = full.map(capPoints);
   state.roundResult = { closer: null, chinchon: false, points, seats: [...state.seats] };
   state.roundDetail = buildRoundDetail(null, false, points);
+  state.roundDetail.forEach((d, p) => { if (d) d.cut = full[p] - points[p]; });
   state.showResults = true;
   state.phase = "roundOver";
   state.revealed = true;
@@ -272,6 +274,10 @@ function endRoundStalemate() {
   setStatus(...state.summary);
   scoreRound(null, { chinchon: false }, points);
 }
+
+// What a round's `points` come to for player p, whose rules may put a limit on them (maxRoundPoints).
+// It comes after everything else, a doubled round included, so that it always holds.
+const capPoints = (points, p) => Math.min(points, rulesFor(p).maxRoundPoints ?? Infinity);
 
 // The data behind "Round points: You: 5 | CPU 1: 3" (the "list" placeholder in i18n.js):
 // one row per player who took part in the round. Players who sat it out are left
@@ -530,6 +536,7 @@ function buildRoundDetail(closer, chinchon, points) {
       penalty: 0,                                   // what the closer's rules add (closePenalty)
       shield: 0,                                    // what this player's own rules take off (shield)
       discount: p === closer && !run ? rulesFor(p).closeDiscount : 0,   // ...or took off their closing score
+      cut: 0,                                       // ...or what they did not have to score (maxRoundPoints)
       closer: p === closer,
       chinchon: run !== null,
     };
@@ -576,7 +583,8 @@ function closedPerfectly() {
 function finishClose() {
   const { closer, chinchon } = state.roundResult;
   // The closer's rules may make everyone else pay a little extra, and a player's own rules may spare them
-  // some points. Then the round may count double. (Not after a Chinchón, which wins the game.)
+  // some points. Then the round may count double, and last comes the most that a player's rules let them
+  // score. (Not after a Chinchón, which wins the game.)
   state.roundDetail.forEach((d, p) => {
     if (!d || chinchon) return;
     if (p !== closer) {
@@ -585,6 +593,8 @@ function finishClose() {
       d.points += d.penalty - d.shield;
     }
     d.points *= state.stakes;
+    d.cut = d.points - capPoints(d.points, p);
+    d.points -= d.cut;
   });
   const points = state.roundResult.points.map((pts, p) =>
     state.roundDetail[p] ? state.roundDetail[p].points : pts);
@@ -956,7 +966,7 @@ function playAhead(ms) {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 10;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 11;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -966,7 +976,8 @@ const SAVE_VERSION = 10;   // bump when the shape of `state` changes: older save
                           //  7: state.uncounted, for Undo in Practice mode;
                           //  8: state.seatRules, state.redrawsUsed and state.run, for runs;
                           //  9: state.outRound, for the final standings;
-                          //  10: state.charmsUsed (instead of redrawsUsed), peeking, skipNext and stakes, for more charms)
+                          //  10: state.charmsUsed (instead of redrawsUsed), peeking, skipNext and stakes, for more charms;
+                          //  11: state.run.rivals and learned, for other rivals in every run)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -983,7 +994,7 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 to 9 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 10 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
@@ -993,13 +1004,16 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 // Before version 9 nobody noted when a player went out: call it round 0 for all of them, so that
 // they rank by total among themselves, below whoever goes out later.
 // Before version 10 the only move that a charm allowed was putting a card back, counted in redrawsUsed.
+// Before version 11 the rivals of a run were always the same (upgradeRun in run.js), and the level of
+// the CPU there was kept under the id of the rival instead of the table.
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
   const seatRules = Array.isArray(saved.seatRules) ? saved.seatRules.map(rules => ({ ...DEFAULT_RULES, ...rules })) : null;
   const redraws = saved.redrawsUsed ?? Array(saved.numPlayers).fill(0);
   return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules }, seatRules,
-           uncounted: Boolean(saved.uncounted), run: saved.run ?? null,
+           uncounted: Boolean(saved.uncounted), run: upgradeRun(saved.run ?? null),
+           cpuLevels: saved.run ? [null, tableLevel(saved.run.table), null, null] : saved.cpuLevels,
            charmsUsed: saved.charmsUsed ?? redraws.map(n => n ? { redraw: n } : {}),
            peeking: Boolean(saved.peeking), skipNext: Boolean(saved.skipNext), stakes: saved.stakes ?? 1,
            outRound: saved.outRound ?? (saved.inGame ?? []).map(isIn => isIn ? null : 0) };

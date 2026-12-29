@@ -131,6 +131,7 @@ const DEFAULT_RULES = Object.freeze({
   startPoints:         0,     // the total this player starts a game with
   closeDiscount:       0,     // points taken off the closing score of this player, whatever it is
   shield:              0,     // points taken off this player's round when somebody else closes (never below 0)
+  maxRoundPoints:      null,  // this player never scores more than this in one round (null = no such limit)
   takesLayoffs:        true,  // may the others lay off cards onto this player's melds?
   chinchonLength:      7,     // this many cards in a row of one suit are a Chinchón
   // How often per round this player may make a move that only some charms allow (CHARM_MOVES in run.js)

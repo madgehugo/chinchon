@@ -4,7 +4,7 @@
    The run itself is in run.js (state.run), and what it counts for in run_record.js. Here is what
    you see of it:
      - the run screen (#run), which takes the table's place between two tables: the next rival, the
-       choice of a charm, or the end of the run;
+       choice of a charm, or the end of the run (with La Abuela proud of you, if you beat her);
      - at the table: the charms you own and the rival's special rule, under the two names, and the
        panel that explains them (#run-info); a button for each charm that is a move of yours;
      - the record and the achievements of this mode, in the Scores sheet.
@@ -13,7 +13,8 @@
    A table that is won or lost shows its round results first, as in Classic. Their button leads on to
    the run screen: runView.movedOn remembers that you pressed it.
 
-   Loads after ui_home.js; what it uses of achievements.js and run_record.js is only used later.
+   The faces of the rivals are in portraits.js.
+   Loads after ui_home.js and portraits.js; what it uses of achievements.js and run_record.js is only used later.
    ========================================================= */
 
 "use strict";
@@ -44,15 +45,50 @@ const charmName = id => t(`charm.${id}.name`);
 // Its text, with the number from the rule it changes (each charm changes one: CHARMS in run.js)
 const charmText = id => t(`charm.${id}.text`, { n: Object.values(CHARMS[id])[0], depth: DIG_DEPTH });
 
-// What the rival says: "intro" when you meet, "loses" or "wins" when the table is over
+const PAIR_ICON = "🔗";
+// What a pair of charms does, with the number from its rule (PAIRS in run.js)
+const pairText = id => t(`pair.${id}.text`, { n: Object.values(PAIRS[id].rules)[0] });
+const capital = text => text[0].toUpperCase() + text.slice(1);
+// The pair that a charm belongs to (undefined: none)
+const pairOf = charm => Object.keys(PAIRS).find(id => PAIRS[id].charms.includes(charm));
+const partnerOf = charm => PAIRS[pairOf(charm)].charms.find(other => other !== charm);
+// What a level adds to those below it, in a sentence (LEVELS in run.js)
+const levelText = level => t(`strict.${level}`, { n: Object.values(LEVELS[level - 1])[0] });
+
+// What the rival says when the table is over: "loses" or "wins"
 const rivalLine = moment => t(`rival.${currentRival().id}.${moment}`);
 
-// What is special about a rival's rules, one text per rule. `short`: the few words that fit under
-// their name at the table.
-const rivalRules = (rival, short = false) =>
-  Object.entries(rival.rules).map(([rule, n]) => t(`rivalRule.${rule}${short ? ".short" : ""}`, { n }));
+// What is special about a rival's rules (`rival`: from rivalAt), one text per rule. `short`: the few words that
+// fit under their name at the table. What they have learned starts with the name of whom they have it from.
+const ruleTexts = (rules, short = false) =>
+  Object.entries(rules).map(([rule, n]) => t(`rivalRule.${rule}${short ? ".short" : ""}`, { n }));
+const rivalRules = ({ own, learned }) =>
+  [...ruleTexts(own), ...learned.map(id => t("run.learned", { rival: rivalName(id), rule: ruleTexts(RIVALS[id]).join(" ") }))];
+const shortRules = rival => ruleTexts(rival.rules, true).join(" · ");
+// The same as one text. (style.css keeps the line breaks: white-space)
+const rivalRulesText = rival => rivalRules(rival).join("\n") || t("run.noRule");
 
-const tableOf = run => t("run.tableOf", { n: run.table, total: RIVALS.length });      // "Table 3 of 6"
+// The face of the rival at the table (a mood of FACES in portraits.js). La Abuela does not let you see
+// that she is glad when you beat her: that comes on the run screen (celebrateRun).
+function rivalMood() {
+  if (!state.gameOver) return "calm";
+  if (state.winner !== 0) return "happy";
+  return currentRival().id === BOSS ? "calm" : "sad";
+}
+const rivalFace = (className, mood = rivalMood()) => portraitHtml(currentRival().id, mood, className);
+
+// The rivals remember you (runRecord.rivals: run_record.js). When you meet again, whoever beat you the
+// last time is in high spirits, and whoever lost to you sulks. This gives the line and the face for it.
+function meeting(rival) {
+  const last = runRecord.rivals[rival.id]?.last;             // (?. : undefined if you have never met)
+  const line = { lost: "again", won: "sulk" }[last] ?? "intro";
+  const mood = { lost: "happy", won: rival.id === BOSS ? "calm" : "sad" }[last] ?? "calm";
+  return { line: rivalLine(line), mood };
+}
+
+const levelName = level => t("strict.level", { n: level });                             // "Level 2"
+// "Table 3 of 6", and the level if it is not the usual one
+const tableOf = run => t("run.tableOf", { n: run.table, total: TABLES.length }) + (run.level ? ` · ${levelName(run.level)}` : "");
 
 /* ---------------------------------------------------------
    The run screen
@@ -71,13 +107,13 @@ function showRunScreen() {
 }
 
 // A new run, from the title screen or from the end of the last one
-function startRun() {
+function startRun(level = runRecord.level) {
   const old = runToContinue();                    // (ui_home.js)
   if (old) giveUpRun(old.run);                    // (run_record.js; the title screen has asked)
   if (home.open) closeHome();
   tutorialOffered = false;
   runView.movedOn = false;
-  newRun();                                       // (run.js)
+  newRun(undefined, level);                       // (run.js; undefined: any seed)
   showRunScreen();
 }
 
@@ -88,6 +124,19 @@ function leaveResults() {
   runView.picked = null;
   state.showResults = false;
   showRunScreen();
+  if (state.run.phase === "won") celebrateRun();
+}
+
+// You beat La Abuela. For a moment she looks at you as she always does. Then her face changes, and the
+// hearts, the music and the fireworks begin. The face and the hearts are animations in style.css, which
+// wait for as long as this too (--proud-after, set in renderRunPortrait).
+const PROUD_AFTER_MS = 1400;
+function celebrateRun() {
+  playSound("proud");                             // (sound.js; it waits by itself)
+  const { id } = state.run;
+  setTimeout(() => {
+    if (runScreenOpen() && state.run.id === id) launchFireworks();        // (effects.js; you may have left already)
+  }, PROUD_AFTER_MS);
 }
 
 // The gold button: sit down at the table, take the charm you picked, or start again
@@ -104,9 +153,18 @@ function runGo() {
     runView.movedOn = false;
     runView.picked = null;
     showRunScreen();
+  } else if (phase === "won") {                   // there is a level to choose now
+    leaveTable();                                 // (ui_home.js)
+    showStep("run");
   } else {
-    startRun();
+    startRun(state.run.level);
   }
+}
+
+// What the end of a run won says: the level that comes after it, if there is one
+function wonLine(run) {
+  if (run.level === LEVELS.length) return t("strict.done");
+  return `${t("strict.open", { n: run.level + 1 })} ${levelText(run.level + 1)}`;
 }
 
 // Draw the run screen (called by render() on every redraw, also at the table)
@@ -119,32 +177,50 @@ function renderRun() {
   if (!open) return;
 
   const run = state.run, rival = currentRival(), phase = run.phase;
+  document.getElementById("run").dataset.phase = phase;                    // (for style.css)
   const texts = {
     rival: { heading: rivalName(rival.id), line: t("run.limit", { n: rulesFor(0).scoreLimit }), go: t("run.sitDown") },
     charm: { heading: t("run.choose"), line: t("run.chooseLine", { rival: rivalName(rival.id) }), go: t("run.take") },
-    won:   { heading: t("run.won"),  line: t("run.wonLine", { total: RIVALS.length }), go: t("run.new") },
-    lost:  { heading: t("run.lost"), line: t("run.lostLine", { rival: rivalName(rival.id), n: run.table, total: RIVALS.length }), go: t("run.new") },
+    won:   { heading: t("run.won"),  line: wonLine(run), go: t("run.new") },
+    lost:  { heading: t("run.lost"), line: t("run.lostLine", { rival: rivalName(rival.id), n: run.table, total: TABLES.length }), go: t("run.new") },
   }[phase];
-  document.getElementById("run-table").textContent = phase === "rival" ? tableOf(run) : t("mode.run");
+  document.getElementById("run-table").textContent = phase === "rival" ? tableOf(run) :
+    [t("mode.run"), ...(run.level ? [levelName(run.level)] : [])].join(" · ");
   document.getElementById("run-heading").textContent = texts.heading;
   document.getElementById("run-line").textContent = texts.line;
 
-  // What the rival says when you meet. (What they say after the table is in its results: renderGameOverBanner in ui.js)
+  // Who it is about, and what they say: when you meet, and La Abuela once more when you have beaten her.
+  // (What they say after any other table is in its results: renderGameOverBanner in ui.js)
+  renderRunPortrait(run, rival);
+  const line = phase === "rival" ? meeting(rival).line : phase === "won" ? proudLine(run) : "";
   const quote = document.getElementById("run-quote");
-  quote.hidden = phase !== "rival";
-  quote.firstElementChild.textContent = phase === "rival" ? rivalLine("intro") : "";
+  quote.hidden = !line;
+  quote.firstElementChild.textContent = line;
 
-  // The rival's special rule, before you play against it
-  const rule = document.getElementById("run-rule");
-  const rules = rivalRules(rival);
-  rule.hidden = phase !== "rival";
-  rule.textContent = rules.length ? rules.join(" ") : t("run.noRule");
-  rule.classList.toggle("special", rules.length > 0);
+  // The special rule of the rival you are about to play. While you choose a charm that is the next one, with
+  // their face and name, so that you can choose the charm that helps against them.
+  const next = phase === "charm" ? rivalAt(run, run.table + 1) : rival;
+  const rule = document.getElementById("run-rule"), special = rivalRules(next).length > 0;
+  rule.hidden = phase !== "rival" && phase !== "charm";
+  rule.classList.toggle("special", special);
+  document.getElementById("run-rule-text").textContent = rivalRulesText(next);
+  // (the same in a few words: style.css shows this one instead where there is little room)
+  document.getElementById("run-rule-short").textContent = phase === "charm" ? shortRules(next) || t("run.noRule") : "";
+  document.getElementById("run-next").hidden = phase !== "charm";
+  document.getElementById("run-next").textContent = t("run.next", { rival: rivalName(next.id) });
+  const face = document.getElementById("run-next-face");
+  face.hidden = phase !== "charm";
+  face.innerHTML = phase === "charm" ? portraitHtml(next.id, meeting(next).mood) : "";
 
   // The charms to choose from: a tap picks one, and the gold button takes it (there is no way back)
   const offer = document.getElementById("run-offer");
   offer.hidden = phase !== "charm";
   offer.replaceChildren(...(phase === "charm" ? run.offer : []).map(offeredCharm));
+
+  // From level 4 on, La Abuela takes a charm of yours away
+  const taken = document.getElementById("run-confiscated");
+  taken.hidden = phase !== "rival" || !run.confiscated;
+  if (run.confiscated) taken.textContent = t("run.confiscated", { charm: `${CHARM_ICONS[run.confiscated]}\u00a0${charmName(run.confiscated)}` });
 
   // What the start of this table (a charm collected) or the end of the run unlocked
   const unlocked = document.getElementById("run-unlocked");
@@ -159,6 +235,34 @@ function renderRun() {
   go.textContent = texts.go;
   go.disabled = phase === "charm" && runView.picked === null;
 }
+
+// The portrait on the run screen. It is only made anew when it is about something else, because making it
+// starts its animations again and render() is called for any small change.
+const HEARTS = 8;                                 // how many rise beside La Abuela, over and over
+function renderRunPortrait(run, rival) {
+  const box = document.getElementById("run-portrait"), beaten = document.getElementById("run-beaten");
+  box.hidden = run.phase === "charm";             // (the charms need the room)
+  beaten.hidden = run.phase !== "won";
+  const mood = run.phase === "rival" ? meeting(rival).mood : rivalMood();
+  const shows = [run.id, run.phase, rival.id, mood, currentLang].join(" ");
+  if (box.hidden || box.dataset.shows === shows) return;
+  box.dataset.shows = shows;
+  if (run.phase !== "won") {
+    box.innerHTML = rivalFace("", mood);
+    return;
+  }
+  // Two pictures on top of each other: the stern one disappears after a moment (style.css)
+  document.getElementById("run").style.setProperty("--proud-after", `${PROUD_AFTER_MS}ms`);
+  const hearts = Array.from({ length: HEARTS }, (_, i) =>
+    `<img class="heart" src="${heartUrl()}" alt="" style="left:${i % 2 ? 100 - 3 * i : 3 * i}%;--turn:${(i * 3) % HEARTS}">`);     // (left and right in turn, not over her face)
+  box.innerHTML = portraitHtml(rival.id, "proud", "", t("run.proudFace")) + portraitHtml(rival.id, "calm", "before") + hearts.join("");
+  document.getElementById("run-faces").innerHTML =
+    run.rivals.slice(0, -1).map(id => portraitHtml(id, "happy", "", rivalName(id))).join("");
+}
+
+// What La Abuela says when you have won: something special the first time, and after that one of the others
+const PROUD_LINES = 4;
+const proudLine = run => t(`run.proud.${runRecord.wins <= 1 ? 1 : 2 + run.seed % (PROUD_LINES - 1)}`);
 
 // An element with a class and, optionally, a text
 function makeElement(tag, className, text = "") {
@@ -175,10 +279,17 @@ function fillCharm(box, id) {
   box.append(icon, makeElement("span", "charm-name", charmName(id)), makeElement("span", "charm-text", charmText(id)));
   return box;
 }
+// ...and a line about its pair, under that
+const addPairLine = (box, text) => box.append(makeElement("span", "charm-pair", text));
 
 function offeredCharm(id) {
   const button = fillCharm(makeElement("button", "charm secondary"), id);
   button.dataset.charm = id;
+  // Would it complete a pair with a charm you own?
+  const pair = pairOf(id);
+  if (pair && pairsIn([...state.run.charms, id]).includes(pair)) {
+    addPairLine(button, `${PAIR_ICON}\u00a0${t("pair.with", { charm: charmName(partnerOf(id)) })} ${pairText(pair)}`);
+  }
   button.setAttribute("aria-pressed", String(runView.picked === id));       // (style.css draws the ring from this)
   button.addEventListener("click", () => {
     runView.picked = id;
@@ -190,7 +301,10 @@ function offeredCharm(id) {
 
 // A charm you own, in short. A tap opens the panel that explains them all.
 function charmChip(id) {
-  const chip = makeElement("button", "charm-chip secondary", `${CHARM_ICONS[id]}\u00a0${charmName(id)}`);
+  const taken = id === state.run.confiscated;
+  const chip = makeElement("button", `charm-chip secondary${taken ? " taken" : ""}`, CHARM_ICONS[id]);
+  chip.append(makeElement("span", "chip-name", `\u00a0${charmName(id)}`));     // (style.css leaves it out where there is no room)
+  chip.setAttribute("aria-label", charmName(id) + (taken ? ` (${t("run.taken")})` : ""));
   chip.title = charmText(id);
   chip.addEventListener("click", () => setRunInfoOpen(true));
   return chip;
@@ -206,8 +320,8 @@ document.getElementById("res-run").addEventListener("click", leaveResults);
 // What goes under a player's name in a run: your charms as icons, or the rival's rule in a few words.
 // It is a button, so that the keyboard reaches it; for a finger the whole name will do (see below).
 function seatRunHtml(p) {
-  const text = p === 0 ? state.run.charms.map(id => CHARM_ICONS[id]).join("\u200a")      // (\u200a: a hair's width of space)
-                       : rivalRules(currentRival(), true).join(" · ");
+  const text = p === 0 ? charmsInPlay(state.run).map(id => CHARM_ICONS[id]).join("\u200a")      // (\u200a: a hair's width of space)
+                       : shortRules(currentRival());
   if (!text) return "";
   const label = p === 0 ? t("run.yourCharms") : t("run.ruleOf", { rival: playerName(p) });
   return `<button class="seat-more${p === 0 ? " icons" : ""}" title="${label}" aria-label="${label}">${text}</button>`;
@@ -229,13 +343,24 @@ function renderRunInfo() {
   if (!state.run) runView.infoOpen = false;
   document.getElementById("run-info").hidden = !runView.infoOpen;
   if (!runView.infoOpen) return;
-  const { charms } = state.run, rival = currentRival();
+  const { charms, confiscated } = state.run, rival = currentRival(), pairs = pairsIn(charmsInPlay(state.run));
   document.getElementById("run-info-table").textContent = tableOf(state.run);
   const list = document.getElementById("run-info-charms");
-  list.replaceChildren(...charms.map(id => fillCharm(makeElement("li", "charm"), id)));
+  list.replaceChildren(...charms.map(id => {
+    const item = fillCharm(makeElement("li", `charm${id === confiscated ? " taken" : ""}`), id), pair = pairOf(id);
+    if (id === confiscated) addPairLine(item, t("run.taken"));
+    else if (pair && !pairs.includes(pair)) addPairLine(item, t("pair.partner", { charm: charmName(partnerOf(id)) }));
+    return item;
+  }), ...pairs.map(id => {
+    const item = makeElement("li", "charm pair"), icon = makeElement("span", "charm-icon", PAIR_ICON);
+    icon.setAttribute("aria-hidden", "true");
+    item.append(icon, makeElement("span", "charm-name", t(`pair.${id}.name`)), makeElement("span", "charm-text", capital(pairText(id))));
+    return item;
+  }));
   document.getElementById("run-info-none").hidden = charms.length > 0;
+  document.getElementById("run-info-face").innerHTML = rivalFace();
   document.getElementById("run-info-rival").textContent = rivalName(rival.id);
-  document.getElementById("run-info-rule").textContent = rivalRules(rival).join(" ") || t("run.noRule");
+  document.getElementById("run-info-rule").textContent = rivalRulesText(rival);
 }
 document.getElementById("run-info-close").addEventListener("click", () => setRunInfoOpen(false));
 document.getElementById("run-info").addEventListener("click", (e) => {
@@ -328,14 +453,17 @@ document.getElementById("dig").addEventListener("click", (e) => {
 function pointNotes(d) {
   const { closer } = state.roundResult, notes = [];
   if (d.penalty) notes.push(t(whoKey("res.penalty", closer), { n: d.penalty, who: closer }));
-  if (d.shield) notes.push(t("res.charm", { n: d.shield, charm: charmName("umbrella") }));
-  if (d.discount) notes.push(t("res.charm", { n: d.discount, charm: charmName("tipJar") }));
+  // (yours comes from a charm, the rival's from their special rule)
+  const source = id => d.p === 0 ? charmName(id) : t("res.theirRule");
+  if (d.shield) notes.push(t("res.charm", { n: d.shield, charm: source("umbrella") }));
+  if (d.discount) notes.push(t("res.charm", { n: d.discount, charm: source("tipJar") }));
   if (state.stakes > 1 && !d.chinchon) notes.push(t("res.stakes", { n: state.stakes, charm: charmName("ordago") }));
+  if (d.cut) notes.push(t("res.charm", { n: d.cut, charm: t("res.theirRule") }));       // (no charm of yours does this)
   return notes;
 }
 
 // The words on the button that leads from a finished table to the run screen
-const leaveResultsText = () => t(state.run.phase === "charm" ? "run.choose" : "run.seeEnd");
+const leaveResultsText = () => t({ charm: "run.choose", won: "run.seeProud" }[state.run.phase] ?? "run.seeEnd");
 
 /* ---------------------------------------------------------
    The record and the achievements, in the Scores sheet
@@ -353,11 +481,22 @@ function renderRunRecords() {
   document.getElementById("run-records").hidden = !(both || state.run);
   if (!state.showScores || !(both || state.run)) return;
 
-  const r = runRecord, played = r.furthest > 0;
+  const r = runRecord, played = r.furthest > 0, levels = r.unlocked > 0;       // (the column for levels comes with the first of them)
   document.getElementById("run-record-body").innerHTML = !played ? t("runRecord.none") :
-    `<table><tr><th>${t("runRecord.won")}</th><th>${t("runRecord.tables")}</th><th>${t("runRecord.furthest")}</th></tr>` +
-    `<tr><td>${r.wins} / ${r.runs}</td><td>${r.tables}</td><td>${r.furthest} / ${RIVALS.length}</td></tr></table>`;
+    `<table><tr><th>${t("runRecord.won")}</th><th>${t("runRecord.tables")}</th><th>${t("runRecord.furthest")}</th>${levels ? `<th>${t("runRecord.level")}</th>` : ""}</tr>` +
+    `<tr><td>${r.wins} / ${r.runs}</td><td>${r.tables}</td><td>${r.furthest} / ${TABLES.length}</td>${levels ? `<td>${r.levelWon} / ${LEVELS.length}</td>` : ""}</tr></table>`;
   document.getElementById("run-record-reset").hidden = !played;
+
+  // The gallery: everybody you can meet. Whom you have not beaten yet is a dark shape without a name.
+  const everyone = [...Object.keys(RIVALS), BOSS], beaten = everyone.filter(id => r.rivals[id]?.won);
+  document.getElementById("gallery-title").textContent = t("gallery.title", { n: beaten.length, total: everyone.length });
+  document.getElementById("gallery").replaceChildren(...everyone.map(id => {
+    const won = r.rivals[id]?.won ?? 0, item = makeElement("li", won ? "" : "unknown");
+    item.innerHTML = portraitHtml(id, !won ? "shadow" : id === BOSS ? "proud" : "calm") +
+      `<span class="gallery-name">${won ? rivalName(id) : t("gallery.unknown")}</span>` +
+      (won ? `<span class="gallery-count">${plural("gallery.beaten", won)}</span>` : "");
+    return item;
+  }));
 
   const a = runAchievements, done = RUN_ACHIEVEMENTS.filter(x => x.id in a.unlocked).length;
   document.getElementById("run-ach-title").textContent = t("ach.title", { n: done, total: RUN_ACHIEVEMENTS.length });

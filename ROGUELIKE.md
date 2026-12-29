@@ -17,7 +17,12 @@ The mode is part of the game for everybody: New game asks which of the two. (It 
 * A charm changes the rules for you only.
 * No Undo, no Practice mode and no Suggest a move during a run. Hints are allowed.
 * Never online: the server refuses the moves that only exist here.
-* Each rival says one line when you meet (on their introduction), and one when the table is over (in its results).
+* While you choose a charm you see the next rival and their special rule, so that you can choose for what is coming.
+* Each rival has a face (`portraits.js`), and says one line when you meet (on their introduction), and one when the table is over (in its results).
+* The rivals remember how your last table with them ended, over all runs. Whoever beat you gloats when you meet again ("You again?"), and
+  whoever lost to you sulks. A run that you give up is no victory for the rival at the table. Resetting the record makes them forget.
+* When you beat La Abuela, her results show the same stern face as ever. On the next screen she looks at you for a moment, and then is proud: a
+  portrait in a gold frame, hearts, music, fireworks, a line of her own (a special one the first time), and the five others who came to see it.
 
 ### The charms
 
@@ -51,23 +56,74 @@ Eight are moves you make yourself, with a button each (`CHARM_MOVES` in `run.js`
 | Fresh Hand | On your first turn of a round, before you draw, swap all seven cards. | `newHands: 1` |
 | Órdago | Once per round, before you draw, make the points of this round count double for both. | `ordagos: 1` |
 
+### Pairs of charms
+
+Six pairs of charms go together. Whoever owns both gets a stronger version of one of them (`PAIRS` in `run.js`: the rule in the last column takes
+the place of what the charm itself says). The choice of a charm says so when one would complete a pair, and the panel about your charms names the partner of each.
+
+| Pair | Name | Bonus | Rule |
+| --- | --- | --- | --- |
+| Peephole + Second Look | Eagle Eye | two Second Looks per round | `redraws: 2` |
+| Early Bird + Fresh Hand | Up with the Lark | swap all seven cards twice | `newHands: 2` |
+| Lucky Seven + Tip Jar | Lucky Tips | each close scores 7 fewer, not 5 | `closeDiscount: 7` |
+| Little Chinchón + Round Trip | The Grand Tour | five in a row are a Chinchón | `chinchonLength: 5` |
+| Light Figures + Open Door | Dance Floor | figures cost 5, so two of them are few enough to close with | `figurePoints: 5` |
+| Clean Sweep + Hands Off | Spotless | a clean close scores -40 | `closeBonus: -40` |
+
+### The levels: a stricter Abuela
+
+A run is played at a level (`LEVELS` in `run.js`). Level 0 is the usual game. Each level from 1 to 5 adds one restriction to those before it:
+
+1. You lose a table over 45 points. The rival's limit stays 50.
+2. Two charms are on offer after each table, not three.
+3. La Abuela has learned three rules, not two.
+4. La Abuela confiscates one of your charms for her table, at random (it follows from the run's seed, so a reload does not change it). A pair it belongs to stops counting too.
+5. Every other rival has learned the special rule of somebody else, besides their own.
+
+Winning a level opens the next. From then on New game asks for the level, with the newest one chosen. Any level that is open can be played again. Whoever had won
+a run before there were levels has level 1 open. Resetting the record does not lock levels again.
+
 ### The rivals
 
-| Table | Rival | Strategy | Mistakes | Special rule |
-| --- | --- | --- | --- | --- |
-| 1 | El Primo | `greedy` | 20% | none |
-| 2 | La Vecina | `smart` | 15% | none |
-| 3 | El Camarero | `finish` | 10% | "La cuenta" (The bill): when they close, you pay 3 extra points |
-| 4 | El Cura | `finish` | 5% | a clean close scores -25 |
-| 5 | La Alcaldesa | `finish` | none | may close with up to 10 points |
-| 6 | La Abuela | `planner` | none | both of the last two |
+Who a rival is and how well they play are two things. Skill belongs to the table, so that a run gets harder in the same way whoever turns up:
+
+| Table | Strategy | Mistakes |
+| --- | --- | --- |
+| 1 | `greedy` | 20% |
+| 2 | `smart` | 15% |
+| 3 | `finish` | 10% |
+| 4 | `finish` | 5% |
+| 5 | `finish` | none |
+| 6 | `planner` | none |
+
+The special rule and the lines belong to the rival. There are 16. Each run draws five of the first 15 for tables 1 to 5, in any order:
+
+| Rival | Special rule | Rule it changes |
+| --- | --- | --- |
+| El Primo, La Vecina | none | |
+| El Camarero | when they close, you pay 3 extra points | `closePenalty: 3` |
+| El Cura | a clean close scores -25 | `closeBonus: -25` |
+| La Alcaldesa | may close with up to 9 points | `maxUnmatchedToClose: 9` |
+| La Panadera | starts the table with -5 points | `startPoints: -5` |
+| El Taxista | runs may wrap from 12 to 1 | `runsWrap: true` |
+| La Pescadera | you cannot lay off onto their melds | `takesLayoffs: false` |
+| La Farmacéutica | when you close, they score 2 points fewer | `shield: 2` |
+| El Peluquero | each time they close, they score 3 points fewer | `closeDiscount: 3` |
+| El Cartero | may close in the first lap | `closeInFirstLap: true` |
+| La Bailaora | unmatched figures cost 7 each | `figurePoints: 7` |
+| La Lotera | closing on exactly 7 scores 0 | `freeClosePoints: 7` |
+| El Maestro | 6 cards in a row are a Chinchón | `chinchonLength: 6` |
+| El Abuelo | never scores more than 20 points in one round | `maxRoundPoints: 20` |
+
+**La Abuela** is always at table 6. She learns from the others: she plays by the special rules of two of the five rivals you beat on the way, drawn when the run begins.
+No two rivals change the same rule, so any two go together, which makes 78 different Abuelas. (Before, she always had the rules of El Cura and La Alcaldesa.)
 
 A mistake is what Easy and Medium make in Classic (`withMistakes` in `ai.js`): each time they draw or discard there is this
 chance that they draw from the other pile, or throw a random card. They never miss a close. The mistakes get rarer from
 table to table because the charms alone made the first tables the hardest (see "Balance").
 
-`smart` and `finish` play exactly alike with two players, because the deck hardly ever runs out. That is why El Camarero
-has a rule of their own.
+`smart` and `finish` play exactly alike with two players, because the deck hardly ever runs out: what sets tables 2 to 5 apart is
+the mistakes and who sits there.
 
 ## How the rules combine
 
@@ -77,8 +133,9 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Combination | Result |
 | --- | --- |
 | Open Door + Lucky Seven | 7 scores 0; 8, 9 and 10 score as they are. |
+| Light Figures + Open Door + Lucky Seven | A figure costs 5 (Dance Floor), so closing with one of them no longer comes to 7, and scores 5 instead of 0. |
 | Light Figures alone | One loose figure (7) is few enough to close with, if nothing else is loose. |
-| Open Door + Light Figures | One loose figure, alone or with up to 3 more points. |
+| Open Door + Light Figures | A pair: two loose figures, or one with up to 5 more points. |
 | Lucky Seven + Light Figures | The 7 is counted with your own card values, so closing with one loose figure scores 0. |
 | Lucky Seven + laying off | A 7 that scores 0 is not a clean close: the rival still lays off. |
 | Lucky Seven + Clean Sweep | Separate: no unmatched cards scores -25, exactly 7 scores 0. |
@@ -87,10 +144,11 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Round Trip + laying off | The rival may extend your 11-12-1 with a 2 or a 10. You may not extend their 10-11-12 with a 1. |
 | Round Trip + Chinchón | Seven cards in a row round the corner (10-11-12-1-2-3-4) are a Chinchón. |
 | Early Bird + Second Look | Both work on your first turn. |
-| Lucky Seven or Clean Sweep + Tip Jar | Tip Jar comes off last: closing on 7 scores -5, a clean close -30. |
-| Umbrella + El Camarero's bill | The bill is added first, so Umbrella takes its 3 points off again. |
-| Órdago + anything | Doubling comes last, after the bill, Umbrella and Tip Jar. A clean close doubles too (-20). A Chinchón wins the table anyway. |
-| Little Chinchón + Round Trip | Six in a row round the corner are a Chinchón. |
+| Lucky Seven or Clean Sweep + Tip Jar | Tip Jar comes off last: closing on 7 scores -7 (Lucky Seven and Tip Jar are a pair), a clean close -30. |
+| Umbrella + El Camarero's rule | The 3 extra points are added first, so Umbrella takes them off again. |
+| Órdago + anything | Doubling comes after the bill, Umbrella and Tip Jar; only El Abuelo's limit comes later. A clean close doubles too (-20). A Chinchón wins the table anyway. |
+| El Abuelo's limit + anything | It comes after everything else, so a double round costs them no more than any other. |
+| Little Chinchón + Round Trip | A pair: five in a row are a Chinchón, round the corner too. |
 | Hands Off + your lay-offs | You may still lay off onto your rival's melds. |
 | Siesta + closing | A skipped turn counts as played, so the rival's first lap may pass while they sleep. |
 | Peephole + The Switcheroo, Sticky Fingers | The card you saw stays on top of the pile: use them in any order before you draw. |
@@ -102,7 +160,8 @@ Runs do not count for the Classic record or achievements, and Classic does not c
 the other. A table or a run is counted once, even after a reload. Starting a new run over an unfinished one counts the old
 one as played and lost, after a confirmation.
 
-* Record: runs played, runs won, furthest table reached, tables won.
+* Record: runs played, runs won, furthest table reached, tables won, and the strictest level won.
+* Gallery, part of the record: the 16 rivals, and how often you have beaten each. Whom you have not beaten yet is a dark shape without a name.
 * Achievements (names are placeholders):
   * Regular: win 10 tables in total
   * Part of the Family: beat La Abuela (the same as winning a run)
@@ -119,9 +178,78 @@ one as played and lost, after a confirmation.
 * 15% to 25% of runs won by this bot
 * 3 to 5 rounds per table on average
 * no charm that is useless, and none far stronger than the rest
+* no rival far harder or easier than the others at the same table
 
-As the design is now (2400 runs), the bot wins **15.8% of the runs** (se 0.7), just inside the aim. A table lasts 4.1 rounds
-and a run 14.7. From El Primo to La Abuela it wins 86%, 79%, 70%, 75%, 64% and 69% of the tables. (With the first 8 charms it won 13.5% of the runs.)
+As the game is now, with the pairs and at level 0 (3000 runs), the bot wins **18.4% of the runs** (se 0.7), inside the aim. A table lasts 4.3 rounds. From
+table 1 to table 6 it wins 82%, 76%, 75%, 74%, 72% and 74% of the tables. (Without the pairs: 17.9%. With the same six rivals in every run: 15.8%.)
+
+The levels, with a bot that takes the strongest charm on offer, because fewer charms to choose from make no difference to one that chooses at random (`--prefer`; 1500 runs each, se about 1):
+
+| Level | 0 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Runs won | 30.5% | 23.0% | 19.6% | 18.7% | 16.7% | 14.0% |
+
+How often the bot beats each rival at each table (`runbench.js 480 --rivals`): 480 deals per rival and table, all rivals on the same shuffles and against
+the same charms. The last columns say how much easier (+) or harder (-) a rival is than the others, in points, over tables 1 to 5:
+
+| Rival | Table 1 | 2 | 3 | 4 | 5 | La Abuela with this rule | Difference, tables 1 to 5 | se |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| El Primo | 86.5% | 79.4% | 77.1% | 77.5% | 76.3% | - | +3.2 | 0.2 |
+| La Vecina | 86.5% | 79.4% | 77.1% | 77.5% | 76.3% | - | +3.2 | 0.2 |
+| El Cura | 85.2% | 78.3% | 76.0% | 76.0% | 76.3% | 75.0% | +2.2 | 0.2 |
+| El Maestro | 85.2% | 78.5% | 74.8% | 76.9% | 76.5% | 76.0% | +2.2 | 0.3 |
+| El Cartero | 85.4% | 77.7% | 76.0% | 76.0% | 74.6% | 74.0% | +1.8 | 0.3 |
+| La Pescadera | 84.4% | 76.3% | 74.2% | 75.0% | 74.2% | 72.1% | +0.7 | 0.3 |
+| La Bailaora | 84.6% | 75.2% | 74.8% | 74.2% | 74.6% | 75.4% | +0.5 | 0.6 |
+| La Panadera | 82.5% | 75.4% | 74.6% | 75.0% | 74.6% | 75.4% | +0.3 | 0.3 |
+| El Taxista | 83.1% | 72.3% | 75.2% | 74.8% | 72.9% | 72.1% | -0.5 | 0.5 |
+| La Farmacéutica | 82.3% | 74.4% | 73.3% | 74.0% | 74.0% | 72.7% | -0.5 | 0.3 |
+| La Lotera | 81.7% | 74.2% | 73.1% | 73.8% | 72.3% | 71.3% | -1.1 | 0.3 |
+| El Peluquero | 80.6% | 72.7% | 72.7% | 72.3% | 72.9% | 71.0% | -1.9 | 0.3 |
+| El Abuelo | 81.5% | 72.7% | 71.5% | 71.9% | 70.2% | 67.3% | -2.6 | 0.4 |
+| El Camarero | 80.4% | 72.7% | 70.6% | 70.4% | 68.1% | 68.1% | -3.7 | 0.5 |
+| La Alcaldesa | 84.4% | 68.5% | 67.5% | 71.0% | 69.8% | 68.8% | -3.9 | 0.6 |
+| *everybody* | 83.6% | 75.2% | 73.9% | 74.4% | 73.6% | 72.2% | - | - |
+
+What was changed after the first measurement, with the owner's agreement:
+
+* **La Alcaldesa** closed with up to 10 points, and was 7.8 points harder than the others (13 at table 2). With up to 9 it is 3.9, about the same as El Camarero.
+* **El Abuelo** was out only over 55 points, which came to exactly the same as La Panadera's start at -5. Now no round costs them more than 20. A limit of 15 or 18
+  points was too strong: the bot beat them 12 and 8 points less often than El Primo, and with 20 it is about 6.
+
+The rules of El Cura, El Maestro and El Cartero change hardly anything for a CPU, which closes as soon as it can and does not collect a suit.
+
+### Measured before the levels and pairs were built
+
+**Other ideas for level 4**, on top of levels 1 to 3 (18.7%), without the pairs. The same bot, 1500 runs each:
+
+| Level 4 | Runs won by the bot |
+| --- | --- |
+| La Abuela confiscates a charm at random (chosen) | 15.7% |
+| ...your best charm | 15.9% |
+| ...the charm you can best do without | 17.2% |
+| every other rival has a second rule (now level 5) | 13.4% |
+| no rival makes mistakes | 6.6% (the bot loses half of the first tables) |
+
+**Charm pairs**: what a bonus for owning both adds to the share of tables won (tables 3 to 6, 160 deals each). The owner chose six: the pairs with a
+weak charm in them, and Lucky Seven + Tip Jar. The other four are not in the game.
+
+| Pair | Bonus | With both | With the bonus | Points added | se |
+| --- | --- | --- | --- | --- | --- |
+| Sticky Fingers + Siesta | `steals: 2` | 79.7% | 86.7% | +7.0 | 1.5 |
+| Peephole + Second Look | `redraws: 2` | 73.1% | 78.1% | +5.0 | 1.6 |
+| Early Bird + Fresh Hand | `newHands: 2` | 68.8% | 73.3% | +4.5 | 1.6 |
+| Umbrella + Heavy Hand | `shield: 5` | 80.8% | 85.2% | +4.4 | 0.9 |
+| Órdago + Head Start | `startPoints: -15` | 77.2% | 80.6% | +3.4 | 0.7 |
+| Lucky Seven + Tip Jar | `closeDiscount: 7` | 76.4% | 78.8% | +2.3 | 0.7 |
+| Little Chinchón + Round Trip | `chinchonLength: 5` | 69.7% | 71.3% | +1.6 | 1.2 |
+| The Switcheroo + Rummage | `swaps: 2, digs: 2` | 75.8% | 76.7% | +0.9 | 1.0 |
+| Light Figures + Open Door | `figurePoints: 5` | 73.6% | 74.5% | +0.9 | 1.7 |
+| Clean Sweep + Hands Off | `closeBonus: -40` | 68.8% | 69.2% | +0.5 | 0.3 |
+
+### What the charms are worth
+
+The rest of this section was measured before the rivals were shuffled.
 
 What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each; se:
 standard error). The bot makes the moves of charms by a few simple rules (`BOT_MOVES` in `runbench.js`):
@@ -202,15 +330,17 @@ The numbers in the design are not tuned without asking the owner.
 
 ## Out of scope
 
-Meta-progression, unlocks, currency, new art or sounds, wild cards, adding or removing cards from the deck, and more than
+Meta-progression other than the levels, currency, wild cards, adding or removing cards from the deck, and more than
 one rival at a table.
 
 ## Stages
 
-All five are built.
+All seven are built.
 
 * **A.** Rules per seat and the charms, with tests and no screens.
 * **B.** The run, its record and achievements, and `runbench.js`, without screens.
 * **C.** The title screen, with the Classic game complete. This mode did not show in it yet.
 * **D.** The screens for this mode (`ui_run.js`).
 * **E.** Open to everybody, with 20 charms instead of 8 and the lines of the rivals.
+* **F.** 16 rivals with faces, other ones in every run; La Abuela learns from them and is proud when you win; the rivals remember you, and a gallery.
+* **G.** Six pairs of charms, and five levels of a stricter Abuela.

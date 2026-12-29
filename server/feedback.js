@@ -25,7 +25,7 @@ const MAX_DETAIL = 300;                   // characters in one detail (a browser
 // The details a bug report may carry (feedbackDetails in ui_feedback.js); anything else is dropped
 const DETAIL_FIELDS = ["userAgent", "screen", "app", "lang", "online", "players", "deck", "cpuMode",
                        "reshuffles", "reentries", "rounds", "layoff", "round", "turn", "phase",
-                       "mode", "table", "charms"];     // (these three: only in a run)
+                       "mode", "table", "level", "charms"];     // (these four: only in a run)
 const TITLE_LENGTH = 60;                  // characters of the message used as the issue's title
 const GITHUB_WAIT_MS = 10 * 1000;         // give up on GitHub after this long (the page is told it failed)
 

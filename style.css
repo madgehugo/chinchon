@@ -210,23 +210,95 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 .home-note { padding: 10px 14px; font-weight: 600; background: rgba(0, 0, 0, .28); border: 1px solid var(--gold-line); border-radius: var(--r-md); }
 .home-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .home-buttons button { flex: 1; white-space: nowrap; }
+/* The face of a rival (portraits.js): 24 pixels, enlarged. `pixelated` keeps them sharp squares; they are
+   all the same size if the width is a multiple of 24 (on a phone, whose screen has 2 or 3 real pixels
+   for every CSS pixel, a multiple of 12 or 8 will do). */
+.portrait {
+  display: block; flex: none;
+  width: 72px; height: 72px;
+  image-rendering: pixelated;
+  border-radius: var(--r-sm);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, .35);
+}
 /* The run screen */
+#run-head { display: flex; justify-content: center; align-items: center; gap: 16px; }
+#run-words { display: flex; flex-direction: column; gap: 6px; }
+#run-portrait .portrait { width: 96px; height: 96px; }
+#run[data-phase="rival"] #run-words h2 { align-self: flex-start; text-align: left; }
+#run-rule-text, #run-info-rule { white-space: pre-line; }     /* (a line for each rule of La Abuela) */
+#run-rule { text-align: center; line-height: 1.4; }
+#run[data-phase="charm"] #run-rule { display: flex; align-items: center; gap: 12px; text-align: left; }
+#run[data-phase="charm"] #run-rule-text { font-size: var(--fs-sm); font-weight: 400; }
+#run-next { color: var(--gold); }
+#run-next-face .portrait { width: 48px; height: 48px; }
+/* You have beaten La Abuela: a big picture of her in a gold frame, which changes from stern to proud
+   after --proud-after (ui_run.js). `both` holds an animation's first and last picture before and after it. */
+#run[data-phase="won"] #run-head { flex-direction: column; text-align: center; }
+#run[data-phase="won"] #run-words { align-items: center; }
+#run[data-phase="won"] #run-portrait {
+  position: relative;
+  margin: 10px 0 6px; padding: 6px;
+  background: var(--felt-lo);
+  border: 6px solid; border-color: #ffe08a #d9a62a #a87a14 #f5c84c;       /* light from the top left */
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px #6b4a0c, 0 10px 30px rgba(0, 0, 0, .5);
+  animation: frame-glow 1s var(--proud-after) both;
+}
+#run[data-phase="won"] #run-portrait .portrait { width: 168px; height: 168px; border-radius: 0; }
+#run-portrait .before { position: absolute; top: 6px; left: 6px; animation: face-gone 1ms var(--proud-after) both; }
+@keyframes face-gone { to { opacity: 0; } }
+@keyframes frame-glow {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.08) rotate(-1.5deg); }
+  100% { transform: scale(1); box-shadow: 0 0 0 3px #6b4a0c, 0 0 60px rgba(245, 200, 76, .65); }
+}
+/* What she says and the hearts come when her face has changed. --turn (0 to 7) is a heart's turn to go. */
+#run[data-phase="won"] #run-quote { animation: speak .6s calc(var(--proud-after) + 300ms) both; }
+@keyframes speak { from { opacity: 0; transform: translateY(6px); } }
+.heart {
+  position: absolute; bottom: 0; z-index: 1;
+  width: 24px; height: 20px; margin-left: -12px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  animation: heart-rise 3.2s calc(var(--proud-after) + var(--turn) * 400ms) ease-out infinite both;
+}
+@keyframes heart-rise {
+  0%   { opacity: 0; transform: translateY(0) scale(.5); }
+  15%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-190px) scale(1.1); }
+}
+#run-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#run-faces .portrait { width: 48px; height: 48px; }
 #run-table { font-size: var(--fs-sm); font-weight: 700; color: var(--gold); letter-spacing: .5px; }
 .rival-line { font-family: var(--font-serif); font-size: 1.05rem; font-style: italic; color: var(--text); }   /* what a rival says */
+.banner-face { position: relative; z-index: 1; margin: 6px auto; }
 #results-banner .rival-line { position: relative; z-index: 1; margin: -4px 0 12px; }
 #run-rule:not(.special) { border-color: var(--glass-line); font-weight: 400; }
 #run h3 { margin: 0 0 8px; font-size: var(--fs-sm); text-align: center; }
 #run-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .charm-chip { min-height: 36px; padding: 5px 12px; font-size: var(--fs-sm); }
 #run-offer { display: grid; gap: 10px; }
+/* How strict is La Abuela? One button per level (they look like a setting's, see .segments), and what holds at the chosen one */
+#home-run-levels { display: grid; gap: 10px; justify-items: center; }
+#home-run-levels h3 { margin: 0; font-size: 1rem; }
+#level-buttons { margin: 0; }
+#level-rules { list-style: none; margin: 0; padding: 0; text-align: center; font-size: var(--fs-sm); line-height: 1.5; }
+#level-rules li:first-child { font-weight: 700; }        /* (what this level adds) */
 /* A charm: the icon on the left, the name and what it does beside it (on offer it is a button) */
 .charm { display: grid; grid-template-columns: 38px 1fr; column-gap: 12px; text-align: left; }
 .charm-icon { grid-row: 1 / span 2; align-self: center; font-size: 28px; line-height: 1; text-align: center; }
 .charm-name { font-weight: 700; }
 .charm-text { font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; }
+.charm-pair { grid-column: 2; font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; color: var(--gold); }
+#run-confiscated { font-weight: 600; color: var(--gold); }
+/* The one La Abuela has taken away */
+.taken .chip-name, .taken .charm-name { text-decoration: line-through; }
+.charm-chip.taken, .taken :is(.charm-icon, .charm-text) { opacity: .45; }
+#run-rule-short { display: none; }                       /* (instead of #run-rule-text where there is little room, below) */
 #run-offer .charm { align-items: center; padding: 12px 14px; border-radius: var(--r-md); }
 #run-offer .charm[aria-pressed="true"] { background: var(--gold-soft); outline: 2px solid var(--gold); }
 /* The panel that explains them during play */
+#run-info-who { display: flex; align-items: flex-start; gap: 14px; }
 #run-info .panel { max-width: 460px; }
 #run-info-table { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--text-dim); }
 #run-info-charms { list-style: none; display: grid; gap: 12px; margin: 0 0 18px; padding: 0; }
@@ -253,6 +325,61 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   #run-offer .charm { padding: 7px 12px; }
   #run-offer .charm-text { font-size: .78rem; line-height: 1.3; }
   .charm-chip { min-height: 32px; padding: 3px 7px; font-size: var(--fs-xs); }
+  #run-portrait .portrait { width: 72px; height: 72px; }
+  #run[data-phase="won"] #run-portrait { margin: 4px 0; }
+  #run[data-phase="won"] #run-portrait .portrait { width: 120px; height: 120px; }
+  #run[data-phase="won"] #run-charms { display: none; }                      /* (no room, and no use any more) */
+  #run-faces .portrait { width: 36px; height: 36px; }
+  #run-rule { padding: 6px 12px; font-size: var(--fs-sm); line-height: 1.35; }
+  #run-confiscated { line-height: 1.3; }
+}
+/* The choice of a charm is the fullest screen: on most phones, and in low windows, the charms you own
+   are only icons there (a tap still explains them) */
+@media (max-width: 599px) and (max-height: 860px), (max-height: 400px) {
+  #run[data-phase="charm"] .chip-name { display: none; }
+  #run[data-phase="charm"] .charm-chip { padding: 3px 12px; font-size: 1.1rem; }
+  #run[data-phase="charm"] #run-line { display: none; }
+}
+@media (max-height: 700px) {
+  #run[data-phase="charm"] #run-rule { padding: 6px 12px; }
+  #run[data-phase="charm"] #run-rule-text { display: none; }
+  #run[data-phase="charm"] #run-rule-short { display: block; font-size: .78rem; font-weight: 400; line-height: 1.3; }
+  #run-offer .charm-pair { font-size: .78rem; line-height: 1.3; }
+  #run-next-face .portrait { width: 36px; height: 36px; }
+}
+@media (max-height: 400px) {
+  .chip-name, #run-charms h3, #run[data-phase="charm"] #run-table { display: none; }
+  #run-offer .charm-pair { font-size: .72rem; line-height: 1.25; }
+  #run-rule { padding: 4px 10px; font-size: .78rem; }
+  #run[data-phase="rival"] #run-box { gap: 6px; }
+  #run[data-phase="rival"] #run-portrait .portrait { width: 60px; height: 60px; }
+  #home-run { gap: 6px; }
+  #home-run-levels { gap: 4px; }
+  #level-rules li { display: inline; }              /* (one after the other, like a text) */
+  #home-run-replaces { padding: 4px 12px; font-size: var(--fs-sm); }
+}
+/* Low windows: the three charms side by side, and La Abuela's picture at the end of a run won stands beside the words. (`display: contents`
+   makes #run-head itself disappear, so that what is in it takes part in the grid.) */
+@media (min-width: 600px) and (max-height: 700px) {
+  #run { padding: 10px 16px; }
+  #run-box { gap: 8px; }
+  #run-portrait .portrait { width: 72px; height: 72px; }
+  #run-rule { padding: 6px 14px; font-size: var(--fs-sm); line-height: 1.3; }
+  #run-chips .charm-chip { min-height: 30px; padding: 2px 8px; font-size: var(--fs-xs); }
+  #run[data-phase="charm"] #run-box { width: min(860px, 100%); }
+  #run-offer { grid-template-columns: repeat(3, 1fr); }
+  #run-offer .charm { padding: 8px 10px; }
+  #run-offer .charm-text { font-size: .78rem; line-height: 1.3; }
+  #run-offer .charm-pair { grid-column: 1 / -1; }
+  #run[data-phase="won"] #run-box { display: grid; grid-template-columns: auto 1fr; column-gap: 32px; width: min(680px, 100%); }
+  #run[data-phase="won"] #run-box > * { grid-column: 2; }
+  #run[data-phase="won"] #run-head { display: contents; }
+  #run[data-phase="won"] #run-words { grid-column: 2; }
+  #run[data-phase="won"] #run-portrait { grid-column: 1; grid-row: 1 / span 8; align-self: center; margin: 0; }
+  #run[data-phase="won"] #run-portrait .portrait { width: 144px; height: 144px; }
+  #run[data-phase="won"] h2 { font-size: 1.4rem; }
+  #run[data-phase="won"] #run-charms { display: none; }
+  #run-faces .portrait { width: 36px; height: 36px; }
 }
 /* Low windows (a phone held sideways, a short laptop window): the title beside the menu */
 @media (min-width: 600px) and (max-height: 700px) {
@@ -373,6 +500,8 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   --cut: var(--paper);
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .12);
 }
+/* In a run the rival's face takes its place, and is a little bigger */
+.portrait.avatar { display: block; width: 36px; height: 36px; border-radius: 12px; }
 .seat-text { display: flex; flex-direction: column; line-height: 1.15; }
 .seat-who { font-weight: 700; }
 .seat-level { font-size: var(--fs-xs); color: var(--text-felt); }
@@ -1043,6 +1172,13 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 :is(#record-body, #run-record-body) { color: var(--text-dim); }
 :is(#record-body, #run-record-body) table { color: var(--text); }
 :is(#record-reset, #run-record-reset) { margin-top: 12px; }
+/* The gallery of the rivals of a run: a dark shape for whom you have not beaten yet */
+#run-record #gallery-title { margin-top: 18px; }
+#gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+#gallery li { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.2; }
+#gallery .portrait { width: 60px; height: 60px; margin-bottom: 5px; }
+.gallery-name { font-size: var(--fs-xs); font-weight: 700; }
+#gallery .unknown .gallery-name, .gallery-count { font-size: var(--fs-xs); font-weight: 400; color: var(--text-dim); }
 :is(#record-confirm, #run-record-confirm), :is(#ach-confirm, #run-ach-confirm) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   margin-top: 12px; padding: 10px 14px;
@@ -1324,7 +1460,8 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   #close-btn:is(.coach-target, .advised), #coach.nudge { animation: none; }
   .toast { transition: none; }
   .reaction { animation: none; }                      /* it still goes away, by ui.js */
-  .confetti { display: none; }
+  .confetti, .heart, #run-portrait .before { display: none; }              /* (La Abuela is proud at once) */
+  #run[data-phase="won"] :is(#run-portrait, #run-quote) { animation: none; }
 }
 
 /* ---------- Big screens: bigger cards for you and the piles ----------

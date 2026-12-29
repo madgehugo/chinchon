@@ -73,7 +73,7 @@ function note(start, freq, length = 0.25, peak = 0.35, type = "triangle") {
 }
 
 // Note frequencies (hertz) for the jingles
-const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G4 = 392;
+const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G4 = 392, A5 = 880, F5 = 698.46;
 
 // Each sound is a function of the start time (in the AudioContext's clock, seconds)
 const SOUNDS = {
@@ -90,6 +90,14 @@ const SOUNDS = {
   },
   // played as the game ends with your win, just after the round's close sound
   win(t)      { [G4, C5, E5, G5, C6].forEach((f, i) => note(t + 0.35 + i * 0.11, f, 0.6, 0.4)); },
+  // La Abuela is proud of you (ui_run.js): a little waltz, with a bass note on the first beat of every
+  // three. It starts when her face changes.
+  proud(t) {
+    const beat = 0.2, tune = [G5, E5, G5, C6, G5, E5, A5, F5, A5, C6, A5, F5, G5, C6, E6];
+    tune.forEach((f, i) => note(t + PROUD_AFTER_MS / 1000 + i * beat, f, 0.35, 0.3));
+    [C5, C5, F5, F5, C5].forEach((f, i) => note(t + PROUD_AFTER_MS / 1000 + i * 3 * beat, f / 4, 0.55, 0.4, "sine"));
+    [C5, E5, G5, C6].forEach(f => note(t + PROUD_AFTER_MS / 1000 + tune.length * beat, f, 1.4, 0.25));
+  },
 };
 
 // Play one of SOUNDS by name, if sound is on and the player has unlocked it

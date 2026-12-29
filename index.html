@@ -42,6 +42,7 @@
        sound.js   sound effects, made in code (Web Audio)
        tutorial.js the guided first round (coach, fixed deal, scripted CPU)
        ui.js      drawing the table, clicks, dragging, startup
+       portraits.js the faces of the rivals in a run, as pixel art
        ui_feedback.js the feedback sheet (bug reports and ideas, sent through the online server)
        achievements.js the achievements, in the Scores sheet and the round results
        run_record.js the record and achievements of that mode
@@ -117,10 +118,16 @@
     <button id="mode-classic" class="home-mode secondary"><span class="home-main" data-i18n="mode.classic">Classic</span><span class="home-sub" data-i18n="mode.classic.line">Go over 100 points and you are out. The last player left wins.</span></button>
     <button id="mode-run" class="home-mode secondary"><span class="home-main" data-i18n="mode.run">Abuela Takes No Prisoners</span><span class="home-sub" data-i18n="mode.run.line"></span></button>
   </div>
-  <!-- A new run over an unfinished one: asks first, because the old one then counts as lost -->
+  <!-- A new run: at which level, once you have won a run (renderRunStep). Over an unfinished one it asks
+       first, because the old one then counts as lost -->
   <div id="home-run" class="home-step" hidden>
     <button class="home-back quiet"><span aria-hidden="true">‹ </span><span data-i18n="home.back">Back</span></button>
     <h2 id="home-run-heading" tabindex="-1" data-i18n="mode.run">Abuela Takes No Prisoners</h2>
+    <div id="home-run-levels">
+      <h3 id="level-title" data-i18n="strict.title">How strict is La Abuela?</h3>
+      <div id="level-buttons" class="segments" role="group" aria-labelledby="level-title"></div>
+      <ul id="level-rules"></ul>
+    </div>
     <p id="home-run-replaces" class="home-note"></p>
     <div class="home-buttons">
       <button id="home-run-start" data-i18n="run.new">New run</button>
@@ -150,12 +157,28 @@
 <main id="run" hidden>
   <div id="run-box">
     <p id="run-table"></p>
-    <h2 id="run-heading" tabindex="-1"></h2>
-    <!-- What the rival says. <q> is a quotation: the browser adds the quotation marks of the page's language -->
-    <p id="run-quote" class="rival-line" hidden><q></q></p>
+    <!-- The rival's portrait (portraits.js), with their name and what they say beside it.
+         <q> is a quotation: the browser adds the quotation marks of the page's language -->
+    <div id="run-head">
+      <div id="run-portrait" hidden></div>
+      <div id="run-words">
+        <h2 id="run-heading" tabindex="-1"></h2>
+        <p id="run-quote" class="rival-line" hidden><q></q></p>
+      </div>
+    </div>
     <p id="run-line"></p>
-    <p id="run-rule" class="home-note" hidden></p>
+    <!-- The special rule of the rival; while you choose a charm, of the next one, with their face and name -->
+    <div id="run-rule" class="home-note" hidden>
+      <div id="run-next-face" hidden></div>
+      <div><p id="run-next" hidden></p><p id="run-rule-text"></p><p id="run-rule-short"></p></div>
+    </div>
+    <p id="run-confiscated" hidden></p>
     <div id="run-offer" hidden></div>
+    <!-- After a run won: the five rivals before La Abuela, glad for you -->
+    <div id="run-beaten" hidden>
+      <h3 data-i18n="run.beaten">They all came to see it</h3>
+      <div id="run-faces"></div>
+    </div>
     <p id="run-unlocked" class="unlocked" role="status" hidden></p>
     <div id="run-charms" hidden>
       <h3 data-i18n="run.yourCharms">Your charms</h3>
@@ -575,6 +598,9 @@
       <section id="run-record" aria-labelledby="run-record-title">
         <h3 id="run-record-title" data-i18n="stats.title">Your record</h3>
         <div id="run-record-body"></div>
+        <!-- The rivals you have beaten -->
+        <h3 id="gallery-title"></h3>
+        <ul id="gallery" aria-labelledby="gallery-title"></ul>
         <div id="run-record-confirm" hidden>
           <span data-i18n="stats.resetAsk">Clear your record on this device?</span>
           <button id="run-record-yes" data-i18n="stats.resetYes">Clear</button>
@@ -628,8 +654,10 @@
     <h2 id="run-info-title" data-i18n="run.yourCharms">Your charms</h2>
     <p id="run-info-none" data-i18n="run.noCharms">None yet. You choose one after each table you win.</p>
     <ul id="run-info-charms"></ul>
-    <h2 id="run-info-rival"></h2>
-    <p id="run-info-rule"></p>
+    <div id="run-info-who">
+      <div id="run-info-face"></div>
+      <div><h2 id="run-info-rival"></h2><p id="run-info-rule"></p></div>
+    </div>
     <div class="panel-buttons"><button id="run-info-close" data-i18n="btn.closeHelp">Close</button></div>
   </div>
 </div>
@@ -742,6 +770,7 @@
         <li data-i18n="help.run.li2"></li>
         <li data-i18n="help.run.li5"></li>
         <li data-i18n="help.run.li3"></li>
+        <li data-i18n="help.run.li6"></li>
         <li data-i18n="help.run.li4"></li>
       </ul>
       <p class="keys-help" data-i18n="help.run.keys"></p>
@@ -801,6 +830,7 @@
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>
 <script src="ui_home.js"></script>
+<script src="portraits.js"></script>
 <script src="ui_run.js"></script>
 <script src="achievements.js"></script>
 <script src="run_record.js"></script>

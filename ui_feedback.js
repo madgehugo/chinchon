@@ -52,7 +52,7 @@ function feedbackDetails() {
     round: state.deals,
     turn: state.turns,
     phase: home.open ? "title" : runScreenOpen() ? state.run.phase : state.phase,   // (no game on the title screen)
-    ...(state.run && { mode: "run", table: state.run.table, charms: state.run.charms.join(" ") }),   // (nothing if it is null)
+    ...(state.run && { mode: "run", table: state.run.table, level: state.run.level, charms: state.run.charms.join(" ") }),   // (nothing if it is null)
   };
 }
 

@@ -85,7 +85,8 @@ for (const size of [40, 48]) {
       // (then what their own rules spare them, and what the round counts)
       const left = d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty;
       const spared = paying ? Math.max(0, left - rules.shield) : left;
-      if (p !== rr.closer && rr.points[p] !== spared * (rr.chinchon ? 1 : state.stakes)) fail("lay-off points", p);
+      const due = spared * (rr.chinchon ? 1 : state.stakes), most = rr.chinchon ? null : rules.maxRoundPoints;
+      if (p !== rr.closer && rr.points[p] !== (most === null ? due : Math.min(due, most))) fail("lay-off points", p);
       if (!rules.takesLayoffs && d.melds.some(m => m.laid.length)) fail("laid off onto melds that take none", p);
     });
   };
@@ -102,7 +103,7 @@ for (const size of [40, 48]) {
     const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0);
     if (left > rules.maxUnmatchedToClose) fail("closed with too many points", closer, left);
     const score = (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? 0 : left) - rules.closeDiscount;
-    if (points[closer] !== score * state.stakes) fail("closer's score", closer, points[closer]);
+    if (points[closer] !== Math.min(score * state.stakes, rules.maxRoundPoints ?? Infinity)) fail("closer's score", closer, points[closer]);
   };
 
   const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -191,7 +192,7 @@ for (const size of [40, 48]) {
     };
     for (let n = 0; n < count; n++) {
       before = new Map();
-      g.newRun();
+      g.newRun(undefined, n % (g.LEVELS.length + 1));      // (every level in turn)
       stats.runs++;
       for (let steps = 0; !g.runIsOver(state.run) && steps < 5000; steps++) {
         const run = state.run;
@@ -201,11 +202,12 @@ for (const size of [40, 48]) {
           refuses("before sitting down", () => { g.playHere("draw", ["deck"]); g.chooseCharm("openDoor"); });
           if (Math.random() < 0.3) roundTrip("the rival");
           g.startTable();
-          if (Math.random() < 0.9) state.totals = [-2000, 50];    // (one point more and the rival is out)
+          if (Math.random() < 0.9) state.totals = [-2000, g.rulesFor(1).scoreLimit];    // (one point more and the rival is out)
         } else if (run.phase === "charm") {
           const { offer, charms } = run;
           if (state.winner !== 0) fail("a charm for a table you lost");
-          if (offer.length !== 3 || new Set([...offer, ...charms]).size !== 3 + charms.length) fail("wrong offer", offer, charms);
+          const size = g.strictness(run.level).charmsOffered;
+          if (offer.length !== size || new Set([...offer, ...charms]).size !== size + charms.length) fail("wrong offer", offer, charms);
           roundTrip("the charms");
           if (state.run.offer.join() !== offer.join()) fail("the offer changed after a restore");
           refuses("at the charms", () => { g.playHere("next", []); g.startTable(); g.chooseCharm("nonsense"); });
@@ -213,7 +215,7 @@ for (const size of [40, 48]) {
           stats.charmsChosen++;
         } else if (state.phase === "roundOver") {
           checkLayoffs(); checkClose(); stats.rounds++;
-          if (state.totals.some(t => t > 50)) fail("the table went on over 50", state.totals);
+          if (state.totals.some((t, p) => t > g.rulesFor(p).scoreLimit)) fail("the table went on over the limit", state.totals);
           g.playHere("next", []);
         } else if (state.currentPlayer !== 0) {
           if (Math.random() < 0.05) roundTrip("the rival plays");
@@ -252,7 +254,7 @@ for (const size of [40, 48]) {
     const cpus = 1 + Math.floor(n / 4) % 3;                // cycle through 1, 2 and 3 CPUs
     // Rules per seat: everybody gets some of the charms, at random (null: one set of rules for all)
     state.seatRules = n % 5 === 2
-      ? Array.from({ length: cpus + 1 }, () => g.runRules(g.charmIds().filter(() => Math.random() < 0.5), g.RIVALS[0])[0]) : null;
+      ? Array.from({ length: cpus + 1 }, () => g.runRules(g.charmIds().filter(() => Math.random() < 0.5), g.RIVALS.primo)[0]) : null;
     if (state.seatRules) stats.charmGames++;
     if (n % 2) {
       // Several people at the table (an online game): seat 0 and at least one more seat are human

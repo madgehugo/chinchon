@@ -84,9 +84,9 @@ function measure() {
 }
 
 // Runs in the page: what overlaps or sticks out on the title screen (`step`: "title", or a later step),
-// or on the screen of a run (`step`: "run")
+// or on the screen of a run (`step`: "runScreen")
 function measureHome(step) {
-  const root = step === 'run' ? '#run' : '#home';
+  const root = step === 'runScreen' ? '#run' : '#home';
   const problems = [];
   const boxes = [...document.querySelectorAll(`${root} :is(button, h1, h2, h3, p, .home-chosen), #tutorial-offer`)]
     .filter(el => el.offsetParent !== null)                       // (null: it is hidden)
@@ -179,11 +179,13 @@ function measureHome(step) {
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, tutorial${problems.length ? ': ' + problems.join('; ') : ''}`);
       await page.evaluate(() => endTutorial());
     }
-    // A run at its fullest: five charms, one of them Second Look with its button, against La Abuela, whose rule is the longest
+    // A run at its fullest: five charms, one of them Second Look with its button, against La Abuela, with the two
+    // rules that have the longest texts
     await page.evaluate(() => {
       state.showHints = false;
       newRun(1);
       state.run.table = 6;
+      state.run.learned = ['cura', 'maestro'];
       state.run.charms = ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep', 'secondLook'];
       dealTable();
       clearTimeout(state.timer);
@@ -195,7 +197,7 @@ function measureHome(step) {
         problems.push(...(await page.evaluate(step ? measureHome : measure, step)).map(p => `${moment}: ${p}`));
         await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-run-${moment}.png`) });
       };
-      await look('rival', 'run', () => { state.run.phase = 'rival'; });
+      await look('rival', 'runScreen', () => { state.run.phase = 'rival'; });
       for (const [moment, setUp] of Object.entries(MOMENTS).slice(0, 2)) {
         await look(moment, null, `() => { state.run.phase = 'playing'; (${setUp})(); }`);
       }
@@ -205,7 +207,7 @@ function measureHome(step) {
         await look(`moves${charms.length}`, null, `() => {
           const own = state.seatRules[0], had = state.run.charms;
           state.run.charms = ${JSON.stringify(charms)};
-          state.seatRules = runRules(state.run.charms, currentRival());
+          state.seatRules = runRules(state.run.charms, currentRival().rules);
           state.phase = 'draw'; state.stakes = 2; state.skipNext = true;
           setStatus(msg('msg.asleep', { who: 1 }), msg('msg.turn', { who: 0 }));
         }`);
@@ -221,17 +223,32 @@ function measureHome(step) {
       await page.evaluate(() => {
         runView.digging = false; state.drawPile.push(...state.discardPile.splice(1)); state.stakes = 1; state.skipNext = false;
         state.run.charms = ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep', 'secondLook'];
-        state.seatRules = runRules(state.run.charms, currentRival());
+        state.seatRules = runRules(state.run.charms, currentRival().rules);
       });
+      // La Abuela at her strictest, with one charm less for you and three rules
+      const strictest = `state.run.level = 5; state.run.learned = ['cura', 'maestro', 'farmaceutica']; state.run.second = ['cura', 'cura', 'cura', 'cura', 'maestro'];`;
+      const usual = `state.run.level = 0; state.run.learned = ['cura', 'maestro']; state.run.second = state.run.confiscated = null;`;
+      await look('strict-rival', 'runScreen', `() => { ${strictest} state.run.confiscated = 'secondLook'; state.run.phase = 'rival'; }`);
+      await look('strict-table', null, `() => { state.run.phase = 'playing'; }`);
+      await page.evaluate(`${usual} state.run.phase = 'playing';`);
       // (table 5 has the fullest choice: four charms owned, three on offer)
-      await look('charm', 'run', () => {
+      await look('charm', 'runScreen', () => {
         Object.assign(state.run, { phase: 'charm', table: 5, charms: state.run.charms.slice(0, 4), offer: ['stickyFingers', 'freshHand', 'ordago'] });      // (the longest texts)
         state.roundResult = { closer: null, chinchon: false };     // (how the last round ended: the achievements look at it)
         runView.movedOn = true;
       });
-      await look('lost', 'run', () => {
+      // ...and with two charms that each complete a pair
+      await look('pairs', 'runScreen', () => {
+        Object.assign(state.run, { charms: ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep'], offer: ['freshHand', 'openDoor', 'ordago'] });
+      });
+      await look('strict-pairs', 'runScreen', `() => { ${strictest} state.run.offer = ['freshHand', 'openDoor']; }`);
+      await page.evaluate(usual);
+      await look('lost', 'runScreen', () => {
         Object.assign(state.run, { phase: 'lost', table: 6, charms: [...state.run.charms.slice(0, 4), 'secondLook'], offer: null });
       });
+
+      await page.evaluate(() => { state.run.phase = 'won'; runRecord.wins = 1; });
+      await look('won', 'runScreen', () => {});
       await page.evaluate(() => { runView.movedOn = false; state.run.phase = 'rival'; state.roundResult = null; });
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, a run${problems.length ? ': ' + problems.join('; ') : ''}`);
     }
@@ -244,6 +261,10 @@ function measureHome(step) {
         await page.evaluate(step => showStep(step), step);
         problems.push(...await homeProblems(lang, `runs-${step}`, step));
       }
+      // (all levels open, the strictest chosen: the longest list)
+      await page.evaluate(() => { runRecord.unlocked = runRecord.level = 5; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
+      problems.push(...await homeProblems(lang, 'runs-levels', 'run'));
+      await page.evaluate(() => { runRecord.unlocked = runRecord.level = 0; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, title screen with a run${problems.length ? ': ' + problems.join('; ') : ''}`);
     }
     await context.close();

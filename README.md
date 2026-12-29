@@ -242,11 +242,14 @@ internet the sheet says it could not reach the server and keeps the text.
   the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
   after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.
 * **Abuela Takes No Prisoners**, the other mode: an unfinished run has a Continue of its
-  own, above or below Classic's (the latest first). Each rival says a line when you meet, and another in the results of the table. Between tables a screen shows the next rival and their special rule, the
-  choice of a charm, or how far you got. At the table your charms are small icons under your name and the rival's rule is
+  own, above or below Classic's (the latest first). Five of the 15 other rivals turn up in each run, in any order, and La Abuela is always the last.
+  Each has a pixel-art portrait with moods, and says a line when you meet and another in the results of the table. They remember how your last table
+  with them ended: whoever won gloats, and whoever lost sulks. Between tables a screen shows the next rival and their special rule, the
+  choice of a charm (with who is next), or how far you got. Beat La Abuela and she shows how proud she is.
+  Some charms are pairs: own both and one of them gets stronger. Winning a run opens the first of five levels, each with one more restriction, and New game then asks for the level. At the table your charms are small icons under your name and the rival's rule is
   under theirs; a tap on either explains them. Eight of the 20 charms are moves you make yourself, such as looking at the next card. Each has a button where Undo is in
   Classic (three or more show as emojis only), greyed out when it cannot be used; `R` is Second Look. A run has no Undo,
-  Practice mode, Suggest a move or game settings, and a record and achievements of its own.
+  Practice mode, Suggest a move or game settings, and a record, a gallery of the rivals you have beaten, and achievements of its own.
 * A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
   after **Title screen**. On a phone that one is an icon too (a house), and Sound is only in Settings.
   Settings and Scores open as sheets (from the side on a desktop, from the bottom on a phone) that close with their
@@ -364,7 +367,7 @@ internet the sheet says it could not reach the server and keeps the text.
 * No jokers.
 
 The rules above are those of the normal game. The second mode is **Abuela Takes No Prisoners**: six short tables
-in a row, each against one rival, with a charm that changes your rules after each win; lose a table and the run is over. The design, with every charm and rival, is in `ROGUELIKE.md`.
+in a row, each against one rival (La Abuela the last), with a charm that changes your rules after each win; lose a table and the run is over. The design, with every charm and rival, is in `ROGUELIKE.md`.
 
 ## Files
 
@@ -394,7 +397,8 @@ in a row, each against one rival, with a charm that changes your rules after eac
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
 | `ui_home.js` | The title screen: its menu, the step for a new Classic game, and the way from the table to it and back. |
-| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, the buttons of the charms that are moves, and the run's record in the Scores sheet. |
+| `portraits.js` | The faces of the rivals of a run, as pixel art written in text, and the painter that turns them into pictures. |
+| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, the buttons of the charms that are moves, and the run's record and gallery in the Scores sheet. |
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
@@ -407,7 +411,7 @@ in a row, each against one rival, with a charm that changes your rules after eac
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -434,6 +438,13 @@ the game also works from `file://`, where browsers block modules.
 * **Charms that are moves** (`CHARM_MOVES` in `run.js`). Each is an action too, refused unless a rule of that player allows it (`peeks: 2`), so
   neither Classic nor the server ever runs one. `playCharm(p, name)` checks, makes the move and counts it in `state.charmsUsed`.
   A new one needs a rule in `DEFAULT_RULES`, an entry in `CHARMS`, `CHARM_MOVES` and `ACTIONS`, an icon in `ui_run.js` and its texts; its button makes itself.
+* **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `drawRivals(seed)` picks who
+  turns up and which two rules La Abuela has learned from them. Both are kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
+  `runRecord.rivals` (`run_record.js`) counts the tables won and lost against each and how the last one ended: the gallery and the rivals' memory (`meeting` in `ui_run.js`) come from it.
+* **Pairs and levels.** `PAIRS` in `run.js` holds the rule that two charms change together, and `LEVELS` the restriction that each level adds; `strictness(level)` adds them up.
+  `runRules` puts your charms, their pairs and the level into your rules. `runRecord` knows which levels are open (`unlocked`) and which was chosen last (`level`).
+* **Portraits** (`portraits.js`). A rival is 24 rows of 24 letters, painted over a bust that everybody shares, with a face for each mood between the two. `portraitUrl(id, mood)` paints
+  it on a small canvas once and keeps the picture.
 * **The screens of a run** (`ui_run.js`). `state.run.phase` says where the run is (`rival`, `playing`, `charm`, `won`, `lost`), and `runScreenOpen()`
   works out from it whether the page shows the run screen (`#run`) or the table. The next table is already dealt behind the rival's screen, which is
   why nothing can be played before Sit down. When a table is over its results come first, and `runView.movedOn` (screen only, not
@@ -551,7 +562,10 @@ node tools/bench.js 3200 smart "smart:takeMargin=-1"   # try a SMART override ag
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # whole games: one A against three B, on 8 CPU cores
 node tools/gamebench.js 1200 planner finish 40 2 --reshuffles 2 --layoff auto --jobs 8   # with the browser's default rules
 node tools/runbench.js 1500 --jobs 8            # runs of "Abuela Takes No Prisoners" played by a bot: share won per table and per run
+node tools/runbench.js 480 --rivals --jobs 8    # ...how often each rival is beaten at each table, on the same shuffles
 node tools/runbench.js 300 --charms --jobs 8    # ...and what each charm is worth, on the same shuffles with and without it
+node tools/runbench.js 160 --pairs --jobs 8     # ...what each pair of charms is worth
+node tools/runbench.js 1500 --level 3 --jobs 8  # ...and any of these at a stricter level (0 to 5)
 node tools/runbench.js 1600 --last planner,finish --jobs 8   # ...and how well each strategy plays as La Abuela, at the last table
 node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at most 2 reshuffles (gamebench: also --rounds, --reentries)
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)

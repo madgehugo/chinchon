@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -46,6 +46,13 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   every other game, and whatever sets `state.rules` for a new table must set it too. A leftover card costs what its
   holder's rules say; what fits on a meld follows the rules of the player who made it. Charms and rivals are data
   (`CHARMS`, `RIVALS`): changes to rules, never `if`s on a charm's name. Do not tune their numbers without asking.
+* **Rivals of a run:** how well a rival plays belongs to the table (`TABLES` in `run.js`), what is special about them to the person (`RIVALS`).
+  `drawRivals` picks five and what La Abuela has learned from two of them, into `state.run`. A new rival needs an entry in `RIVALS` with a rule nobody else
+  changes, a portrait in `portraits.js` (text, one letter per pixel; no picture files), and their name and five lines (`.intro`, `.again`, `.sulk`, `.loses`, `.wins`)
+  in both languages; check them with `node tools/runbench.js 480 --rivals --jobs 8`.
+* **Pairs and levels of a run** are data too: `PAIRS` (a rule that replaces what one of two charms says) and `LEVELS` (each adds one restriction; read them
+  through `strictness(level)`) in `run.js`. What La Abuela has confiscated no longer counts: ask `charmsInPlay(run)`, not `run.charms`, which charms do.
+  The record keeps which levels are open (`runRecord.unlocked`), also after a reset.
 * **A run** is `state.run` (null in every other game, and whatever sets up another table must set it to null). It is saved in its own
   place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
   `newRun`, `startTable` and `chooseCharm` are not actions: the server must never run them.
@@ -88,6 +95,9 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * Runs ("Abuela Takes No Prisoners"): no Undo at all, no Practice mode, no Suggest a move, never online, and going over the limit
   always loses, even if the rival goes over too. They do not count for the Classic record or achievements. The mode is
   public: New game asks which of the two. 20 charms, at least 6 of them moves of the player.
+* At least 15 rivals, other ones in every run; La Abuela always last, with the special rules of two rivals you beat in that run. Skill and mistakes
+  belong to the table. The choice of a charm shows the next rival and their rule. La Abuela shows that she is proud only once the run is won.
+* Five levels, one more restriction each, opened by winning the one before; six pairs of charms. (What was measured and left out: "Balance" in `ROGUELIKE.md`.)
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
 * The Undo counter in Your record and the "Indecisive" achievement (50 undos) count every undo, also in games that do not count.
 * The game opens on the title screen, also with an unfinished game (Continue is one tap). Only an online room or a room link goes past it.
@@ -138,7 +148,7 @@ A against a field of B's), since `bench.js` plays single rounds with all totals 
 node tools/stress.js 20                      # engine: random games on both decks, card audit (must print "stress test passed")
 node tools/bench.js 1600 smart greedy        # CPU strength
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # CPU strength over whole games (~5 min)
-node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --charms: what each charm is worth; --last: strategies as La Abuela
+node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --rivals: each rival at each table; --charms, --pairs: what each charm or pair is worth; --level N; --last: strategies as La Abuela
 npm run test:browser                         # needs: npm install && npx playwright install chromium, and cd server && npm install
 cd server && npm test                        # online server: whole games, hidden-card audit, disconnects, limits
 ```
