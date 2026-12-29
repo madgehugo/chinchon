@@ -1,6 +1,6 @@
 // Browser test: achievements are unlocked once, by the right rounds and games (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = require('./helpers');
+const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -9,9 +9,12 @@ const { OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } =
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
 
-  // A record from before there were achievements: 9 wins, and a Chinchón
-  await page.addInitScript(() => {
-    if (localStorage.getItem('chinchon-stats')) return;
+  // A record from before there were achievements: 9 wins, and a Chinchón. (Written by a first visit, and not by
+  // page.addInitScript: a script that uses localStorage before the page does now and then makes the browser
+  // come back from a reload with an empty localStorage, on a busy computer.)
+  await page.goto(GAME_URL);
+  await page.evaluate(() => {
+    localStorage.clear();
     localStorage.setItem('chinchon-stats', JSON.stringify({ version: 1, lastRound: null, lastGame: null,
       levels: { easy: { games: 12, wins: 9, rounds: 40, points: 300, best: 1, closes: 8, perfect: 0, chinchons: 1 } } }));
   });
