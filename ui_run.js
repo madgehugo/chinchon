@@ -60,8 +60,10 @@ const rivalLine = moment => t(`rival.${currentRival().id}.${moment}`);
 
 // What is special about a rival's rules (`rival`: from rivalAt), one text per rule. `short`: the few words that
 // fit under their name at the table. What they have learned starts with the name of whom they have it from.
+// (freeCloseScore has no text of its own: it is the `score` in the one of freeClosePoints.)
 const ruleTexts = (rules, short = false) =>
-  Object.entries(rules).map(([rule, n]) => t(`rivalRule.${rule}${short ? ".short" : ""}`, { n }));
+  Object.entries(rules).filter(([rule]) => rule !== "freeCloseScore")
+    .map(([rule, n]) => t(`rivalRule.${rule}${short ? ".short" : ""}`, { n, score: rules.freeCloseScore ?? DEFAULT_RULES.freeCloseScore }));
 const rivalRules = ({ own, learned }) =>
   [...ruleTexts(own), ...learned.map(id => t("run.learned", { rival: rivalName(id), rule: ruleTexts(RIVALS[id]).join(" ") }))];
 const shortRules = rival => ruleTexts(rival.rules, true).join(" · ");
@@ -465,6 +467,9 @@ function pointNotes(d) {
   if (d.penalty) notes.push(t(whoKey("res.penalty", closer), { n: d.penalty, who: closer }));
   // (yours comes from a charm, the rival's from their special rule)
   const source = id => d.p === 0 ? charmName(id) : t("res.theirRule");
+  // (a close on the number that scores less: Lucky Seven, La Lotera)
+  const rules = rulesFor(d.p), left = pointsOfCards(d.unmatched, rules);
+  if (d.closer && !d.chinchon && left === rules.freeClosePoints) notes.push(t("res.charm", { n: left - rules.freeCloseScore, charm: source("luckySeven") }));
   if (d.shield) notes.push(t("res.charm", { n: d.shield, charm: source("umbrella") }));
   if (d.discount) notes.push(t("res.charm", { n: d.discount, charm: source("tipJar") }));
   if (state.stakes > 1 && !d.chinchon) notes.push(t("res.stakes", { n: state.stakes, charm: charmName("ordago") }));

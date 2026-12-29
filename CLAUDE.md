@@ -47,8 +47,9 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   holder's rules say; what fits on a meld follows the rules of the player who made it. Charms and rivals are data
   (`CHARMS`, `RIVALS`): changes to rules, never `if`s on a charm's name. Do not tune their numbers without asking.
 * **Rivals of a run:** how well a rival plays belongs to the table (`TABLES` in `run.js`), what is special about them to the person (`RIVALS`).
-  `drawRivals` picks five and what La Abuela has learned from two of them, into `state.run`. A new rival needs an entry in `RIVALS` with a rule nobody else
-  changes, a portrait in `portraits.js` (text, one letter per pixel; no picture files), and their name and five lines (`.intro`, `.again`, `.sulk`, `.loses`, `.wins`)
+  Each table draws from its group (`RIVAL_GROUPS`, by measured difficulty); tough rivals play by `STRONGER` at tables 4 and 5, and others learn their usual rule from `RIVALS`.
+  `drawRivals` picks five, who of them is `strong` and what La Abuela has learned from two of them, into `state.run`. A new rival needs an entry in `RIVALS` with a rule nobody else
+  changes, a place in `RIVAL_GROUPS` (keep them 6, 3 and 6 or everybody no longer turns up equally often), an entry in `STRONGER` if tough, a portrait in `portraits.js` (text, one letter per pixel; no picture files), and their name and five lines (`.intro`, `.again`, `.sulk`, `.loses`, `.wins`)
   in both languages; check them with `node tools/runbench.js 480 --rivals --jobs 8`.
 * **Pairs and levels of a run** are data too: `PAIRS` (a rule that replaces what one of two charms says) and `LEVELS` (each adds one restriction; read them
   through `strictness(level)`) in `run.js`. What La Abuela has confiscated no longer counts: ask `charmsInPlay(run)`, not `run.charms`, which charms do.
@@ -95,7 +96,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * Runs ("Abuela Takes No Prisoners"): no Undo at all, no Practice mode, no Suggest a move, never online, and going over the limit
   always loses, even if the rival goes over too. They do not count for the Classic record or achievements. The mode is
   public: New game asks which of the two. 20 charms, at least 6 of them moves of the player.
-* At least 15 rivals, other ones in every run; La Abuela always last, with the special rules of two rivals you beat in that run. Skill and mistakes
+* At least 15 rivals, other ones in every run, from gentle to tough, the tough ones with stronger rules at tables 4 and 5; La Abuela always last, with the special rules of two rivals you beat in that run. Skill and mistakes
   belong to the table. The choice of a charm shows the next rival and their rule. La Abuela shows that she is proud only once the run is won.
 * Five levels, one more restriction each, opened by winning the one before; six pairs of charms. (What was measured and left out: "Balance" in `ROGUELIKE.md`.)
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.

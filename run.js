@@ -72,12 +72,14 @@ const pairsIn = charms => Object.keys(PAIRS).filter(id => PAIRS[id].charms.every
 // make a mistake when they draw or discard). This belongs to the table and not to the rival, so a run
 // gets harder in the same way whoever turns up. The mistakes get rarer from table to table, because
 // your charms alone would make the first tables the hardest.
+// What does depend on the table is who may sit there: `group` is one of RIVAL_GROUPS (below), and at a
+// `stronger` table they play by the stronger version of their rule (STRONGER). The last is La Abuela's.
 const TABLES = [
-  { strategy: "greedy",  mistakes: 0.20 },
-  { strategy: "smart",   mistakes: 0.15 },
-  { strategy: "finish",  mistakes: 0.10 },
-  { strategy: "finish",  mistakes: 0.05 },
-  { strategy: "finish",  mistakes: 0 },
+  { strategy: "greedy",  mistakes: 0.20, group: "gentle" },
+  { strategy: "smart",   mistakes: 0.15, group: "gentle" },
+  { strategy: "finish",  mistakes: 0.10, group: "middling" },
+  { strategy: "finish",  mistakes: 0.05, group: "tough", stronger: true },
+  { strategy: "finish",  mistakes: 0,    group: "tough", stronger: true },
   { strategy: "planner", mistakes: 0 },
 ];
 // Each table is an entry of STRATEGIES ("table1" to "table6"), which is what state.cpuLevels holds in a run
@@ -86,9 +88,8 @@ TABLES.forEach(({ strategy, mistakes }, i) => {
   STRATEGIES[tableLevel(i + 1)] = mistakes ? withMistakes(STRATEGIES[strategy], mistakes) : STRATEGIES[strategy];
 });
 
-// The rivals who may turn up at tables 1 to 5: id -> what is different in their rules. Any of them can
-// sit at any of those tables, so no rule here should be much stronger than the others (tools/runbench.js
-// --rivals). No two rivals change the same rule, because La Abuela puts two of them together (below).
+// The rivals who may turn up at tables 1 to 5: id -> what is different in their rules. No two
+// rivals change the same rule, because La Abuela puts two of them together (below).
 // Their faces are in portraits.js, and their names and what they say in i18n.js.
 const RIVALS = {
   primo:       {},                              // the cousin and the neighbour play by the usual rules
@@ -106,6 +107,26 @@ const RIVALS = {
   lotera:      { freeClosePoints: 7 },          // the lottery seller: 7 is the lucky number
   maestro:     { chinchonLength: 6 },           // the teacher rounds up: six in a row will do
   abuelo:      { maxRoundPoints: 20 },          // the grandfather has seen worse: no round costs more than this
+};
+
+// How hard their rules make them to beat, measured with `tools/runbench.js 480 --rivals` ("Balance" in ROGUELIKE.md).
+// Everybody is in one group. With 2 of 6, 1 of 3 and 2 of 6 in a run (TABLES), each turns up in a third of all runs.
+const RIVAL_GROUPS = {
+  gentle:   ["primo", "vecina", "cura", "maestro", "cartero", "pescadera"],
+  middling: ["bailaora", "panadera", "taxista"],
+  tough:    ["farmaceutica", "lotera", "peluquero", "abuelo", "camarero", "alcaldesa"],
+};
+const groupOf = id => Object.values(RIVAL_GROUPS).find(ids => ids.includes(id));      // (the ids of the whole group)
+
+// By the last tables you have a few charms, so the tough rivals play by more of the same there: this takes the
+// place of their entry in RIVALS. Whoever learns from them (La Abuela, or others at level 5) learns the usual version.
+const STRONGER = {
+  farmaceutica: { shield: 4 },
+  lotera:      { freeClosePoints: 7, freeCloseScore: -7 },      // her 7 counts the other way round
+  peluquero:   { closeDiscount: 5 },
+  abuelo:      { maxRoundPoints: 17 },
+  camarero:    { closePenalty: 5 },
+  alcaldesa:   { maxUnmatchedToClose: 10 },
 };
 
 // La Abuela, always at the last table. She has been watching: she plays by the special rules of some of
@@ -149,6 +170,7 @@ function runRules(charms, theirRules, level = 0) {
      seed     the number that fixes who you meet (drawRivals) and which charms are offered (charmOffer)
      rivals   the ids of the six rivals, in the order you meet them; the last is always La Abuela
      level    how strict La Abuela is: 0 to 5 (LEVELS)
+     strong   the ids of those of them who play by the stronger version of their rule (STRONGER)
      learned  the ids of those of them whose special rules La Abuela plays by
      second   null, or from level 5 on whose special rule each of the five others has learned (five ids)
      table    the table you are at, 1 to 6: rivals[table - 1] is across from you
@@ -175,7 +197,7 @@ const RUN_PHASES = ["rival", "playing", "charm", "won", "lost"];
 //   { id, own: their own special rule, learned: the ids of those they have learned another from, rules: all of it }
 // La Abuela has no rule of her own, and hardly anybody else has learned one (only from level 5 on).
 function rivalAt(run, table) {
-  const id = run.rivals[table - 1], own = RIVALS[id] ?? {};
+  const id = run.rivals[table - 1], own = (run.strong.includes(id) ? STRONGER : RIVALS)[id] ?? {};
   const learned = id === BOSS ? run.learned : run.second ? [run.second[table - 1]] : [];
   return { id, own, learned, rules: mergeRules([own, ...learned.map(from => RIVALS[from])]) };
 }
@@ -186,17 +208,22 @@ const runIsOver = run => run.phase === "won" || run.phase === "lost";
 // The charms that count at the table you are at: all but the one La Abuela has confiscated
 const charmsInPlay = run => run.charms.filter(id => id !== run.confiscated);
 
-// Who you meet in the run with this seed: five of RIVALS in any order, then La Abuela, who has learned
-// from some of the five that have a rule to teach (there are always enough: only two rivals have none).
-// From level 5 on each of the five has learned a rule too, from anybody but themselves.
+// Who you meet in the run with this seed: at tables 1 to 5 somebody from the group of that table, so that the
+// rivals get harder on the way, then La Abuela, who has learned from some of the five that have a rule to
+// teach (there are always enough: only two rivals have none).
+// From level 5 on each of the five has learned a rule too, from somebody else of their group: it is as hard as their own.
 // It is kept in state.run, so that a run in progress stays as it is when a later version has more rivals.
 function drawRivals(seed, level = 0) {
   const rng = makeSeededRandom(seed), { rulesLearned, rivalsLearn } = strictness(level);
   const teaches = id => Object.keys(RIVALS[id]).length > 0;
-  const five = shuffle(Object.keys(RIVALS), rng).slice(0, TABLES.length - 1);
+  // Every group in a random order; each table then takes the next one of its group. (`[...ids]` copies the
+  // list, because shuffle changes the one it is given.)
+  const waiting = Object.fromEntries(Object.entries(RIVAL_GROUPS).map(([group, ids]) => [group, shuffle([...ids], rng)]));
+  const five = TABLES.slice(0, -1).map(({ group }) => waiting[group].pop());
+  const strong = five.filter((id, i) => TABLES[i].stronger && id in STRONGER);
   const learned = shuffle(five.filter(teaches), rng).slice(0, rulesLearned);
-  const teacherFor = pupil => shuffle(Object.keys(RIVALS).filter(id => teaches(id) && id !== pupil), rng)[0];
-  return { rivals: [...five, BOSS], learned, second: rivalsLearn ? five.map(teacherFor) : null };
+  const teacherFor = pupil => shuffle(groupOf(pupil).filter(id => teaches(id) && id !== pupil), rng)[0];
+  return { rivals: [...five, BOSS], strong, learned, second: rivalsLearn ? five.map(teacherFor) : null };
 }
 
 // A run at its beginning, as it goes into state.run
@@ -271,10 +298,11 @@ function chooseCharm(id) {
 }
 
 // Before save version 11 every run had the same rivals in the same order, and La Abuela the rules of the
-// same two, and there were no levels. A run saved then goes on like that. (upgradeSave in game.js; null when there is no run)
+// same two, and there were no levels. Before version 12 nobody had a stronger rule. A run saved then goes on like that.
+// (upgradeSave in game.js; null when there is no run)
 const upgradeRun = run => run && { ...run,
   rivals: run.rivals ?? ["primo", "vecina", "camarero", "cura", "alcaldesa", BOSS],
-  learned: run.learned ?? ["cura", "alcaldesa"],
+  strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"],
   level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
@@ -285,6 +313,7 @@ function isValidRun(run) {
          Number.isInteger(run.table) && run.table >= 1 && run.table <= TABLES.length &&
          Array.isArray(run.rivals) && run.rivals.length === TABLES.length && run.rivals.at(-1) === BOSS &&
          known(run.rivals.slice(0, -1), RIVALS) && known(run.learned, RIVALS) && run.learned.every(id => run.rivals.includes(id)) &&
+         known(run.strong, STRONGER) && run.strong.every(id => run.rivals.includes(id)) &&
          Number.isInteger(run.level) && run.level >= 0 && run.level <= LEVELS.length &&
          (run.second === null || Array.isArray(run.second) && run.second.length === TABLES.length - 1 && run.second.every(id => Object.hasOwn(RIVALS, id))) &&
          RUN_PHASES.includes(run.phase) && known(run.charms, CHARMS) &&

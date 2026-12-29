@@ -346,6 +346,9 @@ function runTestsCharms() {
   check(score("o4 o5 o6 o7 c2", lucky) === 2, "...a meld is not broken up for it");
   // Throw the 7 and 4 points are left, throw the 4 and it is 7
   check(findBestClose(cards("o1 o2 o3 c7 e4"), lucky).info.closerScore === 0, "...and the best close is the one that scores 0");
+  const luckier = runRules([], STRONGER.lotera)[1];
+  check(score("o1 o2 o3 c7", luckier) === -7 && score("o1 o2 o3 c6", luckier) === 6 && !getCloseInfo(cards("o1 o2 o3 c7"), luckier).perfect,
+        "La Lotera at the last tables: 7 scores -7, and is not a clean close");
 
   // Together
   const doorSeven = withCharms("openDoor", "luckySeven");
@@ -677,14 +680,17 @@ function runTestsRun() {
     const offer = run().offer.join(), save = JSON.stringify(snapshotGame());
     check(restoreGame(JSON.parse(save)) && run().offer.join() === offer && run().phase === "charm", "a saved run comes back with the same offer");
     const broken = change => { const copy = JSON.parse(save); change(copy); return !restoreGame(copy); };
-    check(broken(s => { s.run.charms = ["nonsense"]; }) && broken(s => { s.run.table = 7; }) && broken(s => { s.run.rivals[0] = "abuela"; }) && broken(s => { s.run.learned = ["nonsense"]; }) && broken(s => { s.run.phase = "?"; }) &&
+    check(broken(s => { s.run.charms = ["nonsense"]; }) && broken(s => { s.run.table = 7; }) && broken(s => { s.run.rivals[0] = "abuela"; }) && broken(s => { s.run.learned = ["nonsense"]; }) && broken(s => { s.run.strong = ["primo"]; }) && broken(s => { s.run.phase = "?"; }) &&
           broken(s => { s.run.offer = null; }) && broken(s => { s.seatRules = null; }), "a damaged run is not continued");
     const older = JSON.parse(save);
     delete older.seatRules[0].redraws;               // (as if this rule had been added since)
     check(restoreGame(older) && rulesFor(0).redraws === 0, "a rule added after a run was saved gets its default");
     const ten = JSON.parse(save);                    // (a run from before the rivals were shuffled)
-    ten.version = 10; ten.cpuLevels = [null, "primo", null, null]; for (const field of ["rivals", "learned", "level", "second", "confiscated"]) delete ten.run[field];
+    ten.version = 10; ten.cpuLevels = [null, "primo", null, null]; for (const field of ["rivals", "strong", "learned", "level", "second", "confiscated"]) delete ten.run[field];
     check(restoreGame(ten) && currentRival().id === "primo" && run().level === 0 && run().rivals.at(-1) === BOSS && state.cpuLevels[1] === "table1", "a version 10 run keeps its rivals");
+    const eleven = JSON.parse(save);                 // (from before some of them had a stronger rule)
+    eleven.version = 11; delete eleven.run.strong;
+    check(restoreGame(eleven) && run().strong.length === 0 && rivalAt(run(), 5).own === RIVALS[run().rivals[4]], "a version 11 run keeps the usual rules");
     restoreGame(JSON.parse(save));
 
     const taken = run().offer[1];
@@ -707,7 +713,21 @@ function runTestsRun() {
 
     // Who you meet: other people in every run, and always La Abuela at the end
     const drawn = Array.from({ length: 200 }, (_, seed) => drawRivals(seed));
-    check(Object.keys(RIVALS).length + 1 >= 15 && Object.keys(RIVALS).every(id => drawn.some(d => d.rivals[0] === id)), "at least 15 rivals, and each may be the first");
+    check(Object.keys(RIVALS).length + 1 >= 15 && Object.keys(RIVALS).every(id => drawn.some(d => d.rivals.includes(id))), "at least 15 rivals, and each turns up");
+    const grouped = Object.values(RIVAL_GROUPS).flat();
+    check(grouped.length === Object.keys(RIVALS).length && Object.keys(RIVALS).every(id => grouped.includes(id)), "everybody is in one group");
+    check(drawn.every(d => TABLES.slice(0, -1).every(({ group }, i) => RIVAL_GROUPS[group].includes(d.rivals[i]))), "the rivals get harder: each table has its group");
+    const seenAt = i => new Set(drawn.map(d => d.rivals[i]));                        // everybody who ever sits at table i + 1
+    check([0, 1].every(i => seenAt(i).size === RIVAL_GROUPS.gentle.length) && [3, 4].every(i => seenAt(i).size === RIVAL_GROUPS.tough.length),
+          "...and anybody of a group with two tables may be at either");
+    check(drawn.every(d => d.strong.join() === d.rivals.slice(3, 5).join()), "the two before La Abuela play by a stronger rule");
+    check(Object.entries(STRONGER).every(([id, rules]) => Object.keys(RIVALS[id]).every(rule => rule in rules) && Object.keys(rules).every(rule => rule in DEFAULT_RULES) &&
+          JSON.stringify(rules) !== JSON.stringify(RIVALS[id])), "...which is more of their usual one");
+    check(drawn.every(d => [3, 4].every(i => { const { id, own, rules } = rivalAt(d, i + 1); return own === STRONGER[id] && Object.keys(own).every(rule => rules[rule] === own[rule]); }) &&
+          rivalAt(d, 1).own === RIVALS[d.rivals[0]] && d.learned.every(id => Object.keys(RIVALS[id]).every(rule => rivalAt(d, 6).rules[rule] === RIVALS[id][rule]))),
+          "...at those tables only: La Abuela learns the usual version");
+    check(Array.from({ length: 50 }, (_, seed) => drawRivals(seed, LEVELS.length)).every(d => d.second.every((id, i) => id !== d.rivals[i] && groupOf(d.rivals[i]).includes(id))),
+          "at level 5 they learn from somebody of their own group");
     check(drawn.every(d => d.rivals.length === 6 && new Set(d.rivals).size === 6 && d.rivals[5] === BOSS), "six different rivals, La Abuela the last");
     check(new Set(drawn.map(d => [...d.learned].sort().join())).size > 50, "what she has learned changes from run to run");
     const taught = Object.values(RIVALS).flatMap(rules => Object.keys(rules));

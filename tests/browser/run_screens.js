@@ -28,7 +28,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   // Who turns up is drawn from a seed. This test wants the same people every time, in an order of its own
   // (`function drawRivals` in run.js is a global, so it can be replaced), and nobody to remember it.
   const sameRivals = () => page.evaluate(() => {
-    drawRivals = (seed, level) => ({ rivals: ['primo', 'vecina', 'camarero', 'cura', 'alcaldesa', 'abuela'],
+    drawRivals = (seed, level) => ({ rivals: ['primo', 'vecina', 'camarero', 'cura', 'alcaldesa', 'abuela'], strong: [],
       learned: ['cura', 'camarero', 'alcaldesa'].slice(0, level >= 3 ? 3 : 2), second: level === 5 ? ['taxista', 'cartero', 'cura', 'maestro', 'lotera'] : null });
     // Nor may Peephole turn up: with Second Look it is a pair, and then that works twice per round
     const offered = charmOffer;
@@ -392,7 +392,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     for (const id of Object.keys(PAIRS)) for (const lang of ['en', 'es']) for (const part of ['name', 'text'])
       if (!STRINGS[lang][`pair.${id}.${part}`]) bad.push(`pair ${id} has no ${part} in ${lang}`);
     LEVELS.forEach((_, i) => { for (const lang of ['en', 'es']) if (!STRINGS[lang][`strict.${i + 1}`]) bad.push(`level ${i + 1} is missing in ${lang}`); });
-    for (const rules of Object.values(RIVALS)) for (const rule of Object.keys(rules)) for (const lang of ['en', 'es'])
+    for (const rules of [...Object.values(RIVALS), ...Object.values(STRONGER)]) for (const rule of Object.keys(rules)) if (rule !== 'freeCloseScore') for (const lang of ['en', 'es'])
       if (!STRINGS[lang][`rivalRule.${rule}`] || !STRINGS[lang][`rivalRule.${rule}.short`]) bad.push(`rule ${rule} is missing in ${lang}`);
     return bad;
   });

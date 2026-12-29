@@ -244,7 +244,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
   after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.
 * **Abuela Takes No Prisoners**, the other mode: an unfinished run has a Continue of its
-  own, above or below Classic's (the latest first). Five of the 15 other rivals turn up in each run, in any order, and La Abuela is always the last.
+  own, above or below Classic's (the latest first). Five of the 15 other rivals turn up in each run, the gentle ones first and the tough ones at tables 4 and 5, and La Abuela is always the last.
   Each has a pixel-art portrait with moods, and says a line when you meet and another in the results of the table. They remember how your last table
   with them ended: whoever won gloats, and whoever lost sulks. Between tables a screen shows the next rival and their special rule, the
   choice of a charm (with who is next), or how far you got. Beat La Abuela and she shows how proud she is.
@@ -440,8 +440,9 @@ the game also works from `file://`, where browsers block modules.
 * **Charms that are moves** (`CHARM_MOVES` in `run.js`). Each is an action too, refused unless a rule of that player allows it (`peeks: 2`), so
   neither Classic nor the server ever runs one. `playCharm(p, name)` checks, makes the move and counts it in `state.charmsUsed`.
   A new one needs a rule in `DEFAULT_RULES`, an entry in `CHARMS`, `CHARM_MOVES` and `ACTIONS`, an icon in `ui_run.js` and its texts; its button makes itself.
-* **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `drawRivals(seed)` picks who
-  turns up and which two rules La Abuela has learned from them. Both are kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
+* **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `RIVAL_GROUPS` sorts them by how hard they are to beat, and
+  `STRONGER` has the version of their rule that the tough ones play by at tables 4 and 5. `drawRivals(seed)` picks who turns up, from the group of each table, who is `strong`,
+  and which two rules La Abuela has learned from them. All of it is kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
   `runRecord.rivals` (`run_record.js`) counts the tables won and lost against each and how the last one ended: the gallery and the rivals' memory (`meeting` in `ui_run.js`) come from it.
 * **Pairs and levels.** `PAIRS` in `run.js` holds the rule that two charms change together, and `LEVELS` the restriction that each level adds; `strictness(level)` adds them up.
   `runRules` puts your charms, their pairs and the level into your rules. `runRecord` knows which levels are open (`unlocked`) and which was chosen last (`level`).

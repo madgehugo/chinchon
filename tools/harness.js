@@ -42,7 +42,7 @@ globalThis.__game = {
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
   mayPlayCharm, CHARM_MOVES, DIG_DEPTH, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
-  CHARMS, PAIRS, LEVELS, pairsIn, strictness, makeRun, charmsInPlay, RIVALS, TABLES, BOSS, RUN_PLAYER_RULES, charmIds, runRules, drawRivals, rivalAt, currentRival, newRun, dealTable, startTable, chooseCharm, charmOffer, runIsOver, isValidRun,
+  CHARMS, PAIRS, LEVELS, pairsIn, strictness, makeRun, charmsInPlay, RIVALS, RIVAL_GROUPS, STRONGER, TABLES, BOSS, RUN_PLAYER_RULES, charmIds, runRules, drawRivals, rivalAt, currentRival, newRun, dealTable, startTable, chooseCharm, charmOffer, runIsOver, isValidRun,
   playHere, undoStep, goBack, thisMoment, runSelfTests,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });

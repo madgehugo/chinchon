@@ -25,7 +25,8 @@
 
    The second form says how often each rival is beaten at each table: everybody of RIVALS plays every table
    from 1 to 5 on the same shuffles, against the same random charms of yours (as many as you have by then),
-   so that only their special rule makes the difference. At table 6 it is La Abuela, once with the rule of
+   so that only their special rule makes the difference (at tables 4 and 5 the stronger version, for those who have
+   one). In a real run they only sit at the tables of their group (RIVAL_GROUPS in run.js, which this is for). At table 6 it is La Abuela, once with the rule of
    each rival, next to that of a random other one.
 
    The third form says what each charm is worth. Comparing players who own a charm with players
@@ -204,7 +205,7 @@ function runsShard([k, n]) {
 }
 
 // One table on its own: win it with these charms? (1 or 0; `unfinished`: called if it never ended.) `who`: the
-// `rivals` and what La Abuela has `learned`, as in state.run; left out, they are drawn as in a real run.
+// `rivals`, which are `strong` and what La Abuela has `learned`, as in state.run; left out, they are drawn as in a real run.
 function winTable(g, { table, charms, seed, who = g.drawRivals(seed, LEVEL) }, unfinished) {
   seedAll(g, seed);
   g.state.run = { ...g.makeRun("bench", seed, LEVEL), ...who, table, phase: "playing", charms: [...charms] };
@@ -226,7 +227,8 @@ function rivalsShard([k, n]) {
       const charms = sample(g.charmIds(), START + table - 1, rng), seed = 10 * deal + table;
       for (const id of table === last ? teachers : ids) {
         const learned = [id, sample(teachers.filter(other => other !== id), 1, rng)[0]];
-        const who = { rivals: g.TABLES.map((_, i) => i === last - 1 ? g.BOSS : id), learned };
+        const who = { rivals: g.TABLES.map((_, i) => i === last - 1 ? g.BOSS : id), learned,
+                        strong: g.TABLES[table - 1].stronger && id in g.STRONGER ? [id] : [] };
         cells[id][table - 1].push(winTable(g, { table, charms, seed, who }, () => unfinished++));
       }
     }

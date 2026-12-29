@@ -102,7 +102,7 @@ for (const size of [40, 48]) {
     }
     const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0);
     if (left > rules.maxUnmatchedToClose) fail("closed with too many points", closer, left);
-    const score = (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? 0 : left) - rules.closeDiscount;
+    const score = (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? rules.freeCloseScore : left) - rules.closeDiscount;
     if (points[closer] !== Math.min(score * state.stakes, rules.maxRoundPoints ?? Infinity)) fail("closer's score", closer, points[closer]);
   };
 
@@ -252,9 +252,10 @@ for (const size of [40, 48]) {
     state.layoffMode = ["auto", "manual", "none"][n % 3];
     state.rules = { ...g.DEFAULT_RULES, ...(n % 5 === 4 ? OTHER_RULES : {}) };
     const cpus = 1 + Math.floor(n / 4) % 3;                // cycle through 1, 2 and 3 CPUs
-    // Rules per seat: everybody gets some of the charms, at random (null: one set of rules for all)
+    // Rules per seat: everybody gets some of the charms and the special rule of a rival, at random (null: one set of rules for all)
+    const specials = [...Object.values(g.RIVALS), ...Object.values(g.STRONGER)];
     state.seatRules = n % 5 === 2
-      ? Array.from({ length: cpus + 1 }, () => g.runRules(g.charmIds().filter(() => Math.random() < 0.5), g.RIVALS.primo)[0]) : null;
+      ? Array.from({ length: cpus + 1 }, () => ({ ...g.runRules(g.charmIds().filter(() => Math.random() < 0.5), {})[0], ...pick(specials) })) : null;
     if (state.seatRules) stats.charmGames++;
     if (n % 2) {
       // Several people at the table (an online game): seat 0 and at least one more seat are human

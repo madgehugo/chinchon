@@ -78,7 +78,7 @@ A run is played at a level (`LEVELS` in `run.js`). Level 0 is the usual game. Ea
 2. Two charms are on offer after each table, not three.
 3. La Abuela has learned three rules, not two.
 4. La Abuela confiscates one of your charms for her table, at random (it follows from the run's seed, so a reload does not change it). A pair it belongs to stops counting too.
-5. Every other rival has learned the special rule of somebody else, besides their own.
+5. Every other rival has learned the special rule of somebody else in their group, besides their own.
 
 Winning a level opens the next. From then on New game asks for the level, with the newest one chosen. Any level that is open can be played again. Whoever had won
 a run before there were levels has level 1 open. Resetting the record does not lock levels again.
@@ -96,7 +96,17 @@ Who a rival is and how well they play are two things. Skill belongs to the table
 | 5 | `finish` | none |
 | 6 | `planner` | none |
 
-The special rule and the lines belong to the rival. There are 16. Each run draws five of the first 15 for tables 1 to 5, in any order:
+The special rule and the lines belong to the rival. There are 16. The first 15 are in three groups, by how hard their rules make them to beat (`RIVAL_GROUPS` in
+`run.js`, from the table under "Balance"), and each table draws from its own group, so that the rivals get harder on the way:
+
+| Tables | Group | Rivals |
+| --- | --- | --- |
+| 1 and 2 | gentle | El Primo, La Vecina, El Cura, El Maestro, El Cartero, La Pescadera |
+| 3 | middling | La Bailaora, La Panadera, El Taxista |
+| 4 and 5 | tough | La Farmacéutica, La Lotera, El Peluquero, El Abuelo, El Camarero, La Alcaldesa |
+
+With groups of 6, 3 and 6 everybody turns up in a third of all runs. (At first any five came in any order, so El Primo could sit at table 5, an easy win with four
+charms, and La Alcaldesa at table 2.) The rules:
 
 | Rival | Special rule | Rule it changes |
 | --- | --- | --- |
@@ -115,8 +125,21 @@ The special rule and the lines belong to the rival. There are 16. Each run draws
 | El Maestro | 6 cards in a row are a Chinchón | `chinchonLength: 6` |
 | El Abuelo | never scores more than 20 points in one round | `maxRoundPoints: 20` |
 
+By tables 4 and 5 you own three or four charms, so the tough rivals play by a stronger version of their rule there (`STRONGER` in `run.js`):
+
+| Rival | Usual version | At tables 4 and 5 |
+| --- | --- | --- |
+| La Farmacéutica | 2 points fewer when you close | 4 |
+| La Lotera | closing on exactly 7 scores 0 | it scores -7: her seven counts the other way round (`freeCloseScore: -7`) |
+| El Peluquero | 3 points fewer when they close | 5 |
+| El Abuelo | at most 20 points in one round | 17 |
+| El Camarero | you pay 3 extra points when they close | 5 |
+| La Alcaldesa | may close with up to 9 points | 10 |
+
+Since the tough rivals only sit at those tables, their usual version is what others learn from them: La Abuela, and the other rivals at level 5.
+
 **La Abuela** is always at table 6. She learns from the others: she plays by the special rules of two of the five rivals you beat on the way, drawn when the run begins.
-No two rivals change the same rule, so any two go together, which makes 78 different Abuelas. (Before, she always had the rules of El Cura and La Alcaldesa.)
+No two rivals change the same rule, so any two go together, which makes 75 different Abuelas (two of the three middling rivals are never in one run). (Before, she always had the rules of El Cura and La Alcaldesa.)
 
 A mistake is what Easy and Medium make in Classic (`withMistakes` in `ai.js`): each time they draw or discard there is this
 chance that they draw from the other pile, or throw a random card. They never miss a close. The mistakes get rarer from
@@ -178,19 +201,23 @@ one as played and lost, after a confirmation.
 * 15% to 25% of runs won by this bot
 * 3 to 5 rounds per table on average
 * no charm that is useless, and none far stronger than the rest
-* no rival far harder or easier than the others at the same table
+* no rival far harder or easier than the others of their group
 
-As the game is now, with the pairs and at level 0 (3000 runs), the bot wins **18.4% of the runs** (se 0.7), inside the aim. A table lasts 4.3 rounds. From
-table 1 to table 6 it wins 82%, 76%, 75%, 74%, 72% and 74% of the tables. (Without the pairs: 17.9%. With the same six rivals in every run: 15.8%.)
+As the game is now, at level 0 (3000 runs), the bot wins **16.2% of the runs** (se 0.7), inside the aim. A table lasts 4.3 rounds. From
+table 1 to table 6 it wins 84%, 78%, 74%, 68%, 66% and 74% of the tables. (Before the rivals were in groups: 18.4% of the runs, and 82%, 76%, 75%, 74%, 72% and
+74% of the tables. Before that, without the pairs: 17.9%. With the same six rivals in every run: 15.8%.)
 
 The levels, with a bot that takes the strongest charm on offer, because fewer charms to choose from make no difference to one that chooses at random (`--prefer`; 1500 runs each, se about 1):
 
 | Level | 0 | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Runs won | 30.5% | 23.0% | 19.6% | 18.7% | 16.7% | 14.0% |
+| Runs won, before the groups | 30.5% | 23.0% | 19.6% | 18.7% | 16.7% | 14.0% |
+| Runs won now | 27.6% | | | | | 11.5% |
+
+Even now this bot wins more often at table 5 (82%) than at table 4 (75%), at level 0: good charms add up faster than the rivals get harder.
 
 How often the bot beats each rival at each table (`runbench.js 480 --rivals`): 480 deals per rival and table, all rivals on the same shuffles and against
-the same charms. The last columns say how much easier (+) or harder (-) a rival is than the others, in points, over tables 1 to 5:
+the same charms. This was measured before the groups, which were made from it, with everybody's usual rule at every table. The last columns say how much easier (+) or harder (-) a rival is than the others, in points, over tables 1 to 5:
 
 | Rival | Table 1 | 2 | 3 | 4 | 5 | La Abuela with this rule | Difference, tables 1 to 5 | se |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -210,6 +237,25 @@ the same charms. The last columns say how much easier (+) or harder (-) a rival 
 | El Camarero | 80.4% | 72.7% | 70.6% | 70.4% | 68.1% | 68.1% | -3.7 | 0.5 |
 | La Alcaldesa | 84.4% | 68.5% | 67.5% | 71.0% | 69.8% | 68.8% | -3.9 | 0.6 |
 | *everybody* | 83.6% | 75.2% | 73.9% | 74.4% | 73.6% | 72.2% | - | - |
+
+**The stronger rules** at tables 4 and 5, against El Primo there (700 deals at each table, random charms; how much less often the bot wins, in points):
+
+| Rival | Rule | Points | se |
+| --- | --- | --- | --- |
+| La Lotera | 7 scores 0 (usual) | -5.4 | 0.6 |
+| **La Lotera** | **7 scores -7** | -8.2 | 0.7 |
+| La Lotera | 7 scores -10 | -10.1 | 0.8 |
+| La Lotera | 7 scores -14 | -12.2 | 0.9 |
+| La Farmacéutica | `shield: 4` | -8.9 | 0.8 |
+| El Peluquero | `closeDiscount: 5` | -9.0 | 0.8 |
+| El Camarero | `closePenalty: 5` | -10.1 | 0.8 |
+| La Alcaldesa | `maxUnmatchedToClose: 10` | -10.3 | 1.0 |
+| El Abuelo | `maxRoundPoints: 15` | -13.5 | 0.9 |
+| El Abuelo | `maxRoundPoints: 16` | -11.6 | 0.9 |
+| **El Abuelo** | **`maxRoundPoints: 17`** | -10.8 | 0.8 |
+| El Abuelo | `maxRoundPoints: 18` | -9.6 | 0.8 |
+
+El Abuelo had 15 at first, which made him the hardest of them by about 3 points. (The shares of runs won "now", above, were measured with that.)
 
 What was changed after the first measurement, with the owner's agreement:
 

@@ -124,7 +124,8 @@ const DEFAULT_RULES = Object.freeze({
   // The rules below only change in a run (see run.js), where each player can have their own
   figurePoints:        10,    // points an unmatched 10, 11 or 12 costs
   runsWrap:            false, // may a run go on from 12 to 1? (11-12-1-2)
-  freeClosePoints:     null,  // closing on exactly this many unmatched points scores 0 (null = no such number)
+  freeClosePoints:     null,  // closing on exactly this many unmatched points scores freeCloseScore (null = no such number)
+  freeCloseScore:      0,     // ...which is nothing, or even less
   closePenalty:        0,     // extra points for every other player when this player closes
   closeInFirstLap:     false, // may this player close before everyone has played once?
   mayWinWhenOver:      true,  // if everyone goes over the score limit in one round, can this player still win?
@@ -300,12 +301,12 @@ function getCloseInfo(hand, rules) {
   return { ...ev, chinchon, canClose, closerScore, perfect };
 }
 
-// What closing with `points` unmatched points scores: the bonus for none at all, nothing for the
-// number that is free by these rules (if there is one), and otherwise the points themselves.
+// What closing with `points` unmatched points scores: the bonus for none at all, freeCloseScore (usually
+// nothing) for the number that is free by these rules (if there is one), and otherwise the points themselves.
 // Then the closer's discount comes off, if their rules give them one.
 // (Every card costs at least 1 point, so "no points" and "no unmatched cards" are the same.)
 function closingScore(points, rules) {
-  const score = points === 0 ? rules.closeBonus : points === rules.freeClosePoints ? 0 : points;
+  const score = points === 0 ? rules.closeBonus : points === rules.freeClosePoints ? rules.freeCloseScore : points;
   return score - rules.closeDiscount;
 }
 
