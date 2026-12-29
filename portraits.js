@@ -517,7 +517,7 @@ const PORTRAITS = {
     ] },
   },
 
-  // The teacher: a grey beard, gold glasses, tweed, and a pencil behind the ear
+  // The teacher: a grey beard, gold glasses and tweed
   maestro: {
     colours: { bg: "#7fa387", s: "#8a5a3c", d: "#6b412a", h: "#c9c6c0", H: "#efece6", b: "#c9c6c0", c: "#8c6b3f", C: "#6e5230", a: "#2f7a4d", m: "#5e2424" },
     under: { from: 11, rows: [
@@ -535,10 +535,10 @@ const PORTRAITS = {
       "......kkhhHHHhhhkk......",
       ".....khhHHhhhhhhhhk.....",
       "....khhhhhhhhhhhhhhk....",
-      "....khhhhhhhhhhhhhhk.g..",
-      "....khhk........khhkg...",
-      "....khh..........hhg....",
-      ".....h.gggg..gggg.g.....",
+      "....khhhhhhhhhhhhhhk....",
+      "....khhk........khhk....",
+      "....khh..........hhk....",
+      "....kh.gggg..gggg.hk....",
       ".......g..gggg..g.......",
       ".......g..g..g..g.......",
       ".......gggg..gggg.......",
