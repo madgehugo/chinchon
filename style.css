@@ -280,7 +280,7 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #run-offer { display: grid; gap: 10px; }
 /* How strict is La Abuela? One button per level (they look like a setting's, see .segments), and what holds at the chosen one */
 #home-run-levels { display: grid; gap: 10px; justify-items: center; }
-#home-run-levels h3 { margin: 0; font-size: 1rem; }
+#home-run-levels h3 { margin: 0; font-size: 1rem; text-align: center; }
 #level-buttons { margin: 0; }
 #level-rules { list-style: none; margin: 0; padding: 0; text-align: center; font-size: var(--fs-sm); line-height: 1.5; }
 #level-rules li:first-child { font-weight: 700; }        /* (what this level adds) */
@@ -332,6 +332,11 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   #run-faces .portrait { width: 36px; height: 36px; }
   #run-rule { padding: 6px 12px; font-size: var(--fs-sm); line-height: 1.35; }
   #run-confiscated { line-height: 1.3; }
+  #home-run { gap: 8px; }
+  #home-run h2 { font-size: 1.5rem; }
+  #home-run-replaces { padding: 6px 12px; font-size: var(--fs-sm); }
+  /* the rival's rule at the table on one line only (a tap on the name shows all of it) */
+  .seat-more:not(.icons) { max-width: calc(100vw - 142px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 /* The choice of a charm is the fullest screen: on most phones, and in low windows, the charms you own
    are only icons there (a tap still explains them) */
@@ -358,7 +363,33 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   #level-rules li { display: inline; }              /* (one after the other, like a text) */
   #home-run-replaces { padding: 4px 12px; font-size: var(--fs-sm); }
 }
-/* Low windows: the three charms side by side, and La Abuela's picture at the end of a run won stands beside the words. (`display: contents`
+/* The run screen did not fit in the window (fitRunScreen in ui_run.js): only what is needed */
+#run.tight { margin: 6px 0; padding-block: 8px; }
+#run.tight #run-box { gap: 7px; }
+#run.tight :is(.chip-name, #run-charms h3), #run.tight[data-phase="charm"] :is(#run-line, #run-rule-text),
+#run.tight[data-phase="won"] #run-charms { display: none; }
+#run.tight #run-rule { padding: 5px 10px; font-size: .78rem; line-height: 1.3; }
+#run.tight[data-phase="charm"] #run-rule-short { display: block; font-size: .78rem; font-weight: 400; line-height: 1.3; }
+#run.tight #run-offer { gap: 7px; }
+#run.tight #run-offer .charm { padding: 6px 10px; }
+#run.tight #run-offer :is(.charm-text, .charm-pair) { font-size: .75rem; line-height: 1.25; }
+#run.tight #run-confiscated { font-size: var(--fs-sm); line-height: 1.3; }
+@media (max-height: 400px) {
+  #run.tight { margin: 2px 0; padding-block: 6px; }
+  #run.tight #run-box { gap: 4px; }
+  #run.tight h2 { font-size: 1.15rem; line-height: 1.15; }
+  #run.tight #run-chips .charm-chip { min-height: 26px; padding: 0 8px; font-size: .9rem; }
+  #run.tight .home-buttons button { min-height: 36px; padding-block: 4px; }
+  #run.tight #run-portrait .portrait { width: 48px; height: 48px; }
+  #run.tight #run-offer .charm { padding: 4px 8px; }
+  #run.tight #run-offer :is(.charm-text, .charm-pair) { font-size: .7rem; line-height: 1.2; }
+}
+/* Wide enough for the charms side by side */
+@media (min-width: 600px) {
+  #run[data-phase="charm"] #run-box { width: min(860px, 100%); }
+  #run-offer { grid-auto-flow: column; grid-auto-columns: 1fr; }
+}
+/* Low windows: La Abuela's picture at the end of a run won stands beside the words. (`display: contents`
    makes #run-head itself disappear, so that what is in it takes part in the grid.) */
 @media (min-width: 600px) and (max-height: 700px) {
   #run { padding: 10px 16px; }
@@ -366,8 +397,6 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   #run-portrait .portrait { width: 72px; height: 72px; }
   #run-rule { padding: 6px 14px; font-size: var(--fs-sm); line-height: 1.3; }
   #run-chips .charm-chip { min-height: 30px; padding: 2px 8px; font-size: var(--fs-xs); }
-  #run[data-phase="charm"] #run-box { width: min(860px, 100%); }
-  #run-offer { grid-template-columns: repeat(3, 1fr); }
   #run-offer .charm { padding: 8px 10px; }
   #run-offer .charm-text { font-size: .78rem; line-height: 1.3; }
   #run-offer .charm-pair { grid-column: 1 / -1; }
@@ -1639,7 +1668,6 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   #run h2 { line-height: 1.2; }
   #run h3 { margin-bottom: 4px; }
   #run-box > p { font-size: var(--fs-sm); line-height: 1.35; }
-  #run-offer { grid-template-columns: repeat(3, 1fr); }
   #run-offer .charm { grid-template-columns: 26px 1fr; column-gap: 6px; align-content: start; padding: 6px 8px; }
   #run-offer .charm-icon { grid-row: 1; font-size: 20px; }
   #run-offer .charm-name { font-size: var(--fs-sm); }

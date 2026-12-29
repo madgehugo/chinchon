@@ -114,6 +114,12 @@ function measureHome(step) {
   for (const [name, width, height, touch] of SIZES) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' });
     const page = await context.newPage();
+    // WIDE_FONT=1 node tests/browser/layout.js: with a font as wide as those of Android and Linux (as on GitHub's
+    // computers), where everything takes more lines than on a Mac. An init script runs before the page's own.
+    if (process.env.WIDE_FONT) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans", sans-serif');
+      document.documentElement.style.setProperty('--font-serif', '"DejaVu Serif", Georgia, serif');
+    }));
     page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
     await page.goto(GAME_URL);
     // The title screen at its fullest: on a first visit, with a game to continue, and from an online room

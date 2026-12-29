@@ -158,6 +158,7 @@ cd server && npm test                        # online server: whole games, hidde
 * UI changes: run the browser tests and look at the page at about 390px width (no horizontal overflow, cards tappable).
 * `tests/browser/layout.js` checks overlaps and off-screen buttons at 11 screen sizes, both languages, 1-3 CPUs, the tutorial and a run;
   run it alone after a layout change (`node tests/browser/layout.js <dir>` saves pictures of every case).
+  Run it with `WIDE_FONT=1` too: the fonts of Android and of GitHub's computers are wider than a Mac's, so texts take more lines there.
 * The page opens on the title screen: browser tests sit down with `openTable(page)` and reload with `reloadTable(page)` (`tests/browser/helpers.js`).
 * Tests in `tests.js` that move a CPU by hand must clear `state.timer` first, or the leftover timer goes off in the real game seconds later.
 * If you change the HTML ids that the browser tests use (`#close-btn`, `#results`, `#res-next`, `#lang`, ...), update them too.

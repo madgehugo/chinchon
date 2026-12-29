@@ -234,7 +234,17 @@ function renderRun() {
   const go = document.getElementById("run-go");
   go.textContent = texts.go;
   go.disabled = phase === "charm" && runView.picked === null;
+  fitRunScreen();
 }
+
+// How many lines the texts take depends on the font, and that on the device. So if the screen turns out
+// higher than the window, it gets the class "tight" (style.css), which leaves out what you can do without.
+function fitRunScreen() {
+  const screen = document.getElementById("run"), page = document.documentElement;
+  screen.classList.remove("tight");
+  if (!screen.hidden && page.scrollHeight > page.clientHeight) screen.classList.add("tight");      // (reading scrollHeight makes the browser lay out the page now)
+}
+window.addEventListener("resize", fitRunScreen);              // (also when a phone is turned)
 
 // The portrait on the run screen. It is only made anew when it is about something else, because making it
 // starts its animations again and render() is called for any small change.
