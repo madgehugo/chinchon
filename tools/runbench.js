@@ -190,7 +190,7 @@ function runsShard([k, n]) {
       const { won, rounds, finished } = playTable(g);
       if (!finished) { result.unfinished++; break; }
       at.played++; at.won += won; at.rounds += rounds;
-      for (const who of rival.id === g.BOSS ? rival.learned.map(id => `${rival.id}:${id}`) : [rival.id]) {
+      for (const who of rival.id === g.BOSS ? rival.learned.map(({ from }) => `${rival.id}:${from}`) : [rival.id]) {
         const versus = result.rivals[`${table} ${who}`] ??= { played: 0, won: 0 };      // (??= sets it if it is missing)
         versus.played++; versus.won += won;
       }
@@ -205,7 +205,7 @@ function runsShard([k, n]) {
 }
 
 // One table on its own: win it with these charms? (1 or 0; `unfinished`: called if it never ended.) `who`: the
-// `rivals`, which are `strong` and what La Abuela has `learned`, as in state.run; left out, they are drawn as in a real run.
+// `rivals`, which are `strong` and what La Abuela has `learned` and `mastered`, as in state.run; left out, they are drawn as in a real run.
 function winTable(g, { table, charms, seed, who = g.drawRivals(seed, LEVEL) }, unfinished) {
   seedAll(g, seed);
   g.state.run = { ...g.makeRun("bench", seed, LEVEL), ...who, table, phase: "playing", charms: [...charms] };
@@ -228,6 +228,7 @@ function rivalsShard([k, n]) {
       for (const id of table === last ? teachers : ids) {
         const learned = [id, sample(teachers.filter(other => other !== id), 1, rng)[0]];
         const who = { rivals: g.TABLES.map((_, i) => i === last - 1 ? g.BOSS : id), learned,
+                        mastered: learned.filter(from => from in g.STRONGER),       // (the tough ones are always strong when she meets them)
                         strong: g.TABLES[table - 1].stronger && id in g.STRONGER ? [id] : [] };
         cells[id][table - 1].push(winTable(g, { table, charms, seed, who }, () => unfinished++));
       }

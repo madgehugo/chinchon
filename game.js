@@ -966,7 +966,7 @@ function playAhead(ms) {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 12;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 13;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -978,7 +978,8 @@ const SAVE_VERSION = 12;   // bump when the shape of `state` changes: older save
                           //  9: state.outRound, for the final standings;
                           //  10: state.charmsUsed (instead of redrawsUsed), peeking, skipNext and stakes, for more charms;
                           //  11: state.run.rivals and learned, for other rivals in every run;
-                          //  12: state.run.strong, for the tough rivals at the last tables)
+                          //  12: state.run.strong, for the tough rivals at the last tables;
+                          //  13: state.run.mastered, for the stronger rules that La Abuela has learned)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -999,7 +1000,7 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 to 11 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 12 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
@@ -1011,7 +1012,8 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 // Before version 10 the only move that a charm allowed was putting a card back, counted in redrawsUsed.
 // Before version 11 the rivals of a run were always the same (upgradeRun in run.js), and the level of
 // the CPU there was kept under the id of the rival instead of the table.
-// Before version 12 no rival had a stronger version of their rule (upgradeRun too).
+// Before version 12 no rival had a stronger version of their rule, and before version 13 La Abuela learned
+// only the usual versions (upgradeRun too).
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;

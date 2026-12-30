@@ -65,7 +65,7 @@ const ruleTexts = (rules, short = false) =>
   Object.entries(rules).filter(([rule]) => rule !== "freeCloseScore")
     .map(([rule, n]) => t(`rivalRule.${rule}${short ? ".short" : ""}`, { n, score: rules.freeCloseScore ?? DEFAULT_RULES.freeCloseScore }));
 const rivalRules = ({ own, learned }) =>
-  [...ruleTexts(own), ...learned.map(id => t("run.learned", { rival: rivalName(id), rule: ruleTexts(RIVALS[id]).join(" ") }))];
+  [...ruleTexts(own), ...learned.map(({ from, rules }) => t("run.learned", { rival: rivalName(from), rule: ruleTexts(rules).join(" ") }))];
 const shortRules = rival => ruleTexts(rival.rules, true).join(" · ");
 // The same as one text. (style.css keeps the line breaks: white-space)
 const rivalRulesText = rival => rivalRules(rival).join("\n") || t("run.noRule");

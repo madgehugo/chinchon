@@ -686,10 +686,13 @@ function runTestsRun() {
     delete older.seatRules[0].redraws;               // (as if this rule had been added since)
     check(restoreGame(older) && rulesFor(0).redraws === 0, "a rule added after a run was saved gets its default");
     const ten = JSON.parse(save);                    // (a run from before the rivals were shuffled)
-    ten.version = 10; ten.cpuLevels = [null, "primo", null, null]; for (const field of ["rivals", "strong", "learned", "level", "second", "confiscated"]) delete ten.run[field];
+    ten.version = 10; ten.cpuLevels = [null, "primo", null, null]; for (const field of ["rivals", "strong", "learned", "mastered", "level", "second", "confiscated"]) delete ten.run[field];
     check(restoreGame(ten) && currentRival().id === "primo" && run().level === 0 && run().rivals.at(-1) === BOSS && state.cpuLevels[1] === "table1", "a version 10 run keeps its rivals");
     const eleven = JSON.parse(save);                 // (from before some of them had a stronger rule)
-    eleven.version = 11; delete eleven.run.strong;
+    eleven.version = 11; delete eleven.run.strong; delete eleven.run.mastered;
+    const twelve = JSON.parse(save);                 // (from before La Abuela learned the stronger rules)
+    twelve.version = 12; delete twelve.run.mastered;
+    check(restoreGame(twelve) && run().mastered.length === 0 && rivalAt(run(), 6).learned.every(({ from, rules }) => rules === RIVALS[from]), "in a version 12 run La Abuela keeps the usual rules");
     check(restoreGame(eleven) && run().strong.length === 0 && rivalAt(run(), 5).own === RIVALS[run().rivals[4]], "a version 11 run keeps the usual rules");
     restoreGame(JSON.parse(save));
 
@@ -708,7 +711,8 @@ function runTestsRun() {
     check(new Set(run().charms).size === 5, "a charm you own is never offered again");
     check(currentRival().id === BOSS && state.cpuLevels[1] === "table6" && STRATEGIES.table6 === STRATEGIES.planner, "La Abuela sits at the last table");
     check(run().learned.length === 2 && run().learned.every(id => run().rivals.includes(id) &&
-          Object.entries(RIVALS[id]).length > 0 && Object.entries(RIVALS[id]).every(([rule, value]) => rulesFor(1)[rule] === value)),
+          Object.entries(RIVALS[id]).length > 0 &&
+          Object.entries(run().strong.includes(id) ? STRONGER[id] : RIVALS[id]).every(([rule, value]) => rulesFor(1)[rule] === value)),
           "...and plays by the rules of two rivals you beat");
 
     // Who you meet: other people in every run, and always La Abuela at the end
@@ -724,10 +728,15 @@ function runTestsRun() {
     check(Object.entries(STRONGER).every(([id, rules]) => Object.keys(RIVALS[id]).every(rule => rule in rules) && Object.keys(rules).every(rule => rule in DEFAULT_RULES) &&
           JSON.stringify(rules) !== JSON.stringify(RIVALS[id])), "...which is more of their usual one");
     check(drawn.every(d => [3, 4].every(i => { const { id, own, rules } = rivalAt(d, i + 1); return own === STRONGER[id] && Object.keys(own).every(rule => rules[rule] === own[rule]); }) &&
-          rivalAt(d, 1).own === RIVALS[d.rivals[0]] && d.learned.every(id => Object.keys(RIVALS[id]).every(rule => rivalAt(d, 6).rules[rule] === RIVALS[id][rule]))),
-          "...at those tables only: La Abuela learns the usual version");
+          rivalAt(d, 1).own === RIVALS[d.rivals[0]]), "...at those tables only");
+    const lessons = drawn.flatMap(d => rivalAt(d, 6).learned.map(({ from, rules }) => ({ from, rules, all: rivalAt(d, 6).rules, tough: from in STRONGER })));
+    check(lessons.some(l => l.tough) && lessons.some(l => !l.tough) &&
+          lessons.every(l => l.rules === (l.tough ? STRONGER : RIVALS)[l.from] && Object.keys(l.rules).every(rule => l.all[rule] === l.rules[rule])),
+          "La Abuela learns what she saw: the stronger version from the tough ones");
     check(Array.from({ length: 50 }, (_, seed) => drawRivals(seed, LEVELS.length)).every(d => d.second.every((id, i) => id !== d.rivals[i] && groupOf(d.rivals[i]).includes(id))),
           "at level 5 they learn from somebody of their own group");
+    check(rivalAt({ ...drawRivals(1, LEVELS.length), rivals: ["primo", "primo", "primo", "camarero", "abuelo", BOSS], strong: ["camarero", "abuelo"], learned: ["abuelo"], mastered: ["abuelo"],
+                    second: ["cura", "cura", "cura", "abuelo", "camarero"] }, 4).rules.maxRoundPoints === RIVALS.abuelo.maxRoundPoints, "...and always the usual version");
     check(drawn.every(d => d.rivals.length === 6 && new Set(d.rivals).size === 6 && d.rivals[5] === BOSS), "six different rivals, La Abuela the last");
     check(new Set(drawn.map(d => [...d.learned].sort().join())).size > 50, "what she has learned changes from run to run");
     const taught = Object.values(RIVALS).flatMap(rules => Object.keys(rules));

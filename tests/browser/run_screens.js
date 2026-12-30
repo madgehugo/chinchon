@@ -28,7 +28,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   // Who turns up is drawn from a seed. This test wants the same people every time, in an order of its own
   // (`function drawRivals` in run.js is a global, so it can be replaced), and nobody to remember it.
   const sameRivals = () => page.evaluate(() => {
-    drawRivals = (seed, level) => ({ rivals: ['primo', 'vecina', 'camarero', 'cura', 'alcaldesa', 'abuela'], strong: [],
+    drawRivals = (seed, level) => ({ rivals: ['primo', 'vecina', 'camarero', 'cura', 'alcaldesa', 'abuela'], strong: [], mastered: [],
       learned: ['cura', 'camarero', 'alcaldesa'].slice(0, level >= 3 ? 3 : 2), second: level === 5 ? ['taxista', 'cartero', 'cura', 'maestro', 'lotera'] : null });
     // Nor may Peephole turn up: with Second Look it is a pair, and then that works twice per round
     const offered = charmOffer;
@@ -323,6 +323,10 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const { confiscated, charms } = await run();
   check(charms.includes(confiscated) && await seen('run-confiscated') && await page.locator('#run-chips .taken').count() === 1, 'La Abuela confiscates a charm, and says which');
   check((await text('run-rule-text')).split('\n').filter(line => line.startsWith('Like ')).length === 3 && await fits(), '...and has learned three rules');
+  const usualRule = await text('run-rule-text');
+  await page.evaluate(() => { state.run.mastered = ['alcaldesa']; render(); });
+  check((await text('run-rule-text')) !== usualRule && (await text('run-rule-text')).includes('10'), '...the stronger version, from a rival who played by it');
+  await page.evaluate(() => { state.run.mastered = []; render(); });
   await page.screenshot({ path: `${OUT}/run-strict-390.png` });
   await page.click('#run-go');
   check(await page.evaluate(() => [...document.querySelector('#seat-0 .seat-more').textContent.replace(/\u200a|\ufe0f/g, '')].length) === 4, 'four charms at the table');

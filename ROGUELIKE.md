@@ -136,7 +136,7 @@ By tables 4 and 5 you own three or four charms, so the tough rivals play by a st
 | El Camarero | you pay 3 extra points when they close | 5 |
 | La Alcaldesa | may close with up to 9 points | 10 |
 
-Since the tough rivals only sit at those tables, their usual version is what others learn from them: La Abuela, and the other rivals at level 5.
+La Abuela learns what she saw, so what she has from one of them is the stronger version. The other rivals, at level 5, learn the usual one.
 
 **La Abuela** is always at table 6. She learns from the others: she plays by the special rules of two of the five rivals you beat on the way, drawn when the run begins.
 No two rivals change the same rule, so any two go together, which makes 75 different Abuelas (two of the three middling rivals are never in one run). (Before, she always had the rules of El Cura and La Alcaldesa.)
@@ -204,7 +204,14 @@ one as played and lost, after a confirmation.
 * no rival far harder or easier than the others of their group
 
 As the game is now, at level 0 (3000 runs), the bot wins **16.2% of the runs** (se 0.7), inside the aim. A table lasts 4.3 rounds. From
-table 1 to table 6 it wins 84%, 78%, 74%, 68%, 66% and 74% of the tables. (Before the rivals were in groups: 18.4% of the runs, and 82%, 76%, 75%, 74%, 72% and
+table 1 to table 6 it wins 84%, 78%, 74%, 69%, 67% and 71% of the tables.
+
+La Abuela is the last, but not the hardest: by then you have five charms. When she learned only the usual version of every rule, the bot won 74% of its tables against
+her (the same 3000 runs, 16.7% of them won). On 1600 deals of table 6 with random charms, the stronger versions take her from 29.1% of the tables won to 33.1%.
+Tried and not in the game: she always learns from the two at tables 4 and 5. Then the bot wins 64% against her, less than at any other table, and 14.4% of
+the runs, just under the aim; but there would be only 15 different Abuelas.
+
+(Before the rivals were in groups: 18.4% of the runs, and 82%, 76%, 75%, 74%, 72% and
 74% of the tables. Before that, without the pairs: 17.9%. With the same six rivals in every run: 15.8%.)
 
 The levels, with a bot that takes the strongest charm on offer, because fewer charms to choose from make no difference to one that chooses at random (`--prefer`; 1500 runs each, se about 1):
@@ -212,9 +219,10 @@ The levels, with a bot that takes the strongest charm on offer, because fewer ch
 | Level | 0 | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Runs won, before the groups | 30.5% | 23.0% | 19.6% | 18.7% | 16.7% | 14.0% |
-| Runs won now | 27.6% | | | | | 11.5% |
+| Runs won with the groups | 27.6% | | | | | 11.5% |
+| Runs won now | 26.8% | | | | | 10.5% |
 
-Even now this bot wins more often at table 5 (82%) than at table 4 (75%), at level 0: good charms add up faster than the rivals get harder.
+(Now: taking charms in the order of "What the charms are worth", below.) Even now this bot wins more often at table 5 (81%) than at table 4 (75%), at level 0: good charms add up faster than the rivals get harder.
 
 How often the bot beats each rival at each table (`runbench.js 480 --rivals`): 480 deals per rival and table, all rivals on the same shuffles and against
 the same charms. This was measured before the groups, which were made from it, with everybody's usual rule at every table. The last columns say how much easier (+) or harder (-) a rival is than the others, in points, over tables 1 to 5:
@@ -255,7 +263,7 @@ the same charms. This was measured before the groups, which were made from it, w
 | **El Abuelo** | **`maxRoundPoints: 17`** | -10.8 | 0.8 |
 | El Abuelo | `maxRoundPoints: 18` | -9.6 | 0.8 |
 
-El Abuelo had 15 at first, which made him the hardest of them by about 3 points. (The shares of runs won "now", above, were measured with that.)
+El Abuelo had 15 at first, which made him the hardest of them by about 3 points. (The shares of runs won "with the groups", above, were measured with that.)
 
 What was changed after the first measurement, with the owner's agreement:
 

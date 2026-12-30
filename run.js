@@ -119,7 +119,8 @@ const RIVAL_GROUPS = {
 const groupOf = id => Object.values(RIVAL_GROUPS).find(ids => ids.includes(id));      // (the ids of the whole group)
 
 // By the last tables you have a few charms, so the tough rivals play by more of the same there: this takes the
-// place of their entry in RIVALS. Whoever learns from them (La Abuela, or others at level 5) learns the usual version.
+// place of their entry in RIVALS. La Abuela learns what she saw at the table, so from them the stronger version. (Others,
+// at level 5, learn the usual one.)
 const STRONGER = {
   farmaceutica: { shield: 4 },
   lotera:      { freeClosePoints: 7, freeCloseScore: -7 },      // her 7 counts the other way round
@@ -172,6 +173,7 @@ function runRules(charms, theirRules, level = 0) {
      level    how strict La Abuela is: 0 to 5 (LEVELS)
      strong   the ids of those of them who play by the stronger version of their rule (STRONGER)
      learned  the ids of those of them whose special rules La Abuela plays by
+     mastered the ids of those in `learned` from whom she has the stronger version (they were `strong`)
      second   null, or from level 5 on whose special rule each of the five others has learned (five ids)
      table    the table you are at, 1 to 6: rivals[table - 1] is across from you
      phase    "rival"   about to sit down: the cards are dealt, but nobody may play yet
@@ -194,12 +196,14 @@ function runRules(charms, theirRules, level = 0) {
 const RUN_PHASES = ["rival", "playing", "charm", "won", "lost"];
 
 // The rival at a table of this run. Returns
-//   { id, own: their own special rule, learned: the ids of those they have learned another from, rules: all of it }
+//   { id, own: their own special rule, learned: a list of { from: whose rule they have learned, rules: that rule },
+//     rules: all of it }
 // La Abuela has no rule of her own, and hardly anybody else has learned one (only from level 5 on).
 function rivalAt(run, table) {
   const id = run.rivals[table - 1], own = (run.strong.includes(id) ? STRONGER : RIVALS)[id] ?? {};
-  const learned = id === BOSS ? run.learned : run.second ? [run.second[table - 1]] : [];
-  return { id, own, learned, rules: mergeRules([own, ...learned.map(from => RIVALS[from])]) };
+  const teachers = id === BOSS ? run.learned : run.second ? [run.second[table - 1]] : [];
+  const learned = teachers.map(from => ({ from, rules: (id === BOSS && run.mastered.includes(from) ? STRONGER : RIVALS)[from] }));
+  return { id, own, learned, rules: mergeRules([own, ...learned.map(lesson => lesson.rules)]) };
 }
 const currentRival = () => rivalAt(state.run, state.run.table);       // who is across from you
 // Is there still something to play in this run? (`run`: state.run, or the one in a saved game)
@@ -223,7 +227,8 @@ function drawRivals(seed, level = 0) {
   const strong = five.filter((id, i) => TABLES[i].stronger && id in STRONGER);
   const learned = shuffle(five.filter(teaches), rng).slice(0, rulesLearned);
   const teacherFor = pupil => shuffle(groupOf(pupil).filter(id => teaches(id) && id !== pupil), rng)[0];
-  return { rivals: [...five, BOSS], strong, learned, second: rivalsLearn ? five.map(teacherFor) : null };
+  const mastered = learned.filter(id => strong.includes(id));
+  return { rivals: [...five, BOSS], strong, learned, mastered, second: rivalsLearn ? five.map(teacherFor) : null };
 }
 
 // A run at its beginning, as it goes into state.run
@@ -298,11 +303,12 @@ function chooseCharm(id) {
 }
 
 // Before save version 11 every run had the same rivals in the same order, and La Abuela the rules of the
-// same two, and there were no levels. Before version 12 nobody had a stronger rule. A run saved then goes on like that.
+// same two, and there were no levels. Before version 12 nobody had a stronger rule, and before version 13 La Abuela
+// never learned one. A run saved then goes on like that.
 // (upgradeSave in game.js; null when there is no run)
 const upgradeRun = run => run && { ...run,
   rivals: run.rivals ?? ["primo", "vecina", "camarero", "cura", "alcaldesa", BOSS],
-  strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"],
+  strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"], mastered: run.mastered ?? [],
   level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
@@ -314,6 +320,7 @@ function isValidRun(run) {
          Array.isArray(run.rivals) && run.rivals.length === TABLES.length && run.rivals.at(-1) === BOSS &&
          known(run.rivals.slice(0, -1), RIVALS) && known(run.learned, RIVALS) && run.learned.every(id => run.rivals.includes(id)) &&
          known(run.strong, STRONGER) && run.strong.every(id => run.rivals.includes(id)) &&
+         known(run.mastered, STRONGER) && run.mastered.every(id => run.learned.includes(id)) &&
          Number.isInteger(run.level) && run.level >= 0 && run.level <= LEVELS.length &&
          (run.second === null || Array.isArray(run.second) && run.second.length === TABLES.length - 1 && run.second.every(id => Object.hasOwn(RIVALS, id))) &&
          RUN_PHASES.includes(run.phase) && known(run.charms, CHARMS) &&
