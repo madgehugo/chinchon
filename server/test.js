@@ -40,7 +40,8 @@ process.env.CPU_DELAY_MS = "2";
 process.env.RATE_PER_SECOND = "10000";
 process.env.NEXT_ROUND_WAIT_MS = "300";
 process.env.SECOND_MS = "30";             // a turn limit of "30 seconds" lasts 900 ms (see TURN_LIMIT_MS)
-process.env.HEARTBEAT_MS = "100";
+process.env.HEARTBEAT_MS = "500";         // (not much shorter: when the computer is busy, this whole process may stand still for
+                                          // 100 ms, and the server then takes healthy players for lost ones)
 process.env.ROOM_TRIES_PER_MINUTE = "60";
 process.env.ROOMS_PER_ADDRESS = "15";     // (the tests keep about ten rooms going, all from this computer)
 

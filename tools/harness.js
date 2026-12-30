@@ -3,7 +3,7 @@
 /* =========================================================
    tools/harness.js: run the game engine in Node (no browser)
    ---------------------------------------------------------
-   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, tests.js) into a
+   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js) into a
    sandbox and replaces the page with stand-ins (loadEngine). For the tools the
    stand-ins do nothing and the timers are fake (loadGame), so a whole game (CPU
    turns included) plays out instantly; the online server (server/room.js) uses
@@ -18,7 +18,7 @@ const vm = require("vm");
 const { fork } = require("child_process");          // to start worker processes (for --jobs)
 
 const ROOT  = path.join(__dirname, "..");
-const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "run.js", "tests.js"];   // same order as index.html
+const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "run.js"];   // same order as index.html
 
 // Load the engine into a fresh sandbox. `hooks` replaces what the page would do:
 //   setTimeout / clearTimeout  the timers the engine uses for CPU turns
@@ -35,15 +35,15 @@ function loadEngine(hooks) {
 function render() { __hooks.render(); }
 function setStatus(...messages) { state.status = messages; __hooks.status(messages); }
 globalThis.__game = {
-  state, STRATEGIES, FINISH, SMART, PLANNER, CPU_MODES, DEFAULT_RULES, rulesFor, CPU_PAUSE, CACHE_LIMITS, MIN_PLAYERS, MAX_PLAYERS,
+  state, STRATEGIES, FINISH, SMART, PLANNER, CPU_MODES, DEFAULT_RULES, rulesFor, CPU_PAUSE, CACHE_LIMITS,
   setRandom, setDecisionRandom, makeSeededRandom, setDeckSize, deckSize: () => DECK_SIZE,
-  newGame, startRound, nextRound, playAhead, finalStandings, roundCanAdvance, everyoneReady, REACTIONS, humanDraw, humanDiscard, humanCloseWith, humanReenter,
-  drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, setHandOrder, sortedHand, cardKey,
+  newGame, startRound, nextRound, playAhead, roundCanAdvance, REACTIONS, humanReenter,
+  drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
-  awaitingLayoff, layoffTargets, humanLayOff, humanTakeBack, humanLayoffDone, isMeld, cardPoints,
-  mayPlayCharm, CHARM_MOVES, DIG_DEPTH, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
-  CHARMS, PAIRS, LEVELS, pairsIn, strictness, makeRun, charmsInPlay, RIVALS, RIVAL_GROUPS, STRONGER, TABLES, BOSS, RUN_PLAYER_RULES, charmIds, runRules, drawRivals, rivalAt, currentRival, newRun, dealTable, startTable, chooseCharm, charmOffer, runIsOver, isValidRun,
-  playHere, undoStep, goBack, thisMoment, runSelfTests,
+  awaitingLayoff, layoffTargets, isMeld, cardPoints,
+  mayPlayCharm, CHARM_MOVES, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
+  CHARMS, PAIRS, LEVELS, strictness, makeRun, RIVALS, STRONGER, TABLES, BOSS, charmIds, runRules, drawRivals, currentRival, newRun, dealTable, startTable, chooseCharm, runIsOver,
+  playHere, undoStep, goBack, thisMoment,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });
   return sandbox.__game;

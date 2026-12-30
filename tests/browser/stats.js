@@ -143,11 +143,11 @@ const { makeChecker, noCpuClose, cpu1Closes, openTable, reloadTable, reloadFinis
 
   // A record from before several rounds were remembered: its last round is still known
   const migrated = await page.evaluate(() => {
-    const { seenRounds, seenGames, ...old } = stats;
+    const { seen, ...old } = stats;
     localStorage.setItem('chinchon-stats', JSON.stringify({ ...old, lastRound: 'a mark', lastGame: null }));
     return readStats();
   });
-  check(migrated.seenRounds.join() === 'a mark' && migrated.seenGames.length === 0 && migrated.levels.hard.rounds === 3 && !('lastRound' in migrated),
+  check(migrated.seen.rounds.join() === 'a mark' && migrated.seen.games.length === 0 && migrated.levels.hard.rounds === 3 && !('lastRound' in migrated),
         'an older record keeps its numbers and the round it counted last');
   await page.evaluate(() => { state.showResults = false; stats = emptyStats(); saveStats(); });
 

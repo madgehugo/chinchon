@@ -1,7 +1,7 @@
 /* =========================================================
    run_record.js: the record and the achievements of "Abuela Takes No Prisoners"
    ---------------------------------------------------------
-   The same idea as "Your record" (ui.js) and achievements.js, for runs (run.js) instead of Classic
+   The same idea as "Your record" (record.js) and achievements.js, for runs (run.js) instead of Classic
    games. Both are kept in localStorage on this device, each under its own key, apart from each
    other and from the Classic ones: resetting one never touches another.
 
@@ -55,44 +55,43 @@ function wrappedChinchon() {
 /* ---------------------------------------------------------
    What is stored
    --------------------------------------------------------- */
-// What is saved under `key`, over `empty` (so that a missing field gets its starting value)
-function readRunStore(key, empty) {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(key)); } catch (err) { /* none saved */ }
-  return saved && saved.version === RUN_STORE_VERSION ? { ...empty, ...saved } : empty;
+// (readStore and saveStore: record.js.) Each refresh takes in what another tab may have added meanwhile;
+// call it before adding something.
+let runRecord       = emptyRunRecord();
+let runAchievements = emptyRunAchievements();
+function refreshRunRecord() {
+  runRecord = readStore(RUN_RECORD_KEY, emptyRunRecord()) || runRecord;
+  // Whoever won a run before there were levels has earned the first one
+  if (runRecord.wins > 0) runRecord.unlocked = Math.max(runRecord.unlocked, 1);
 }
-function saveRunStore(key, store) {
-  try { localStorage.setItem(key, JSON.stringify(store)); } catch (err) { /* not remembered; fine */ }
+function refreshRunAchievements() {
+  runAchievements = readStore(RUN_ACH_KEY, emptyRunAchievements()) || runAchievements;
 }
-// The record. Whoever won a run before there were levels has earned the first one.
-function readRunRecord(empty) {
-  const record = readRunStore(RUN_RECORD_KEY, empty);
-  if (record.wins > 0) record.unlocked = Math.max(record.unlocked, 1);
-  return record;
-}
-let runRecord       = readRunRecord(emptyRunRecord());
-let runAchievements = readRunStore(RUN_ACH_KEY, emptyRunAchievements());
+refreshRunRecord();
+refreshRunAchievements();
 let runJustUnlocked = [];             // the ids this table unlocked, for the screen that shows them
 
 // Forget one of the two. `seen` stays, so that the run in progress is not counted again, and so do the
 // levels you have opened: a reset should not lock a part of the game.
 function resetRunRecord() {
+  refreshRunRecord();
   const { seen, unlocked, level } = runRecord;
   runRecord = { ...emptyRunRecord(), seen, unlocked, level };
-  saveRunStore(RUN_RECORD_KEY, runRecord);
+  saveStore(RUN_RECORD_KEY, runRecord);
 }
 function resetRunAchievements() {
+  refreshRunAchievements();
   runAchievements = { ...emptyRunAchievements(), seen: runAchievements.seen };
   runJustUnlocked = [];
-  saveRunStore(RUN_ACH_KEY, runAchievements);
+  saveStore(RUN_ACH_KEY, runAchievements);
 }
 
 // The level for your next runs, if you have opened it
 function chooseLevel(level) {
-  runRecord = readRunRecord(runRecord);
+  refreshRunRecord();
   if (level < 0 || level > runRecord.unlocked) return;
   runRecord.level = level;
-  saveRunStore(RUN_RECORD_KEY, runRecord);
+  saveStore(RUN_RECORD_KEY, runRecord);
 }
 
 /* ---------------------------------------------------------
@@ -105,8 +104,7 @@ function runNews(seen, run) {
   let entry = seen.find(e => e.id === run.id);
   if (!entry) {
     entry = { id: run.id, reached: 0, finished: 0, over: false };
-    seen.push(entry);
-    if (seen.length > RUNS_REMEMBERED) seen.shift();          // (drops the first, which is the oldest)
+    remember(seen, entry, RUNS_REMEMBERED);                   // (record.js)
   }
   if (entry.over) return null;                                // counted to the end already
   const news = { reached: null, tableWon: false, runOver: false, runWon: false };
@@ -133,8 +131,7 @@ function recordRun() {
 // Count what is new about `run` in both stores. Returns true if there was anything.
 // `gaveUp`: you ended the run yourself, so the rival at the table has not beaten you.
 function countRun(run, gaveUp = false) {
-  // (read again first: another tab may have counted something)
-  runRecord = readRunRecord(runRecord);
+  refreshRunRecord();
   const news = runNews(runRecord.seen, run);
   if (news) {
     if (news.reached) runRecord.furthest = Math.max(runRecord.furthest, news.reached);
@@ -153,10 +150,10 @@ function countRun(run, gaveUp = false) {
       met[result]++;
       met.last = result;
     }
-    saveRunStore(RUN_RECORD_KEY, runRecord);
+    saveStore(RUN_RECORD_KEY, runRecord);
   }
 
-  runAchievements = readRunStore(RUN_ACH_KEY, runAchievements);
+  refreshRunAchievements();
   const a = runAchievements, achNews = runNews(a.seen, run);
   if (achNews) {
     const newest = run.charms[run.charms.length - 1];         // (chosen just before this table was reached)
@@ -167,7 +164,7 @@ function countRun(run, gaveUp = false) {
       (x.count ? x.count(a) >= x.goal : x.when(achNews)));
     for (const x of earned) a.unlocked[x.id] = new Date().toISOString();
     runJustUnlocked = earned.map(x => x.id);
-    saveRunStore(RUN_ACH_KEY, a);
+    saveStore(RUN_ACH_KEY, a);
   }
   return Boolean(news || achNews);
 }

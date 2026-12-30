@@ -520,12 +520,6 @@ function renderRunRecords() {
     achievementItem(x, a.unlocked[x.id], x.count ? x.count(a) : 0, "runAch")));
 }
 
-// The two Reset buttons ask first, with a bar in the sheet. `name` is the start of their ids.
-function wireRunReset(name, reset) {
-  const bar = document.getElementById(`${name}-confirm`);
-  document.getElementById(`${name}-reset`).addEventListener("click", () => { bar.hidden = false; });
-  document.getElementById(`${name}-no`).addEventListener("click", () => { bar.hidden = true; });
-  document.getElementById(`${name}-yes`).addEventListener("click", () => { bar.hidden = true; reset(); render(); });
-}
-wireRunReset("run-record", () => resetRunRecord());           // (run_record.js, which loads after this file)
-wireRunReset("run-ach", () => resetRunAchievements());
+// The two Reset buttons (wireReset: record.js)
+wireReset("run-record", () => resetRunRecord());           // (run_record.js, which loads after this file)
+wireReset("run-ach", () => resetRunAchievements());

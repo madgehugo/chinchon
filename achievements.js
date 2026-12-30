@@ -1,7 +1,7 @@
 /* =========================================================
    achievements.js: small goals that stay unlocked ("First win", "Beat three friends"...)
    ---------------------------------------------------------
-   Like "Your record" (ui.js), this belongs to the screen, not to the game: it is kept in
+   Like "Your record" (record.js), this belongs to the screen, not to the game: it is kept in
    localStorage on this device and never sent anywhere. render() calls recordAchievements(),
    which looks at `state` when a round or a game has just finished, and renderAchievements(),
    which draws the list in the Scores sheet and the "unlocked" line in the round results.
@@ -57,35 +57,34 @@ const playedOnlyAt = levels => state.levelsUsed.length > 0 && state.levelsUsed.e
    --------------------------------------------------------- */
 // roomWins: games won with friends in the online room `room` (below), so far
 const emptyCounts = () => ({ rounds: 0, wins: 0, streak: 0, perfect: 0, chinchons: 0, roomWins: 0, undos: 0 });
-// unlocked: id -> when (a date as text). seen: the last round and game counted, by where they
-// were played, as a fingerprint of the cards (tableFingerprint in ui.js). Two places, because
+// unlocked: id -> when (a date as text). seen: the last rounds and games counted, by where they
+// were played (emptySeen in record.js). Two places, because
 // your own game waits on this device while you play online: coming back to it, finished, must
 // not count it again.
 const emptyAchievements = () => ({ version: ACH_VERSION, unlocked: {}, counts: emptyCounts(), room: null,
-                                   seen: { local: { round: null, game: null }, online: { round: null, game: null } } });
+                                   seen: { local: emptySeen(), online: emptySeen() } });
 
-// What is in localStorage, or null if there is nothing (or it cannot be used). The empty one
-// goes first in each {...}, so a field that is missing gets its starting value.
+// What is stored, or null if there is nothing (or it cannot be used)
 function readAchievements() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(ACH_STORAGE_KEY)); } catch (err) { /* none saved */ }
-  if (!saved || saved.version !== ACH_VERSION) return null;
-  const empty = emptyAchievements();
-  return { ...empty, ...saved, unlocked: { ...saved.unlocked }, counts: { ...empty.counts, ...saved.counts },
-           seen: { ...empty.seen, ...saved.seen } };
+  const saved = readStore(ACH_STORAGE_KEY, emptyAchievements());                  // (record.js)
+  if (!saved) return null;
+  // One place's `seen`; it used to be one round and one game. (`?.` gives undefined if there is none at all)
+  const seenAt = where => saved.seen?.[where]?.rounds ? saved.seen[where] : seenOnce(saved.seen?.[where]?.round, saved.seen?.[where]?.game);
+  return { ...saved, unlocked: { ...saved.unlocked }, counts: { ...emptyCounts(), ...saved.counts },
+           seen: { local: seenAt("local"), online: seenAt("online") } };
 }
-function saveAchievements() {
-  try { localStorage.setItem(ACH_STORAGE_KEY, JSON.stringify(achievements)); } catch (err) { /* not remembered; fine */ }
-}
+// Before adding something: take in what another tab may have added meanwhile
+function refreshAchievements() { achievements = readAchievements() || achievements; }
+const saveAchievements = () => saveStore(ACH_STORAGE_KEY, achievements);
 
-// The first time: count what the record (`stats` in ui.js) already holds, over all CPU levels
+// The first time: count what the record (`stats` in record.js) already holds, over all CPU levels
 function achievementsFromRecord() {
   const a = emptyAchievements();
   for (const level of Object.values(stats.levels)) {
     for (const key of ["rounds", "wins", "perfect", "chinchons"]) a.counts[key] += level[key];
   }
   a.counts.undos = stats.undos;
-  a.seen.local = { round: stats.seenRounds.at(-1) ?? null, game: stats.seenGames.at(-1) ?? null };   // (at(-1): the last one)
+  a.seen.local = { rounds: [...stats.seen.rounds], games: [...stats.seen.games] };
   return a;
 }
 
@@ -116,7 +115,7 @@ function recordAchievements() {
   const result = state.roundResult;
   // (points are final once the lay-offs are done: state.layoff is null again)
   if (tutorial.active || state.phase !== "roundOver" || !result || state.layoff) return;
-  const mark = tableFingerprint();                            // (ui.js)
+  const mark = tableFingerprint();                            // (record.js)
   if (unlockedEarly.length > 0) {
     announceUnlocked(mark, unlockedEarly);
     unlockedEarly = [];
@@ -124,14 +123,14 @@ function recordAchievements() {
   if (state.run) return;                                      // a run has its own achievements (run_record.js)
   if (state.uncounted) return;                                // Practice mode went back in this game (goBack in game.js)
   const where = online.playing ? "online" : "local";
-  const isNew = what => achievements.seen[where][what] !== mark;
-  if (!isNew("round") && !(state.gameOver && isNew("game"))) return;
+  const isNew = what => !achievements.seen[where][what].includes(mark);
+  if (!isNew("rounds") && !(state.gameOver && isNew("games"))) return;
 
-  achievements = readAchievements() || achievements;          // (another tab may have unlocked something)
-  const finish = describeFinish(result, isNew("round"), state.gameOver && isNew("game"));
-  const seen = achievements.seen[where];
-  seen.round = mark;
-  if (state.gameOver) seen.game = mark;
+  refreshAchievements();                                      // (so what is new is asked again below)
+  const newRound = isNew("rounds"), newGame = state.gameOver && isNew("games");
+  if (newRound) remember(achievements.seen[where].rounds, mark);
+  if (newGame) remember(achievements.seen[where].games, mark);
+  const finish = describeFinish(result, newRound, newGame);
   if (finish) {
     countFinish(finish);
     announceUnlocked(mark, unlockEarned(finish));
@@ -147,7 +146,7 @@ function announceUnlocked(mark, ids) {
 
 // Called after every Undo (takeStepBack in ui.js)
 function recordUndo() {
-  achievements = readAchievements() || achievements;          // (another tab may have unlocked something)
+  refreshAchievements();
   achievements.counts.undos++;
   unlockedEarly.push(...unlockEarned(null));
   saveAchievements();
@@ -241,19 +240,11 @@ function achievementItem(a, when, count, group = "ach") {
 const achDate = when => new Date(when).toLocaleDateString(currentLang === "en" ? "en-GB" : currentLang,
                                                           { day: "numeric", month: "short", year: "numeric" });
 
-// "Reset achievements" asks first, like Reset record
-document.getElementById("ach-reset").addEventListener("click", () => {
-  document.getElementById("ach-confirm").hidden = false;
-});
-document.getElementById("ach-no").addEventListener("click", () => {
-  document.getElementById("ach-confirm").hidden = true;
-});
-document.getElementById("ach-yes").addEventListener("click", () => {
+wireReset("ach", () => {                                       // (record.js)
   // Keep the fingerprints, so the round on the table now is not counted again
+  refreshAchievements();
   achievements = { ...emptyAchievements(), seen: achievements.seen };
   justUnlocked = { mark: null, ids: [] };
   unlockedEarly = [];
   saveAchievements();
-  document.getElementById("ach-confirm").hidden = true;
-  render();
 });

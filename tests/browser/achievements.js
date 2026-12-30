@@ -181,6 +181,16 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFi
   await page.locator('#achievements').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/achievements-en-1280.png` });
 
+  // ---- What was stored when only the last round and game were remembered: they are still known ----
+  const kept = await page.evaluate(() => {
+    const old = { ...achievements, seen: { local: { round: 'r1', game: null }, online: { round: 'r2', game: 'g2' } } };
+    localStorage.setItem('chinchon-achievements', JSON.stringify(old));
+    const { seen, counts } = readAchievements();
+    saveAchievements();
+    return JSON.stringify(seen) + (counts.wins === achievements.counts.wins);
+  });
+  check(kept === '{"local":{"rounds":["r1"],"games":[]},"online":{"rounds":["r2"],"games":["g2"]}}true', 'achievements from before keep their counts and what was counted last');
+
   // ---- Damaged storage does not stop the game ----
   await page.evaluate(() => localStorage.setItem('chinchon-achievements', '{"version":1,"unlocked":5,"counts":null}'));
   await reloadFinished(page);

@@ -41,12 +41,13 @@
        tests.js   self-tests for the rules (results appear in the console)
        sound.js   sound effects, made in code (Web Audio)
        tutorial.js the guided first round (coach, fixed deal, scripted CPU)
-       ui.js      drawing the table, clicks, dragging, startup
+       ui.js      drawing the table, clicks, dragging
+       record.js  your record in the Scores sheet, and what the other records share with it
        portraits.js the faces of the rivals in a run, as pixel art
        ui_feedback.js the feedback sheet (bug reports and ideas, sent through the online server)
        achievements.js the achievements, in the Scores sheet and the round results
        run_record.js the record and achievements of that mode
-       sw.js      offline copy for the installed app (not a <script> below; ui.js registers it)
+       sw.js      offline copy for the installed app (not a <script> below; start.js registers it)
        manifest.webmanifest, icons/   the app's name and icons when installed on a phone
      The scripts share one global scope, so the ORDER below matters:
      each file may use what the files above it define. -->
@@ -828,6 +829,7 @@
 <script src="sound.js"></script>
 <script src="tutorial.js"></script>
 <script src="ui.js"></script>
+<script src="record.js"></script>
 <script src="effects.js"></script>
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>

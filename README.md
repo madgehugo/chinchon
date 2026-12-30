@@ -288,7 +288,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   number by the arrows under the draw pile is how many are left), how many times each player may re-enter after elimination (0, 1, 2 or
   no limit, default 1), how many rounds a game lasts (no limit, 5, 10, 15 or 20) and laying off leftover cards
   (automatic, manual or off; default automatic). Changing any of them starts a new game.
-* Cards show their number of suit symbols (the 4 of swords has four swords), drawn as inline SVG shapes defined once in `ui.js` (`SUIT_SPRITE`) so they look the same on every device.
+* Cards show their number of suit symbols (the 4 of swords has four swords), drawn as inline SVG shapes defined once in `ui.js` (`ICON_SPRITE`) so they look the same on every device.
   Both piles show one or two card edges under the top card, depending on how many cards they hold (never which cards),
   and a round badge with their card count.
 * Game feel: what a CPU draws shows as a short toast near the piles (one at a time, gone before the next turn); after
@@ -321,8 +321,8 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
 * The settings are remembered between visits (`localStorage`, like the language; see `saveSettings` in `ui.js`).
 * **Your record** (in the Scores sheet): games won, rounds, average and best round points by CPU level, and how often
   you closed (with -10, with a Chinchón), over every game against the CPUs on this device. A game in which the level
-  was changed counts for the easiest one it was played at (`recordLevel` in `ui.js`). Online games and the
-  tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see "YOUR RECORD" in `ui.js`), and each
+  was changed counts for the easiest one it was played at (`recordLevel` in `record.js`). Online games and the
+  tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see `record.js`), and each
   round is counted once, even after a reload; Reset record clears it. Under the table it says how many times you have used Undo, in any game (also
   the ones that do not count).
 * **Achievements** (under the record in the Scores sheet, `achievements.js`): 18 goals, such as a first win, a Chinchón,
@@ -400,6 +400,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `sound.js` | Sound effects made in code with the Web Audio API (no audio files); only `ui.js` and `effects.js` call it. |
 | `tutorial.js` | The tutorial: the fixed deal, the scripted CPU (`STRATEGIES.tutorial`), the coach's steps, which moves are allowed, and the first-visit offer. Screen only, like `ui.js`. |
 | `ui.js` | Drawing the table (`render()`), clicks, touch and mouse dragging, the panels, toasts, saving settings and the game. |
+| `record.js` | Your record (the results of your Classic games, by CPU level), and what the three records share: reading and saving a store, remembering what was counted already, the Reset buttons that ask first. |
 | `effects.js` | Card animations, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
@@ -418,7 +419,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -447,7 +448,7 @@ the game also works from `file://`, where browsers block modules.
   A new one needs a rule in `DEFAULT_RULES`, an entry in `CHARMS`, `CHARM_MOVES` and `ACTIONS`, an icon in `ui_run.js` and its texts; its button makes itself.
 * **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `RIVAL_GROUPS` sorts them by how hard they are to beat, and
   `STRONGER` has the version of their rule that the tough ones play by at tables 4 and 5. `drawRivals(seed)` picks who turns up, from the group of each table, who is `strong`,
-  and which two rules La Abuela has learned from them. All of it is kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
+  and which two rules La Abuela has learned from them (`mastered`: those she has in the stronger version). All of it is kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
   `runRecord.rivals` (`run_record.js`) counts the tables won and lost against each and how the last one ended: the gallery and the rivals' memory (`meeting` in `ui_run.js`) come from it.
 * **Pairs and levels.** `PAIRS` in `run.js` holds the rule that two charms change together, and `LEVELS` the restriction that each level adds; `strictness(level)` adds them up.
   `runRules` puts your charms, their pairs and the level into your rules. `runRecord` knows which levels are open (`unlocked`) and which was chosen last (`level`).
