@@ -303,7 +303,7 @@ async function main() {
   check(ana.view.phase === "discard" && ana.view.hands[0].length === 8 && ana.view.currentPlayer === 0,
         "discarding a card you do not hold changes nothing");
   check(key(ana.view.lastDrawn) === drawn && ana.view.drawPile.length === pile && ana.view.hands[0].length === 8 &&
-        ana.view.charmsUsed.every(used => Object.keys(used).length === 0) && !ana.view.skipNext && ana.view.stakes === 1,
+        ana.view.charmsUsed.every(used => Object.keys(used).length === 0) && !ana.view.skipNext && ana.view.stakes === 1 && ana.view.pots.every(n => n === 0),
         "the server refuses the moves of charms");
   check(ana.view.seatRules === null, "...and everybody has the same rules online");
   check(ana.errors.includes("online.err.badMove"), "an unknown move is reported");

@@ -3,7 +3,7 @@
 /* =========================================================
    tools/harness.js: run the game engine in Node (no browser)
    ---------------------------------------------------------
-   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js) into a
+   Loads the game's own files (rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js) into a
    sandbox and replaces the page with stand-ins (loadEngine). For the tools the
    stand-ins do nothing and the timers are fake (loadGame), so a whole game (CPU
    turns included) plays out instantly; the online server (server/room.js) uses
@@ -18,7 +18,7 @@ const vm = require("vm");
 const { fork } = require("child_process");          // to start worker processes (for --jobs)
 
 const ROOT  = path.join(__dirname, "..");
-const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "run.js"];   // same order as index.html
+const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "run.js", "challenges.js"];   // same order as index.html
 
 // Load the engine into a fresh sandbox. `hooks` replaces what the page would do:
 //   setTimeout / clearTimeout  the timers the engine uses for CPU turns
@@ -38,11 +38,12 @@ globalThis.__game = {
   state, STRATEGIES, FINISH, SMART, PLANNER, CPU_MODES, DEFAULT_RULES, rulesFor, CPU_PAUSE, CACHE_LIMITS,
   setRandom, setDecisionRandom, makeSeededRandom, setDeckSize, deckSize: () => DECK_SIZE,
   newGame, startRound, nextRound, playAhead, roundCanAdvance, REACTIONS, humanReenter,
-  drawCard, discardCard, endTurn, closeRound, closedPerfectly, closeOptions, sortedHand, cardKey,
+  drawCard, discardCard, playOn, endTurn, closeRound, closedPerfectly, closeOptions, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, isMeld, cardPoints,
   mayPlayCharm, CHARM_MOVES, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
-  CHARMS, PAIRS, LEVELS, strictness, makeRun, RIVALS, STRONGER, TABLES, BOSS, charmIds, runRules, drawRivals, currentRival, newRun, dealTable, startTable, chooseCharm, runIsOver, scoreSteps, closingScore,
+  CHARMS, PAIRS, LEVELS, strictness, makeRun, RIVALS, STRONGER, TABLES, BOSS, charmIds, runRules, drawRivals, currentRival, newRun, dealTable, startTable, chooseCharm, runIsOver, scoreSteps,
+  STARTING_CHARMS, unlockedCharms, maySpendGrudge, spendGrudge, otherCharms, CHALLENGES, BIG_ROUND, evaluateHand, closingScore,
   playHere, undoStep, goBack, thisMoment,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });
@@ -101,11 +102,12 @@ function registerSpec(g, spec) {
 // Play the current round to the end, every seat (seat 0 included) run by the strategy
 // named in `seat`, as cpuTurn() does in the game. The benchmarks drive the turns
 // themselves, so the CPU timer that endTurn() queues is dropped each time.
-// Two optional hooks, for moves that no strategy knows of (runbench.js):
+// Three optional hooks, for moves that no strategy knows of (runbench.js):
 //   beforeDraw(p)          player p is about to draw. It may return the pile to draw from, or
 //                          "drawn" if it has made p take a card already.
 //   afterDraw(p, source)   player p has drawn from a pile and not yet played on.
-function playTurns(g, seat, { beforeDraw = () => null, afterDraw = () => {} } = {}) {
+//   closesNow(p)           player p is about to close. If it returns false they play on instead.
+function playTurns(g, seat, { beforeDraw = () => null, afterDraw = () => {}, closesNow = () => true } = {}) {
   const s = g.state;
   for (let guard = 0; s.phase !== "roundOver" && guard < 3000; guard++) {
     const p = s.currentPlayer;
@@ -116,9 +118,8 @@ function playTurns(g, seat, { beforeDraw = () => null, afterDraw = () => {} } = 
       afterDraw(p, source);
     }
     const closeIndex = strategy.chooseClose(p);
-    if (closeIndex !== null) { g.closeRound(p, closeIndex); return; }
-    g.discardCard(p, strategy.chooseDiscard(p));
-    g.endTurn();
+    if (closeIndex !== null && closesNow(p)) { g.closeRound(p, closeIndex); return; }
+    g.playOn(p, strategy.chooseDiscard(p));
     g.clearQueue();
   }
 }

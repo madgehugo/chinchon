@@ -253,7 +253,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   with them ended: whoever won gloats, and whoever lost sulks. Between tables a screen shows the next rival and their special rule, the
   choice of a charm (with who is next), or how far you got. Beat La Abuela and she shows how proud she is.
   Some charms are pairs: own both and one of them gets stronger. Winning a run opens the first of five levels, each with one more restriction, and New game then asks for the level. At the table your charms are small icons under your name and the rival's rule is
-  under theirs; a tap on either explains them. Eight of the 20 charms are moves you make yourself, such as looking at the next card. Each has a button where Undo is in
+  under theirs; a tap on either explains them. Eight of the 21 charms are moves you make yourself, such as looking at the next card. Each has a button where Undo is in
   Classic (three or more show as emojis only), greyed out when it cannot be used; `R` is Second Look. A run has no Undo,
   Practice mode, Suggest a move or game settings, and a record, a gallery of the rivals you have beaten, and achievements of its own.
 * A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
@@ -393,6 +393,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `CPU_EXPERIMENTS.md` | Ideas for a stronger CPU that were benchmarked, with their results: what worked and what did not. |
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
 | `run.js` | The mode "Abuela Takes No Prisoners": its rivals and charms, the rules they give each seat, the run from table to table (`state.run`), and the moves that some charms allow (`CHARM_MOVES`). |
+| `challenges.js` | The challenges of that mode, which unlock charms: the list, and the facts about a round and a table that count towards them (`state.run.feats`). |
 | `run_record.js` | The record and the achievements of that mode, apart from the Classic ones. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
@@ -411,7 +412,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
-| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
+| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `waiting.js` (when it pays to wait with the charm The Pot), `runbot.js` (the bot that plays your seat in those two), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
 | `tests/browser/` | Playwright browser tests (the title screen, drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run, its record and its screens, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
@@ -420,7 +421,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -442,11 +443,15 @@ the game also works from `file://`, where browsers block modules.
   in localStorage (`chinchon-run`; Classic keeps `chinchon-game`), so neither can overwrite the other: `saveGame()` picks the
   place, and `loadGame(key)` reads one. `newRun`, `startTable` and `chooseCharm` move it on; they are not `ACTIONS`, because
   the server runs those for anybody who asks. `endGame()` calls `finishTable()`. The three charms on offer follow from the
-  run's `seed` and the table, so a reload cannot change them. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
+  run's `seed` and the table, so a reload cannot change them. They come from `state.run.pool`, the charms that were unlocked when the run began, and a grudge (`spendGrudge()`) replaces them. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
   per run id, even if an older save is played again, and saves the run whenever it counted something.
 * **Charms that are moves** (`CHARM_MOVES` in `run.js`). Each is an action too, refused unless a rule of that player allows it (`peeks: 2`), so
   neither Classic nor the server ever runs one. `playCharm(p, name)` checks, makes the move and counts it in `state.charmsUsed`.
   A new one needs a rule in `DEFAULT_RULES`, an entry in `CHARMS`, `CHARM_MOVES` and `ACTIONS`, an icon in `ui_run.js` and its texts; its button makes itself.
+* **The Pot** (`potStep`, `potMax`). What is in each player's pot is `state.pots`. `playOn(p, index)` in `game.js` is the one way to discard without closing, for
+  people and CPUs alike, and fills it; `scoreSteps` counts it.
+* **Challenges** (`challenges.js`). The id of a challenge is that of its reward. `noteTaken`, `notePassedUp` and `noteRound` are called by the engine and
+  only do something in a run. A challenge done is in `state.run.feats.done`; what it unlocks is a matter for the next run.
 * **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `RIVAL_GROUPS` sorts them by how hard they are to beat, and
   `STRONGER` has the version of their rule that the tough ones play by at tables 4 and 5. `drawRivals(seed)` picks who turns up, from the group of each table, who is `strong`,
   and which two rules La Abuela has learned from them (`mastered`: those she has in the stronger version). All of it is kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
@@ -485,7 +490,7 @@ the game also works from `file://`, where browsers block modules.
   CPU's pending timer. They never touch the page or storage. `saveGame()` / `loadGame()` in `ui.js` keep the JSON in
   `localStorage` and save on `visibilitychange` / `pagehide`. **If you add or rename a field of `state`, bump
   `SAVE_VERSION`**, so an old save is ignored instead of loaded half-right, or teach `upgradeSave()` to fill the field in
-  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, `state.seatRules` and `state.redrawsUsed`, which came with version 8, `state.outRound`, which came with version 9, and `state.charmsUsed`, which replaced `redrawsUsed` in version 10). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
+  (it does so for `state.rules`, which version 5 did not have, `state.uncounted`, which came with version 7, `state.seatRules` and `state.redrawsUsed`, which came with version 8, `state.outRound`, which came with version 9, and `state.charmsUsed`, which replaced `redrawsUsed` in version 10; `upgradeRun` in `run.js` does the same for `state.run`). A new rule in `DEFAULT_RULES` needs neither: an older save gets its default. Cards are compared as objects
   (`state.lastDrawn`, `state.known`), so `restoreGame` re-links those to the card objects in the hands.
 * **Skip to the end.** `playAhead(ms)` in `game.js` lets the CPUs play without their timers for a moment, with `render()` and
   `setStatus()` switched off (`playingAhead`); `skipToEnd()` in `ui.js` calls it again and again, drawing the table in between, so
@@ -577,6 +582,8 @@ node tools/runbench.js 480 --rivals --jobs 8    # ...how often each rival is bea
 node tools/runbench.js 300 --charms --jobs 8    # ...and what each charm is worth, on the same shuffles with and without it
 node tools/runbench.js 160 --pairs --jobs 8     # ...what each pair of charms is worth
 node tools/runbench.js 1500 --level 3 --jobs 8  # ...and any of these at a stricter level (0 to 5)
+node tools/runbench.js 1500 --pool starting --grudge --prefer siesta,umbrella --jobs 8   # ...with the ten charms of a new player, and with grudges
+node tools/waiting.js prepare 1200 --jobs 8 && node tools/waiting.js measure 1300 --jobs 8   # when waiting is right with The Pot (~1 hour)
 node tools/runbench.js 1600 --last planner,finish --jobs 8   # ...and how well each strategy plays as La Abuela, at the last table
 node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at most 2 reshuffles (gamebench: also --rounds, --reentries)
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
@@ -621,8 +628,8 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
 * `stress.js` undoes moves at random in the games with one human, normally or as in Practice mode, also part-way through a CPU's turn,
   and checks that the game is then exactly as it was, with no CPU about to move.
 * `stress.js` plays every fifth game by other rules (`OTHER_RULES` there), to check that nothing assumes the default ones, and
-  another fifth with random charms for every player. It also plays whole runs, with saves and restores at the choice of a charm.
-* `runbench.js` can try out a change to the design without editing `run.js` (`--start`, `--you`, `--rival`, `--prefer`; see the
+  another fifth with random charms for every player. It also plays whole runs, with saves and restores at the choice of a charm, some of the charms unlocked, and grudges to spend in every other run.
+* `runbench.js` can try out a change to the design without editing `run.js` (`--start`, `--you`, `--rival`, `--prefer`, `--pool`, `--pot`; see the
   top of the file). Do not judge a charm by the results of whoever owns it: they have already won tables. `--charms` compares fairly.
   `--seed N` gives other shuffles: use it to check a result on deals it was not chosen on.
 * After changing `ui.js` (or the other screen files) or `style.css`, run the browser tests and check the page at phone width (about 390px), in both

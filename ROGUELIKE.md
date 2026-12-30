@@ -31,7 +31,7 @@ The mode is part of the game for everybody: New game asks which of the two. (It 
 
 ### The charms
 
-There are 20. Twelve change your rules and work by themselves:
+There are 21. Thirteen change your rules and work by themselves:
 
 | Charm | What it does | Rule it changes (`DEFAULT_RULES` in `rules.js`) |
 | --- | --- | --- |
@@ -47,6 +47,7 @@ There are 20. Twelve change your rules and work by themselves:
 | Hands Off | Your rival cannot lay off cards onto your melds. | `takesLayoffs: false` |
 | Head Start | You start every table with -10 points. | `startPoints: -10` |
 | Little Chinchón | 6 cards in a row of one suit are enough for a Chinchón. | `chinchonLength: 6` |
+| The Pot | Each time you could close but play on, 3 points go into the pot, up to 12. They come off your points when you close later, and are added to them when your rival closes. | `potStep: 3`, `potMax: 12` |
 
 Eight are moves you make yourself, with a button each (`CHARM_MOVES` in `run.js`). None can be undone:
 
@@ -182,8 +183,8 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Peephole + The Switcheroo, Sticky Fingers | The card you saw stays on top of the pile: use them in any order before you draw. |
 | Second Look, the last card | Not possible when the pile is empty after your draw: you would get the same card back. |
 
-The order in which a round is scored (`scoreSteps`): the leftover cards; Light Figures; what a clean close or Lucky Seven makes of them; Tip Jar
-for whoever closed, or the bill and then Umbrella for the other; Órdago; El Abuelo's limit.
+The order in which a round is scored (`scoreSteps`): the leftover cards; Light Figures; what a clean close or Lucky Seven makes of them, or the bill for
+who did not close; The Pot; Tip Jar for whoever closed, or Umbrella for the other; Órdago; El Abuelo's limit.
 
 ## The record and the achievements
 
@@ -200,7 +201,7 @@ one as played and lost, after a confirmation.
   * No Help Needed: win a run with Hints off throughout
   * Clean Slate: win a table with a total of 0 or less
   * Full Circle: make a Chinchón that wraps from 12 to 1, using Round Trip
-  * Collector: own each of the 20 charms at least once, over any number of runs
+  * Collector: own each of the 21 charms at least once, over any number of runs
 
 ## Balance
 
@@ -314,7 +315,7 @@ weak charm in them, and Lucky Seven + Tip Jar. The other four are not in the gam
 The rest of this section was measured before the rivals were shuffled.
 
 What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each; se:
-standard error). The bot makes the moves of charms by a few simple rules (`BOT_MOVES` in `runbench.js`):
+standard error). The bot makes the moves of charms by a few simple rules (`BOT_MOVES` in `runbot.js`):
 
 | Charm | Points added | se |
 | --- | --- | --- |
@@ -397,7 +398,7 @@ one rival at a table.
 
 ## The next version: the Pot, Grudge and challenges
 
-Agreed, and being built in four stages. **Only A is built.** B and C are not released before D is ready.
+Agreed, and being built in four stages. **A is released, B is built** (on its branch). B and C are not released before D is ready.
 
 * **A.** The points of a round step by step, the Speed setting, and a pop-up for achievements (in every mode).
 * **B.** The Pot, Grudge and the challenges in the engine, with their balance measured, and no screens.

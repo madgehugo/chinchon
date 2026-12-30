@@ -54,6 +54,26 @@ const { makeChecker, noCpuClose, openTable, reloadTable } = require('./helpers')
   check(await page.isHidden('#undo-btn'), 'no Undo button in a run');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the table fits');
 
+  // ---- The Pot: whatever says what a close scores counts it, and it never leaves the run ----
+  const pots = await page.evaluate(() => {
+    const saved = JSON.stringify(snapshotGame()), view = { ...snapshotGame(), run: null, seatRules: null, status: [], cpuLevels: [null, 'hard'] };
+    const suits = { o: 'oros', c: 'copas', b: 'bastos' };
+    const texts = () => { render(); return document.getElementById('close-btn').textContent + ' ' + document.getElementById('analysis').textContent; };
+    Object.assign(state.seatRules[0], CHARMS.pot);
+    state.hands[0] = ['o1', 'o2', 'o3', 'c5', 'c6', 'c7', 'b2', 'b12'].map(key => ({ suit: suits[key[0]], value: Number(key.slice(1)) }));
+    Object.assign(state, { phase: 'discard', currentPlayer: 0, turns: 4, pots: [6, 0], showHints: true });
+    const eight = texts();
+    // An online game on a server that knows no pots yet sends a view without them
+    delete view.pots;
+    const playing = online.playing;
+    online.playing = true; applyView(view);
+    const left = state.pots.join();
+    online.playing = playing; restoreGame(JSON.parse(saved)); state.showHints = false; resumeTurn();
+    return { eight, left };
+  });
+  check((pots.eight.match(/[-\u2212]4/g) ?? []).length === 2, 'The Pot: the Close button and the Hints panel both say -4: ' + pots.eight);
+  check(pots.left === '0,0', 'no pot goes along into an online game');
+
   // ---- Reload during the table ----
   const held = await handKeys();
   await reloadTable(page);

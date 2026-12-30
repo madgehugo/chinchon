@@ -7,3 +7,6 @@ tools/train/data/
 # ...except the store app's and the server's, which pin exact builds (see "Phone app" and "Online play" in README.md)
 !app/package-lock.json
 !server/package-lock.json
+
+# What tools/waiting.js prepares for itself
+waiting.json

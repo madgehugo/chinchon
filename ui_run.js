@@ -34,7 +34,7 @@ const CHARM_ICONS = {
   luckySeven: "🍀", heavyHand: "✊", earlyBird: "🐦", umbrella: "☂️",
   tipJar: "💰", handsOff: "🔒", headStart: "🏁", littleChinchon: "⭐",
   secondLook: "👀", peephole: "🔍", switcheroo: "🪄", rummage: "🗑️",
-  stickyFingers: "🧤", siesta: "😴", freshHand: "🃏", ordago: "🎲",
+  stickyFingers: "🧤", siesta: "😴", freshHand: "🃏", ordago: "🎲", pot: "🏺",
 };
 
 /* ---------------------------------------------------------
@@ -42,8 +42,8 @@ const CHARM_ICONS = {
    --------------------------------------------------------- */
 const rivalName = id => t(`rival.${id}`);
 const charmName = id => t(`charm.${id}.name`);
-// Its text, with the number from the rule it changes (each charm changes one: CHARMS in run.js)
-const charmText = id => t(`charm.${id}.text`, { n: Object.values(CHARMS[id])[0], depth: DIG_DEPTH });
+// Its text, with the number from the rule it changes (each charm changes one, only The Pot two: CHARMS in run.js)
+const charmText = id => t(`charm.${id}.text`, { n: Object.values(CHARMS[id])[0], most: CHARMS[id].potMax, depth: DIG_DEPTH });
 
 const PAIR_ICON = "🔗";
 // What a pair of charms does, with the number from its rule (PAIRS in run.js)

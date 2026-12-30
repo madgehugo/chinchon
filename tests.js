@@ -13,7 +13,7 @@
 function runSelfTests() {
   const originalDeck = DECK_SIZE;
   setDeckSize(40);                                // the tests below assume the 40-card deck
-  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRun(); runTestsStandings(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
+  try { runTests40(); runTests48(); runTestsAI(); runTestsRules(); runTestsCharms(); runTestsRunTable(); runTestsRun(); runTestsChallenges(); runTestsStandings(); runTestsRoundDetail(); runTestsUndo(); runTestsI18n(); }
   finally { setDeckSize(originalDeck); }          // always restore the player's choice
 }
 
@@ -369,6 +369,196 @@ function runTestsCharms() {
   done();
 }
 
+// Grudges, the pool of charms, and the challenges (run.js and challenges.js)
+function runTestsChallenges() {
+  const { check, done } = makeChecker("challenge");
+  const saved = { ...state }, savedRender = render, savedSetStatus = setStatus;
+  render = () => {};                                 // (as in runTestsUndo)
+  setStatus = (...messages) => { state.status = messages; };
+  try {
+    const suitOf = Object.fromEntries(SUITS.map(suit => [suit[0], suit]));
+    const cards = keys => keys.split(" ").map(key => ({ suit: suitOf[key[0]], value: Number(key.slice(1)) }));
+    const run = () => state.run, feats = () => state.run.feats;
+    const sorted = list => [...list].sort().join();
+
+    // ---- What a run may offer ----
+    const rewards = Object.keys(CHALLENGES).filter(id => id !== "grudge");
+    check(sorted([...STARTING_CHARMS, ...rewards]) === sorted(charmIds()) && charmIds().length === 21, "every charm is there from the start or the reward of one challenge");
+    check(STARTING_CHARMS.length === 10 && unlockedCharms([]).length === 10 && unlockedCharms(["pot", "grudge"]).length === 11, "ten to begin with, and more with each challenge");
+    const hands = (yours, theirs, turns = 4) => {
+      state.hands = [cards(yours), cards(theirs)]; state.known = [[], []];
+      const held = new Set(state.hands.flat().map(cardKey)), rest = createDeck().filter(card => !held.has(cardKey(card)));
+      state.discardPile = [rest.pop()]; state.drawPile = rest;
+      state.turns = turns; state.currentPlayer = 0; state.phase = "discard";
+    };
+    // The whole run with this pool, taking the first charm on offer; `eachOffer()` is called at every choice
+    const winTable = () => { startTable(); state.totals = [-200, 200]; endRoundStalemate(); clearTimeout(state.timer); };
+    const playRun = (seed, options, eachOffer) => {
+      newRun(seed, 0, options);
+      while (run().table < TABLES.length) { winTable(); eachOffer(run()); chooseCharm(run().offer[0]); }
+    };
+    const pool = unlockedCharms(["siesta"]);
+    playRun(5, { pool }, r => check(r.offer.length === 3 && r.offer.every(id => pool.includes(id)), "only charms of the pool are on offer"));
+    const offers = options => { const seen = []; playRun(77, options, r => seen.push(r.offer.join())); return seen.join(" "); };
+    check(offers({ pool }) === offers({ pool: [...pool].reverse() }) && offers({ pool }) !== offers({}), "the offers follow from the seed and from which charms are in the pool");
+    check(offers({ pool }) === offers({ pool, grudge: true }), "...and grudges that you do not spend change nothing");
+
+    // ---- Grudges ----
+    const bigRound = points => { startTable(); state.totals = [-100, 0]; hands(points, "o3 c12 e5 b6 c2 e7 b11"); endRoundStalemate(); clearTimeout(state.timer); };
+    newRun(5, 0, { grudge: true });
+    bigRound("o2 o4 c3 c5 e1 e3 b4");
+    check(run().grudges === 1 && state.roundPoints[0] === 22, "20 points or more in a round earn a grudge");
+    bigRound("o1 o2 o4 c1 e2 e4 b5");
+    check(run().grudges === 1, "...but not 19");
+    bigRound("o10 c10 e1 e2 e4 b2 b4"); bigRound("o10 c10 e1 e2 e4 b2 b4");
+    check(run().grudges === 2, "...and you hold at most two");
+    state.totals = [-200, 200]; endRoundStalemate();
+    const first = [...run().offer];
+    check(run().phase === "charm" && run().grudges === 2 && maySpendGrudge(run()) && spendGrudge(), "you keep them, and may spend one at the choice of a charm");
+    const second = [...run().offer];
+    check(run().grudges === 1 && second.length === 3 && second.every(id => !first.includes(id)) && new Set(second).size === 3, "...for charms you were not just shown");
+    const save = JSON.stringify(snapshotGame());
+    check(restoreGame(JSON.parse(save)) && run().offer.join() === second.join() && run().grudges === 1 && run().rerolls === 1, "a reload brings back the new offer and the grudges you have left");
+    spendGrudge();
+    const third = run().offer.join();
+    check(!spendGrudge() && run().grudges === 0 && run().offer.join() === third, "no grudge left: nothing happens");
+    restoreGame(JSON.parse(save)); spendGrudge();
+    check(run().offer.join() === third, "...and the next offer follows from the seed too");
+    chooseCharm(run().offer[0]);
+    check(run().phase === "rival" && !spendGrudge(), "not after the choice");
+    newRun(5);
+    bigRound("o10 c10 e1 e2 e4 b2 b4"); winTable();
+    check(run().grudges === null && !maySpendGrudge(run()) && !spendGrudge(), "a run without grudges never has one");
+    newRun(5, 0, { pool: ["openDoor", "umbrella", "luckySeven", "peephole", "rummage"], grudge: true });
+    winTable(); run().grudges = 1;
+    check(!maySpendGrudge(run()) && !spendGrudge() && run().grudges === 1, "not with too few other charms left");
+
+    // ---- Saved games ----
+    newRun(5, 0, { pool: FIRST_CHARMS, grudge: true }); winTable(); chooseCharm(run().offer[0]); startTable();
+    const good = JSON.stringify(snapshotGame());
+    const broken = change => { const copy = JSON.parse(good); change(copy.run); return !restoreGame(copy); };
+    check(broken(r => { r.pool = ["nonsense"]; }) && broken(r => { r.pool = []; }) && broken(r => { r.grudges = 3; }) && broken(r => { r.rerolls = -1; }) &&
+          broken(r => { r.feats = {}; }) && broken(r => { r.feats.done = ["nonsense"]; }) && broken(r => { delete r.feats.table.clean; }) && broken(r => { r.feats.round = null; }) &&
+          broken(r => { r.feats.round.taken = null; }) && !broken(() => {}), "a run with a damaged pool, grudges or feats is not continued");
+    const spoilt = change => { const copy = JSON.parse(good); change(copy); return !restoreGame(copy); };
+    check(spoilt(s => { s.pots = ["x", 0]; }) && spoilt(s => { s.pots = [0]; }), "...nor a game with damaged pots");
+    newRun(5);
+    const fresh = JSON.stringify(snapshotGame()), withPool = pool => { const copy = JSON.parse(fresh); copy.run.pool = pool; return restoreGame(copy); };
+    check(!withPool([]) && !withPool(["openDoor", "umbrella"]) && withPool(unlockedCharms([])), "...nor a run with too few charms to offer");
+    const old = JSON.parse(good);
+    old.version = 14; delete old.pots; old.totals = [42, 0];
+    for (const field of ["pool", "grudges", "rerolls", "feats"]) delete old.run[field];
+    for (const rules of old.seatRules) { delete rules.potStep; delete rules.potMax; }
+    check(restoreGame(old) && run().charms.length === 1 && run().pool.length === 20 && !run().pool.includes("pot") && run().grudges === null && state.pots.join() === "0,0" && rulesFor(0).potStep === 0,
+          "a version 14 run keeps its charms, goes on with the 20 of then, and has no grudges");
+    check(feats().table.highest === 42, "...and the total you had counts for Órdago's challenge");
+    state.totals = [-200, 200]; endRoundStalemate();
+    check(run().offer.length === 3 && !run().offer.includes("pot"), "...and is never offered the Pot");
+
+    // ---- The challenges ----
+    // Sit at a table of a run with these charms and hands. You hold 8 cards, or 7 if it is not your move.
+    const table = (yours, theirs = "o10 c11 e10 b3 c2 e5 b7", { charms = [], turns = 4 } = {}) => {
+      newRun(5); startTable(); clearTimeout(state.timer);
+      run().charms = charms; state.seatRules = runRules(charms, {});
+      hands(yours, theirs, turns);
+    };
+    const close = (p = 0) => { state.currentPlayer = p; closeRound(p, state.hands[p].length - 1); clearTimeout(state.timer); };
+    const isDone = id => feats().done.includes(id);
+    // Close with these cards (the last one goes): which challenges does that do? Late enough not to surprise anybody.
+    const closing = (yours, options) => { table(yours, undefined, options); close(); return sorted(feats().done); };
+
+    check(closing("o1 o2 o3 c5 c6 c7 e2 b12") === "", "an ordinary close does no challenge");
+    check(closing("o1 o2 o3 c5 c6 c7 e2 b12", { turns: 2 }) === "siesta" && closing("o1 o2 o3 c5 c6 c7 e2 b12", { turns: 4 }) === "", "Siesta: close before the rival's second turn");
+    table("o1 o2 o3 c5 c6 c7 e2 b12", undefined, { turns: 3 }); state.startPlayer = 1; close();
+    check(!isDone("siesta"), "...when they began, that turn comes sooner");
+    table("o1 o2 o3 c5 c6 c7 e2 b12", undefined, { turns: 1 }); state.startPlayer = 1; state.seatRules[0].closeInFirstLap = true; close();
+    check(isDone("siesta"), "...after their first turn it is still in time");
+    table("o1 o2 o3 c5 c6 c7 e2 b12", undefined, { turns: 4, charms: ["siesta"] }); state.charmsUsed[0].siesta = 1; close();
+    check(isDone("siesta"), "...and a turn they slept through is none");
+    table("o1 o2 o3 c5 c6 c7 e2 b12", undefined, { turns: 4, charms: ["siesta"] }); state.charmsUsed[0].siesta = 1; state.skipNext = true; close();
+    check(!isDone("siesta"), "...unless they have not slept yet");
+    check(closing("o5 c5 e5 b5 o1 o2 o3 b12") === "handsOff,headStart" && closing("o5 c5 e5 o1 o2 o3 e2 b12") === "", "Hands Off: a group of four");
+    check(closing("o1 o2 o3 o4 o5 c2 e1 b12") === "littleChinchon" && closing("o1 o2 o3 o4 c5 c6 c7 b12") === "headStart", "Little Chinchón: five in a row, not four");
+    check(closing("o4 o5 o6 o7 o10 c4 e4 b12").includes("littleChinchon"), "...however the game splits them");
+    check(closing("o1 o2 o3 c12 e12 b12 c4 b7") === "roundTrip" && closing("o1 c5 c6 c7 e12 b12 o12 b7") === "", "Round Trip: a 1 and a 12 that both belong to something");
+    check(closing("o10 o11 o12 c10 c11 c12 e1 b7") === "lightFigures" && closing("o10 o11 o12 c10 e10 b10 e1 b7").includes("lightFigures") &&
+          closing("o10 o11 o12 c2 c3 c4 e1 b7") === "", "Light Figures: six figures");
+    check(closing("o1 o2 o3 o4 o5 o6 o7 b12").includes("littleChinchon") && state.winner === 0, "a Chinchón is a close too");
+    table("o1 o2 o3 c5 c6 c7 e2", "e4 e5 e6 b1 b2 b3 c1 b11"); close(1);
+    check(feats().done.length === 0, "the rival's close does nothing for you");
+    table("o10 c10 e1 b2 b4 c6 o6", "o1 o2 o3 o4 o5 e7 e11 b12"); state.seatRules[1].chinchonLength = 5; run().grudges = 0; close(1);
+    check(state.winner === 1 && run().grudges === 0 && feats().table.worst === 0, "the rival's Chinchón costs you no points, so it earns no grudge");
+
+    // Taken from the discard pile, in whatever way, and in a group or run at the end
+    table("o1 o2 o3 c5 c6 c7 e2 b12"); ["o1", "o2", "e2"].forEach(key => { const card = state.hands[0].find(c => cardKey(c) === key); state.known[0].push(card); noteTaken(0, card); }); close();
+    check(!isDone("stickyFingers"), "Sticky Fingers: loose cards do not count");
+    table("o1 o2 o3 c5 c6 c7 e2 b12"); ["o1", "o2", "c6"].forEach(key => { const card = state.hands[0].find(c => cardKey(c) === key); state.known[0].push(card); noteTaken(0, card); });
+    noteTaken(1, state.hands[1][0]); close();
+    check(isDone("stickyFingers") && feats().round.taken.length === 3, "...three in your runs do");
+    table("o1 o2 o3 c5 c6 c7 e2 b12"); state.known[0] = state.hands[0].slice(0, 3); close();
+    check(!isDone("stickyFingers"), "...and a card you stole did not come from the pile");
+    table("o1 o2 o3 c5 c6 c7 e2", undefined, { charms: ["rummage", "switcheroo"] }); state.phase = "draw"; state.discardPile.push(...state.drawPile.splice(0, 3));
+    const [under, top] = state.discardPile.slice(-2).map(cardKey);
+    playCharm(0, "swap", "e2");
+    playCharm(0, "dig", under);
+    check(feats().round.taken.join() === `${top},${under}`, "...with The Switcheroo and Rummage too");
+
+    // Take a card from the pile, throw it away, and steal it back from the rival: then it is a stolen card
+    table("o1 o2 o3 c5 c6 c7 e2", undefined, { charms: ["stickyFingers"] }); state.phase = "draw";
+    state.hands[1] = cards("o4"); state.drawPile = state.drawPile.filter(card => cardKey(card) !== "o4").concat(cards("o10 c11 e10 b3 c2 e5 b7").filter(card => !state.drawPile.some(c => cardKey(c) === cardKey(card)) && cardKey(state.discardPile[0]) !== cardKey(card)));
+    feats().round.taken = ["o4", "o1", "o2"]; state.known[0] = state.hands[0].slice(0, 2);
+    playCharm(0, "steal", "e2");
+    state.hands[0].push({ suit: "bastos", value: 12 }); state.phase = "discard"; close();
+    check(!isDone("stickyFingers") && state.roundDetail[0].melds.some(m => m.cards.some(card => cardKey(card) === "o4")), "...also if you had once taken that card from the pile");
+
+    // Waiting for a better close
+    const pass = () => { playOn(0, state.hands[0].length - 1); clearTimeout(state.timer); };
+    table("o1 o2 o3 c5 c6 c7 e5 b12"); pass();
+    check(feats().round.passed === 5, "a close you pass up is remembered by its loose points");
+    hands("o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e6 b7", 6); pass();
+    check(feats().round.passed === 2, "...the best one of the round");
+    hands("o1 o2 o3 c5 c6 c7 e4 b12", "o10 c11 e10 b3 c2 e6 b7", 8); close();
+    check(!isDone("pot"), "better than one of them is not enough");
+    table("o1 o2 o3 c5 c6 c7 e5 b12"); pass();
+    hands("o1 o2 o3 c5 c6 c7 e4 b12", "o10 c11 e10 b3 c2 e6 b7", 6); close();
+    check(isDone("pot"), "The Pot: pass up a close and do better later");
+    table("o1 o2 o3 c5 c6 c7 e5 b12"); pass(); endRoundStalemate(); nextRound(); clearTimeout(state.timer);
+    check(feats().round.passed === null, "...in the same round");
+
+    // Over a whole table. (Your total starts low, so that the table goes on)
+    table("o1 o2 o3 o4 c5 c6 c7 b12"); state.totals = [0, -100]; close();
+    check(feats().table.clean === 1 && !isDone("cleanSweep") && isDone("headStart"), "Head Start: -10 after the first round");
+    nextRound(); clearTimeout(state.timer); hands("e1 e2 e3 e4 c5 c6 c7 b12", "o10 c11 e10 b3 c2 e5 b7"); close();
+    check(isDone("cleanSweep") && !isDone("tipJar"), "Clean Sweep: two clean closes at one table");
+    nextRound(); clearTimeout(state.timer); hands("e1 e2 e3 c5 c6 c7 c3 b12", "o10 c11 e10 b3 c2 e5 b7"); close();
+    check(isDone("tipJar"), "Tip Jar: three closes with 3 points or fewer");
+    state.totals = [0, 200]; nextRound(); clearTimeout(state.timer);
+    table("o1 o2 o3 c5 c6 c7 e5 b12"); state.totals = [0, -100]; close(); nextRound(); clearTimeout(state.timer);
+    hands("e1 e2 e3 e4 c5 c6 c7 b12", "o10 c11 e10 b3 c2 e5 b7"); close();
+    check(state.totals[0] === -5 && !isDone("headStart"), "Head Start: only after the first round");
+    table("o1 o2 o3 c5 c6 c7 e2 b12"); state.totals = [40, 20]; close();
+    check(state.winner === 0 && isDone("ordago") && !isDone("grudge"), "Órdago: win a table from 40 or more");
+    table("o1 o2 o3 c5 c6 c7 e2 b12"); state.totals = [30, 20]; close();
+    check(state.winner === 0 && !isDone("ordago"), "...not from 32");
+    table("o10 c10 e1 b2 b4 c6 o6"); state.totals = [0, 0]; endRoundStalemate();
+    check(feats().table.worst === 39 && !isDone("grudge"), "a terrible round is remembered");
+    nextRound(); clearTimeout(state.timer); hands("o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7"); close();
+    check(state.winner === 0 && isDone("grudge") && run().grudges === null, "Grudge: ...and win the table all the same, also in a run without grudges");
+    chooseCharm(run().offer[0]);
+    check(sorted(feats().done).includes("grudge") && feats().table.worst === 0 && run().pool.length === 21, "the next table starts afresh, and what you did stays done");
+    const kept = JSON.stringify(snapshotGame());
+    check(restoreGame(JSON.parse(kept)) && JSON.stringify(snapshotGame()) === kept, "all of it is saved with the run");
+    newRun(5); startTable(); run().phase = "lost"; state.totals = [60, 0]; endRoundStalemate();
+    check(feats().table.highest === 0, "nothing counts in a run you have given up");
+  } finally {
+    clearTimeout(state.timer);
+    forgetMoves();
+    render = savedRender; setStatus = savedSetStatus;
+    Object.assign(state, saved);
+  }
+  done();
+}
+
 // The final ranking (finalStandings in game.js)
 function runTestsStandings() {
   const { check, done } = makeChecker("standings");
@@ -595,6 +785,57 @@ function runTestsRunTable() {
     check(isSingleSuitRun(cards("o1 o2 o3 o4 o5 o6 c12"), rulesFor(0)) && !isSingleSuitRun(cards("o1 o2 o3 o4 o5 c6 c12"), rulesFor(0)), "...and a strategy sees it too");
     check(!isChinchon(state.hands[0], rulesFor(1)), "...but not for the rival");
     check(isChinchon(cards("o10 o11 o12 o1 o2 o3 c5"), runRules(["littleChinchon", "roundTrip"], RIVALS.primo)[0]), "...also round the corner, with Round Trip");
+
+    // ---- The Pot ----
+    // With these 8 cards you may close by throwing the last one, the 12; the rival's come to 48 points
+    const waiting = (charms, rival = "primo", yours = "o1 o2 o3 c5 c6 c7 e5 b12") => table(["pot", ...charms], rival, yours, "o10 c11 e10 b3 c2 e6 b7");
+    waiting([]);
+    playOn(0, 7); clearTimeout(state.timer);
+    check(state.pots.join() === "3,0" && state.currentPlayer === 1, "The Pot: playing on when you could close puts 3 in it");
+    waiting([]); state.turns = 1;
+    playOn(0, 7); clearTimeout(state.timer);
+    check(state.pots.join() === "0,0", "...but not in the first lap, when you could not");
+    table(["pot"], "primo", "o1 o2 c5 c6 e5 b12 b11 e7", "o10 c11 e10 b3 c2 e6 b7");
+    playOn(0, 7); clearTimeout(state.timer);
+    check(state.pots.join() === "0,0", "...nor with a hand that may not close");
+    waiting([]); state.pots = [12, 0];
+    playOn(0, 7); clearTimeout(state.timer);
+    check(state.pots[0] === 12, "...and never more than 12");
+    table([], "primo", "o1 o2 o3 c5 c6 c7 e5 b12", "o10 c11 e10 b3 c2 e6 b7");
+    playOn(0, 7); clearTimeout(state.timer);
+    check(state.pots.join() === "0,0", "without the charm there is no pot");
+    waiting(["switcheroo"]);
+    state.hands[0].pop(); state.drawPile.unshift(cards("b12")[0]); state.phase = "draw";
+    playCharm(0, "swap", "e5");
+    check(state.charmsUsed[0].swap === 1 && state.pots[0] === 0, "The Switcheroo adds nothing: only your discard does");
+    // What it does to the points, by who closes. The order: after the bill, before Tip Jar and Umbrella, and doubled by Órdago
+    const withPot = (pot, stakes = 1) => { state.pots = [pot, 0]; state.stakes = stakes; };
+    waiting(["tipJar"]); withPot(9);
+    check(closeOptions(0).find(o => o.index === 7).info.closerScore === -9, "the Close button counts the pot");
+    close(0);
+    check(story(0) === "cards 5 5, potStep -9 -4, closeDiscount -5 -9" && did(1, "potStep") === 0, "close, and the pot comes off: 5 - 9 - 5");
+    waiting([]); withPot(12, 2); close(0);
+    check(scored() === "-14,96", "Órdago doubles it: (5 - 12) x 2");
+    waiting(["luckySeven"], "primo", "o1 o2 o3 c4 c5 c6 e7 b12"); withPot(12); close(0);
+    check(scored().startsWith("-12,"), "closing on 7 with a full pot");
+    waiting(["cleanSweep"], "primo", "o1 o2 o3 o4 c5 c6 c7 b12"); withPot(12); close(0);
+    check(scored().startsWith("-37,"), "a clean close with a full pot");
+    const rivalCloses = (charms, rival, pot, stakes, yours = "o1 o2 o3 c5 c6 c7 e2") => {
+      table(["pot", ...charms], rival, yours, "e4 e5 e6 b1 b2 b3 c1 b11"); withPot(pot, stakes); close(1);
+    };
+    rivalCloses(["umbrella"], "primo", 12, 1);
+    check(story(0) === "cards 2 2, potStep 12 14, shield -3 11", "the rival closes, and it is added: 2 + 12 - 3");
+    rivalCloses([], "primo", 12, 2, "o1 o2 o3 c5 c6 c7 b7");
+    check(state.roundDetail[0].points === 2 * (7 + 12), "...and doubled");
+    rivalCloses(["umbrella"], "camarero", 6, 1);
+    check(story(0) === "cards 2 2, closePenalty 3 5, potStep 6 11, shield -3 8", "...after the bill");
+    waiting([], "primo", "o1 o2 o3 c5 c6 c7 e5"); withPot(12); endRoundStalemate();
+    check(scored() === "5,48" && did(0, "potStep") === 0, "nobody closes: the pot is lost");
+    check(state.pots[0] === 12, "...(it is still there while the results show)");
+    nextRound(); clearTimeout(state.timer);
+    check(state.pots.join() === "0,0", "...and a new round starts without one");
+    waiting([], "primo", "o1 o2 o3 o4 o5 o6 o7 b12"); withPot(12); close(0);
+    check(state.gameOver && state.winner === 0 && state.totals[0] === 0, "after a Chinchón it does not matter");
 
     // ---- The other charms that are moves ----
     const mine = "o1 c2 e4 b6 o7 c10 e12", theirs = "o2 c4 e6 b7 o10 c11 b12";
@@ -881,6 +1122,18 @@ function runTestsUndo() {
     discard(0);
     cpuTurn();
     check(state.phase === "discard" && !undo(false), "not once a CPU has drawn");
+
+    // Every field that a turn changes goes back, also the pot. (There is no Undo in a run, so rules per seat without a run)
+    start();
+    state.seatRules = runRules(["pot"], {});
+    const suitOf = { o: "oros", c: "copas", b: "bastos" };
+    state.hands[0] = ["o1", "o2", "o3", "c5", "c6", "c7", "b2", "b1"].map(key => ({ suit: suitOf[key[0]], value: Number(key.slice(1)) }));
+    const others = createDeck().filter(card => !state.hands[0].some(c => cardKey(c) === cardKey(card)));
+    [state.hands[1], state.discardPile, state.drawPile] = [others.slice(0, 7), others.slice(7, 8), others.slice(8)];
+    state.phase = "discard"; state.turns = 4;
+    discard(7);
+    check(state.pots.join() === "3,0" && undo(false) && state.pots.join() === "0,0", "undo a discard and the pot goes back too");
+    state.seatRules = null;
 
     // Taking the top discard can be undone until you discard
     start();

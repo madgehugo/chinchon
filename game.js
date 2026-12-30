@@ -57,6 +57,7 @@ const state = {
   peeking: false,    // is the top card of the draw pile face up for the player whose turn it is?
   skipNext: false,   // does the next player miss their turn?
   stakes: 1,         // what the points of this round are multiplied by
+  pots: [0, 0, 0, 0], // what is in each player's pot (the charm The Pot): it grows in playOn and counts in scoreSteps
   closing: false,    // true while you are choosing which card to close with
   lastDrawn: null,   // the card you drew this turn (your hand marks it until you discard)
   sortMode: "number",// how the Sort button orders your hand: "number" or "suit"
@@ -203,6 +204,8 @@ function startRound(deck) {
   state.charmsUsed = Array.from({ length: state.numPlayers }, () => ({}));
   state.peeking = state.skipNext = false;
   state.stakes = 1;
+  state.pots = Array(state.numPlayers).fill(0);
+  if (state.run) state.run.feats.round = noRoundFeats();        // (challenges.js)
   state.lastDrawn = null;
   state.known = Array.from({ length: state.numPlayers }, () => []);
   state.currentPlayer = state.inGame[state.startPlayer]
@@ -290,6 +293,7 @@ function countPoints(d, closer) {
     closed: d.p === closer,
     closerRules: closer === null || d.p === closer ? null : rulesFor(closer),
     stakes: state.stakes,
+    pot: state.pots[d.p],
   });
   d.points = steps[steps.length - 1].total;
   if (state.seatRules) d.steps = steps;
@@ -312,6 +316,7 @@ function drawCard(player, source) {
   if (source === "discard") {
     card = state.discardPile.pop();
     state.known[player].push(card);       // everyone saw them take it
+    noteTaken(player, card);              // (challenges.js)
   } else {
     if (!refillDrawPileIfEmpty()) {
       endRoundStalemate();
@@ -454,6 +459,19 @@ function humanDiscard(p, key) {
   if (state.currentPlayer !== p || !isHuman(p) || state.phase !== "discard") return;
   const index = indexOfKey(p, key);
   if (index < 0) return;
+  playOn(p, index);
+}
+
+// Player p plays on instead of closing the round: discard the card at position `index` and pass the turn.
+// If they could have closed, that fills their pot, for those who have one (the charm The Pot, in a run).
+function playOn(p, index) {
+  const { potStep, potMax } = rulesFor(p), yourRun = state.run && p === 0;
+  // (working out the closes takes a moment, so only for whom it matters)
+  const passedUp = potStep || yourRun ? closeOptions(p) : [];
+  if (passedUp.length) {
+    state.pots[p] = Math.min(potMax, state.pots[p] + potStep);
+    if (yourRun) notePassedUp(passedUp);          // (challenges.js)
+  }
   discardCard(p, index);
   endTurn();
 }
@@ -476,15 +494,16 @@ function closingAllowed(p) {
   return rulesFor(p).closeInFirstLap || state.turns >= activePlayers().length;
 }
 
-// Every card player p could discard to close the round, with what that would score.
+// Every card player p could discard to close the round, with what that would score (before Órdago doubles it).
 // Returns [{ index, info }, ...] (empty if they cannot close this turn). It takes the player,
-// not a hand, because the rules for closing are the player's (rulesFor).
+// not a hand, because the rules for closing are the player's (rulesFor), and so is the pot that comes off the score.
 function closeOptions(p) {
   const hand = state.hands[p];
   const options = [];
   if (!closingAllowed(p)) return options;         // still the first lap
   hand.forEach((card, index) => {
     const info = getCloseInfo(hand.filter((c, j) => j !== index), rulesFor(p));
+    if (info.closerScore !== null) info.closerScore -= state.pots[p];       // (null: no close, or a Chinchón)
     if (info.canClose) options.push({ index, info });
   });
   return options;
@@ -523,8 +542,7 @@ function cpuFinishTurn() {
     return;
   }
 
-  discardCard(p, strategy.chooseDiscard(p));
-  endTurn();
+  playOn(p, strategy.chooseDiscard(p));
 }
 
 // What the results screen shows: for every player who took part in the round,
@@ -874,6 +892,7 @@ function humanReenter(p, wantsIn) {
 
 // 4. Wait for "Next round" (a game with one player left was already ended in step 2)
 function finishRoundScoring() {
+  if (state.run) noteRound();         // (challenges.js)
   render();
   setStatus(...state.summary, ...state.notice, msg("msg.pressNext"));
 }
@@ -883,7 +902,10 @@ function endGame(winner, reason) {
   state.gameOver = true;
   state.winner = winner;
   state.reentryPending = [];
-  if (state.run) finishTable();       // (run.js) on to a charm, or the end of the run
+  if (state.run) {
+    noteRound();                      // (challenges.js; before finishTable, while the run is still at this table)
+    finishTable();                    // (run.js) on to a charm, or the end of the run
+  }
   render();
   // Short on purpose: the round summary and totals are in the results panel
   setStatus(msg("msg.gameOver", { winner, reason }));
@@ -965,7 +987,7 @@ function playAhead(ms) {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 14;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 15;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -979,7 +1001,8 @@ const SAVE_VERSION = 14;   // bump when the shape of `state` changes: older save
                           //  11: state.run.rivals and learned, for other rivals in every run;
                           //  12: state.run.strong, for the tough rivals at the last tables;
                           //  13: state.run.mastered, for the stronger rules that La Abuela has learned;
-                          //  14: the steps in state.roundDetail, for the results of a round in a run)
+                          //  14: the steps in state.roundDetail, for the results of a round in a run;
+                          //  15: state.pots, and state.run.pool, grudges, rerolls and feats, for the Pot, Grudge and the challenges)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -1000,7 +1023,7 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 to 13 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 14 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
@@ -1016,16 +1039,18 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 // only the usual versions (upgradeRun too).
 // Before version 14 the results of a round did not say step by step how the points came about. The points
 // themselves are there, and the results show only those (d.steps is missing: ui_score.js).
+// Before version 15 nobody had a pot (and see upgradeRun).
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
   const seatRules = Array.isArray(saved.seatRules) ? saved.seatRules.map(rules => ({ ...DEFAULT_RULES, ...rules })) : null;
   const redraws = saved.redrawsUsed ?? Array(saved.numPlayers).fill(0);
   return { ...saved, version: SAVE_VERSION, rules: { ...DEFAULT_RULES, ...saved.rules }, seatRules,
-           uncounted: Boolean(saved.uncounted), run: upgradeRun(saved.run ?? null),
+           uncounted: Boolean(saved.uncounted), run: upgradeRun(saved.run ?? null, saved.totals?.[0]),
            cpuLevels: saved.run ? [null, tableLevel(saved.run.table), null, null] : saved.cpuLevels,
            charmsUsed: saved.charmsUsed ?? redraws.map(n => n ? { redraw: n } : {}),
            peeking: Boolean(saved.peeking), skipNext: Boolean(saved.skipNext), stakes: saved.stakes ?? 1,
+           pots: saved.pots ?? Array(saved.numPlayers).fill(0),
            outRound: saved.outRound ?? (saved.inGame ?? []).map(isIn => isIn ? null : 0) };
 }
 
@@ -1039,6 +1064,7 @@ function isValidSave(saved) {
   if (![...saved.hands, ...saved.known].every(Array.isArray)) return false;
   if (!(saved.numPlayers >= MIN_PLAYERS && saved.numPlayers <= MAX_PLAYERS)) return false;
   if (!Array.isArray(saved.hands) || saved.hands.length !== saved.numPlayers) return false;
+  if (saved.pots.length !== saved.numPlayers || !saved.pots.every(Number.isFinite)) return false;
   if (saved.deckSize !== 40 && saved.deckSize !== 48) return false;
   if (saved.run !== null && !(isValidRun(saved.run) && saved.seatRules)) return false;     // (run.js)
 
@@ -1235,7 +1261,7 @@ function runAction(p, name, args) {
 // could switch Hints on, look, undo, and still have played "without help".
 // (tools/stress.js notices if a field is missing here.)
 const TURN_FIELDS = ["drawPile", "discardPile", "hands", "known", "currentPlayer", "phase",
-                     "turns", "reshuffles", "charmsUsed", "peeking", "skipNext", "stakes", "lastDrawn", "status"];
+                     "turns", "reshuffles", "charmsUsed", "peeking", "skipNext", "stakes", "pots", "lastDrawn", "status"];
 
 // Your moves in this round, the latest last. Each is
 //   { position,   the TURN_FIELDS as they were before the move

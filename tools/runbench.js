@@ -15,13 +15,20 @@
      --prefer a,b,c  take the first of these charms that is on offer, instead of a random one
      --level N       how strict La Abuela is, 0 to 5 (default 0; LEVELS in run.js)
      --start N       begin the run with N random charms (default 0)
+     --pool WHICH    the charms that may turn up: all (default), starting (the ten that everybody has from the
+                     first run on), first (the 20 from before the Pot), or a list a,b,c
+     --grudge        play the runs with grudges. The bot spends them only if it has preferences (--prefer)
+     --pot N,MAX     The Pot adds N points each time, up to MAX
+     --wait FILE     with The Pot, the bot plays on instead of closing when that is better. It looks ahead for that
+                     (thinksAhead in runbot.js), which is slow, and needs the file that `waiting.js prepare` writes
      --you rule=value,...    change your rules at every table, e.g. scoreLimit=65 (see DEFAULT_RULES)
      --rival rule=value,...  the same for every rival
-   The last five are for trying out changes to the design in ROGUELIKE.md without editing run.js.
+   All but the first four are for trying out changes to the design in ROGUELIKE.md without editing run.js.
 
    The first form plays whole runs through the real code in run.js (newRun, startTable, chooseCharm)
-   and prints the share of tables and of runs won, the rounds per table, and how hard each rival is: the
-   tables won against them, less what is usual at those tables ("+" is easier than the others there).
+   and prints the share of tables and of runs won, the rounds per table, how hard each rival is (the
+   tables won against them, less what is usual at those tables: "+" is easier than the others there), how many
+   rounds would earn a grudge, and the share of runs in which each challenge is done by accident.
 
    The second form says how often each rival is beaten at each table: everybody of RIVALS plays every table
    from 1 to 5 on the same shuffles, against the same random charms of yours (as many as you have by then),
@@ -43,15 +50,15 @@
 
    Every shuffle and every choice comes from seeded streams, so a command always prints the same.
    "se" is the standard error; a difference under about 2 x se is noise.
-   The bot makes the moves that some charms allow by a few simple rules (BOT_MOVES), and closes as soon as it can. A person who waits for a clean close when it pays gets more
+   The bot (runbot.js) makes the moves that some charms allow by a few simple rules (BOT_MOVES), and closes as soon as it can (but see --wait). A person who waits for a clean close when it pays gets more
    out of Clean Sweep and Lucky Seven than it does.
    ========================================================= */
-const { loadGame, playTurns, parseArgs, runSharded } = require("./harness");
-
-const MAX_ROUNDS = 300;       // a table longer than this counts as unfinished (should not happen)
+const { loadGame, parseArgs, runSharded } = require("./harness");
+const { playTable, seedAll, sample, thinksAhead } = require("./runbot");
+const fs = require("fs");
 
 // ---- Command line ----
-const args = parseArgs(process.argv.slice(2), ["--charms", "--rivals", "--pairs"]);
+const args = parseArgs(process.argv.slice(2), ["--charms", "--rivals", "--pairs", "--grudge"]);
 const COUNT = Number(args.positional[0] ?? 400);
 const JOBS = Number(args.option("--jobs") ?? 1);
 const SEED = 97531 + 1e7 * Number(args.option("--seed") ?? 0);     // base seed of all the streams
@@ -61,6 +68,10 @@ const ONLY = (args.option("--only") ?? "").split(",").filter(Boolean);
 const LAST = (args.option("--last") ?? "").split(",").filter(Boolean);
 const LEVEL = Number(args.option("--level") ?? 0);
 const START = Number(args.option("--start") ?? 0);
+const POOL = args.option("--pool") ?? "all";
+const GRUDGE = args.has("--grudge");
+const WAIT = args.option("--wait") && JSON.parse(fs.readFileSync(args.option("--wait"), "utf8"));
+const POT = args.option("--pot")?.split(",").map(Number);          // [points per turn, maximum]
 // "scoreLimit=65,closeBonus=-15" -> { scoreLimit: 65, closeBonus: -15 }  (JSON.parse also reads true and false)
 const parseRules = text => Object.fromEntries((text ?? "").split(",").filter(Boolean)
   .map(pair => pair.split("=")).map(([rule, value]) => [rule, JSON.parse(value)]));
@@ -80,125 +91,66 @@ function loadChecked() {
   known([BOT, ...LAST], g.STRATEGIES, "strategy");
   known([...PREFER, ...ONLY], g.CHARMS, "charm");
   known([...Object.keys(YOU), ...Object.keys(RIVAL)], g.DEFAULT_RULES, "rule");
+  if (!(POOL in POOLS)) known(POOL.split(","), g.CHARMS, "charm");
+  if (POT) [g.CHARMS.pot.potStep, g.CHARMS.pot.potMax] = POT;
   return g;
 }
 
-// ---- The moves that charms allow (CHARM_MOVES in run.js), played simply ----
-// The strategies in ai.js know nothing of them. A person can time them better than this.
-// The numbers are points, and were chosen by hand: they are only meant to be sensible.
-const BOT_MOVES = {
-  poorHand: 32,       // Fresh Hand: swap seven cards that would leave more than this after a draw, on average (32 is usual)
-  goodHand: 9,        // Órdago: double the round when they would leave less than this
-  gain: 3,            // Switcheroo, Rummage: use them for at least this much...
-  gainLater: 0,       // ...or for any gain from your third turn on
-  peekFrom: 1,        // Peephole, Sticky Fingers: from this turn on (0 is your first)
-  sleepAt: 20,        // Siesta: when you hold at most this many points, or from your third turn on
+// The charms that may turn up (--pool): a name from this list, or ids
+const POOLS = {
+  all:      g => g.charmIds(),
+  starting: g => g.unlockedCharms([]),                              // what everybody has before any challenge
+  first:    g => g.charmIds().filter(id => id !== "pot"),           // the 20 from before the Pot
 };
+const poolOf = g => POOL in POOLS ? POOLS[POOL](g) : POOL.split(",");
 
-// Before you draw. Returns what playTurns expects: a pile, "drawn", or null to let the strategy choose.
-function beforeDraw(g, p) {
-  const s = g.state, rules = g.rulesFor(p), turn = Math.floor(s.turns / 2);
-  const may = name => g.mayPlayCharm(p, name), use = (name, ...args) => g.runAction(p, name, args);
-  // The average cost of a seven-card hand after one more draw, and the best cost with a certain eighth card
-  const outlook = hand => g.expectedCostAfterDraw(hand, g.unseenCards(p, hand), rules);
-  const costWith = card => g.bestAfterDiscard([...s.hands[p], card], rules).cost;
-
-  while (may("newHand") && outlook(s.hands[p]) > BOT_MOVES.poorHand) use("newHand");
-  if (may("siesta") && (turn >= 2 || g.pointsOf(s.hands[p], rules) <= BOT_MOVES.sleepAt)) use("siesta");
-  const gain = turn >= 2 ? BOT_MOVES.gainLater : BOT_MOVES.gain;
-
-  if (may("swap")) {
-    const hand = s.hands[p], top = g.topDiscard(), thrown = [...hand, top][g.bestAfterDiscard([...hand, top], rules).index];
-    if (thrown !== top && outlook([...hand.filter(card => card !== thrown), top]) < outlook(hand) - gain) use("swap", g.cardKey(thrown));
-  }
-  if (may("steal") && turn >= BOT_MOVES.peekFrom) {
-    // Slip them the card you miss least
-    use("steal", g.cardKey(s.hands[p][g.bestAfterDiscard(s.hands[p], rules).index]));
-  }
-  if (may("dig")) {
-    const cards = g.diggableCards().slice(0, -1), costs = cards.map(costWith), best = Math.min(...costs);
-    const otherwise = Math.min(costWith(g.topDiscard()), outlook(s.hands[p]));
-    if (best < otherwise - gain) { use("dig", g.cardKey(cards[costs.indexOf(best)])); s.phase = "draw"; return "drawn"; }
-  }
-  if (may("ordago") && Math.min(costWith(g.topDiscard()), outlook(s.hands[p])) < BOT_MOVES.goodHand) use("ordago");
-  if (may("peek") && turn >= BOT_MOVES.peekFrom) {
-    use("peek");
-    return s.discardPile.length && costWith(g.topDiscard()) <= costWith(s.drawPile[s.drawPile.length - 1]) ? "discard" : "deck";
-  }
-  return null;
+// Play the table in g.state, with the changes to the rules from the command line
+function play(g, options = {}) {
+  Object.assign(g.state.seatRules[0], YOU);
+  Object.assign(g.state.seatRules[1], RIVAL);
+  return playTable(g, { bot: BOT, ...(WAIT ? { waits: thinksAhead(g, WAIT, BOT) } : {}), ...options });
 }
 
-// Second Look: put the card back when the hand it leaves you with is worse than
-// what the next card would give on average.
-function maybeRedraw(g, p, source) {
-  const s = g.state, hand = s.hands[p], rules = g.rulesFor(p);
-  if (source !== "deck") return;
-  s.lastDrawn = hand[hand.length - 1];
-  s.phase = "discard";                          // (as humanDraw leaves it; the benchmarks draw with drawCard)
-  while (g.mayPlayCharm(p, "redraw") && !g.closeOptions(p).length) {
-    const before = hand.slice(0, -1);           // your seven cards before the draw
-    const now = g.bestAfterDiscard(hand, rules).cost;
-    if (now <= g.expectedCostAfterDraw(before, g.unseenCards(p, hand), rules)) break;
-    g.runAction(p, "redraw", []);
+// The bot at the choice of a charm: the first of PREFER on offer, else any. With a grudge to spend it does so when the
+// best on offer is worse than the best of a new offer would be on average (only if it has preferences).
+function chooseBest(g, rng) {
+  const { run } = g.state, rank = id => { const at = PREFER.indexOf(id); return at < 0 ? PREFER.length : at; };
+  const best = ids => Math.min(...ids.map(rank));
+  while (PREFER.length && g.maySpendGrudge(run)) {
+    const others = g.otherCharms(run), draws = Array.from({ length: 200 }, () => best(sample(others, run.offer.length, rng)));
+    if (best(run.offer) <= sum(draws) / draws.length) break;
+    g.spendGrudge();
   }
-  s.phase = "draw";                             // (what playTurns goes on with)
-}
-
-// Play the table in g.state to its end, against the strategy `rival`. Returns { won, rounds, finished }.
-// `afterRound()` (optional) is called at the end of every round.
-function playTable(g, rival = g.state.cpuLevels[1], afterRound = () => {}) {
-  const s = g.state;
-  Object.assign(s.seatRules[0], YOU);
-  Object.assign(s.seatRules[1], RIVAL);
-  g.clearQueue();
-  let rounds = 0;
-  while (!s.gameOver && rounds < MAX_ROUNDS) {
-    rounds++;
-    playTurns(g, [BOT, rival], {
-      beforeDraw: p => p === 0 ? beforeDraw(g, p) : null,
-      afterDraw: (p, source) => { if (p === 0) maybeRedraw(g, p, source); },
-    });
-    afterRound();
-    if (!s.gameOver) { g.nextRound(); g.clearQueue(); }
-  }
-  return { won: s.winner === 0, rounds, finished: s.gameOver };
-}
-
-// Seeded streams for one run or table: the shuffles, the strategies' own chance, and the choices of charms
-function seedAll(g, seed) {
-  g.setRandom(g.makeSeededRandom(SEED + seed));
-  g.setDecisionRandom(g.makeSeededRandom(SEED + 1e6 + seed));
-  return g.makeSeededRandom(SEED + 2e6 + seed);
-}
-// `n` different items of `list`, at random
-function sample(list, n, rng) {
-  const left = [...list];
-  return Array.from({ length: Math.min(n, left.length) }, () => left.splice(Math.floor(rng() * left.length), 1)[0]);
+  g.chooseCharm(PREFER.find(id => run.offer.includes(id)) ?? sample(run.offer, 1, rng)[0]);
 }
 
 function runsShard([k, n]) {
   const g = loadChecked(), s = g.state;
   // `rivals`: "3 cura" -> how the tables number 3 against El Cura went. La Abuela counts once for each rule she has learned.
-  const result = { tables: g.TABLES.map(() => ({ played: 0, won: 0, rounds: 0 })), rivals: {}, runs: 0, won: 0, unfinished: 0 };
+  const result = { tables: g.TABLES.map(() => ({ played: 0, won: 0, rounds: 0 })), rivals: {}, runs: 0, won: 0, unfinished: 0,
+                   done: Object.fromEntries(Object.keys(g.CHALLENGES).map(id => [id, 0])), bigRounds: 0, runsWithGrudge: 0, spent: 0 };
   for (let r = k; r < COUNT; r += n) {
-    const rng = seedAll(g, r);
-    g.newRun(r, LEVEL);
-    if (START) { s.run.charms = sample(g.charmIds(), START, rng); g.dealTable(); }
+    const rng = seedAll(g, SEED + r);
+    g.newRun(r, LEVEL, { pool: poolOf(g), grudge: GRUDGE });
+    if (START) { s.run.charms = sample(poolOf(g), START, rng); g.dealTable(); }
+    let bigRounds = 0;                            // rounds that earn a grudge, also when two are held already
     while (!g.runIsOver(s.run)) {
       const table = s.run.table, at = result.tables[table - 1], rival = g.currentRival();
       g.startTable();
-      const { won, rounds, finished } = playTable(g);
+      const { won, rounds, finished } = play(g, { afterRound: () => { if ((s.roundPoints[0] ?? 0) >= g.BIG_ROUND) bigRounds++; } });
       if (!finished) { result.unfinished++; break; }
       at.played++; at.won += won; at.rounds += rounds;
       for (const who of rival.id === g.BOSS ? rival.learned.map(({ from }) => `${rival.id}:${from}`) : [rival.id]) {
         const versus = result.rivals[`${table} ${who}`] ??= { played: 0, won: 0 };      // (??= sets it if it is missing)
         versus.played++; versus.won += won;
       }
-      if (s.run.phase === "charm") {
-        g.chooseCharm(PREFER.find(id => s.run.offer.includes(id)) ?? sample(s.run.offer, 1, rng)[0]);
-      }
+      if (s.run.phase === "charm") chooseBest(g, rng);
     }
     result.runs++;
+    for (const id of s.run.feats.done) result.done[id]++;
+    result.bigRounds += bigRounds;
+    if (bigRounds) result.runsWithGrudge++;
+    result.spent += s.run.rerolls;
     if (s.run.phase === "won") result.won++;
   }
   return result;
@@ -207,10 +159,10 @@ function runsShard([k, n]) {
 // One table on its own: win it with these charms? (1 or 0; `unfinished`: called if it never ended.) `who`: the
 // `rivals`, which are `strong` and what La Abuela has `learned` and `mastered`, as in state.run; left out, they are drawn as in a real run.
 function winTable(g, { table, charms, seed, who = g.drawRivals(seed, LEVEL) }, unfinished) {
-  seedAll(g, seed);
+  seedAll(g, SEED + seed);
   g.state.run = { ...g.makeRun("bench", seed, LEVEL), ...who, table, phase: "playing", charms: [...charms] };
   g.dealTable();
-  const { won, finished } = playTable(g);
+  const { won, finished } = play(g);
   if (!finished) unfinished();
   return won ? 1 : 0;
 }
@@ -224,7 +176,7 @@ function rivalsShard([k, n]) {
   for (let deal = k; deal < COUNT; deal += n) {
     const rng = g.makeSeededRandom(SEED + 3e6 + deal);
     for (let table = 1; table <= last; table++) {
-      const charms = sample(g.charmIds(), START + table - 1, rng), seed = 10 * deal + table;
+      const charms = sample(poolOf(g), START + table - 1, rng), seed = 10 * deal + table;
       for (const id of table === last ? teachers : ids) {
         const learned = [id, sample(teachers.filter(other => other !== id), 1, rng)[0]];
         const who = { rivals: g.TABLES.map((_, i) => i === last - 1 ? g.BOSS : id), learned,
@@ -238,7 +190,7 @@ function rivalsShard([k, n]) {
 }
 
 function charmsShard([k, n]) {
-  const g = loadChecked(), s = g.state, all = g.charmIds(), ids = ONLY.length ? ONLY : all;
+  const g = loadChecked(), s = g.state, all = poolOf(g), ids = ONLY.length ? ONLY : all;
   const result = { charms: ids.map(id => ({ id, with: 0, without: 0, diffs: [] })), unfinished: 0 };
   const wins = (table, charms, seed) => winTable(g, { table, charms, seed }, () => result.unfinished++);
   for (let deal = k; deal < COUNT; deal += n) {
@@ -275,7 +227,7 @@ function pairsShard([k, n]) {
     ids.forEach((id, i) => {
       const { charms: pair, rules } = g.PAIRS[id], shares = [0, 0, 0];
       for (const table of tables) {
-        const others = sample(g.charmIds().filter(charm => !pair.includes(charm)), table - 3, rng), seed = 10 * deal + table;
+        const others = sample(poolOf(g).filter(charm => !pair.includes(charm)), table - 3, rng), seed = 10 * deal + table;
         const win = charms => winTable(g, { table, charms, seed }, () => result.unfinished++) / tables.length;
         shares[0] += win(others);
         g.PAIRS[id].rules = {};                    // (no bonus)
@@ -295,16 +247,16 @@ function lastShard([k, n]) {
   const rows = LAST.map(id => ({ id, wins: [], rounds: 0, closes: 0, clean: 0 }));
   let unfinished = 0;
   for (let deal = k; deal < COUNT; deal += n) {
-    const charms = sample(g.charmIds(), g.TABLES.length - 1, g.makeSeededRandom(SEED + 3e6 + deal));
+    const charms = sample(poolOf(g), g.TABLES.length - 1, g.makeSeededRandom(SEED + 3e6 + deal));
     for (const row of rows) {
-      seedAll(g, deal);
+      seedAll(g, SEED + deal);
       s.run = { ...g.makeRun("bench", deal, LEVEL), table: g.TABLES.length, phase: "playing", charms: [...charms] };
       g.dealTable();
-      const { won, rounds, finished } = playTable(g, row.id, () => {
+      const { won, rounds, finished } = play(g, { rival: row.id, afterRound: () => {
         if (s.roundResult.closer !== 1) return;
         row.closes++;
         if (g.closedPerfectly()) row.clean++;
-      });
+      } });
       if (!finished) unfinished++;
       row.wins.push(won ? 0 : 1);
       row.rounds += rounds;
@@ -319,6 +271,8 @@ function lastShard([k, n]) {
 const percent = (x, digits = 1) => `${(100 * x).toFixed(digits)}%`;
 const sum = list => list.reduce((a, b) => a + b, 0);
 const setup = () => [`bot ${BOT}`, PREFER.length ? `prefers ${PREFER.join(", ")}` : "random charms",
+  ...(POOL === "all" ? [] : [`pool ${POOL}`]), ...(GRUDGE ? ["with grudges"] : []), ...(POT ? [`pot ${POT.join(" up to ")}`] : []),
+  ...(WAIT ? ["waits when it pays"] : []),
   ...(LEVEL ? [`level ${LEVEL}`] : []), ...(START ? [`${START} to start with`] : []),
   ...[["you", YOU], ["rivals", RIVAL]].filter(([, r]) => Object.keys(r).length).map(([who, r]) => `${who}: ${JSON.stringify(r)}`)].join(", ");
 
@@ -347,6 +301,11 @@ function reportRuns(parts, seconds) {
                 `se ${(100 * Math.sqrt(r.variance) / r.played).toFixed(1)}`);
   }
   console.log(`  rounds per table: ${(all.rounds / all.played).toFixed(1)}, rounds per run: ${(all.rounds / runs).toFixed(1)}`);
+  const total = field => sum(parts.map(p => p[field]));
+  console.log(`  rounds of 20 points or more: ${(total("bigRounds") / runs).toFixed(2)} per run, at least one in ${percent(total("runsWithGrudge") / runs)} of runs` +
+              (GRUDGE ? `; grudges spent: ${(total("spent") / runs).toFixed(2)} per run` : ""));
+  const done = Object.keys(parts[0].done).map(id => [id, sum(parts.map(p => p.done[id])) / runs]).sort((a, b) => b[1] - a[1]);
+  console.log(`  challenges done without trying: ${done.map(([id, x]) => `${id} ${percent(x)}`).join(", ")}`);
   console.log(`  runs won: ${won} of ${runs}, ${percent(share)}, se ${(100 * Math.sqrt(share * (1 - share) / runs)).toFixed(1)}`);
 }
 

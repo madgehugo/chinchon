@@ -821,9 +821,11 @@ function renderAnalysis() {
     closeText = t("hint.notYet");                 // first lap: nobody may close yet
   } else if (state.hands[0].length > CARDS_PER_HAND) {
     // 8 cards in hand: you must discard one to close, so show the best option
-    const option = findBestClose(state.hands[0], rulesFor(0));
+    // (from closeOptions, like the Close button, so that the score includes your pot; a Chinchón goes before all others)
+    const rank = o => o.info.chinchon ? -Infinity : o.info.closerScore;
+    const [option] = closeOptions(0).sort((a, b) => rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0);
     if (option) {
-      const discarded = cardHtml(state.hands[0][option.discardIndex]);
+      const discarded = cardHtml(state.hands[0][option.index]);
       closeText = option.info.chinchon
         ? t("hint.yesDiscardChinchon", { discard: discarded })
         : t("hint.yesDiscard", { discard: discarded, n: option.info.closerScore });
@@ -831,7 +833,7 @@ function renderAnalysis() {
   } else if (info.chinchon) {
     closeText = t("hint.yesChinchon");
   } else if (info.canClose) {
-    closeText = t("hint.yes", { n: info.closerScore });
+    closeText = t("hint.yes", { n: info.closerScore - state.pots[0] });
   }
   const closing = document.createElement("p");
   closing.innerHTML = `${t("hint.canClose")}: ${closeText}`;

@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -20,7 +20,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   `msg(key, data)` (never finished sentences, never player names) so `setLanguage()` + `render()` redraws everything.
   `setStatus()` takes messages, not strings. Every new key goes into BOTH `en` and `es`. Tools and tests must not match on text: read `state`
   (e.g. `state.roundResult`). Console messages in `tests.js` and `tools/` stay English.
-* **Logic vs display:** `rules.js`, `ai.js`, `game.js`, `run.js`, `net.js` never touch the DOM except through `render()` and `setStatus()`
+* **Logic vs display:** `rules.js`, `ai.js`, `game.js`, `run.js`, `challenges.js`, `net.js` never touch the DOM except through `render()` and `setStatus()`
   (defined in `ui.js`; stubbed in `tools/harness.js`). Keep it that way, because the Node tools and the server rely on it.
 * **Moves go through `ACTIONS`** (`game.js`): `ui.js` calls `act(name, ...)` (`net.js`), never the move functions. Each
   action lists its argument types and checks that the move is allowed: the server passes moves from the network straight
@@ -63,10 +63,14 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
 * **The three records** (`record.js`, `achievements.js`, `run_record.js`) read, save and remember what they counted through the
   functions at the top of `record.js`. Two tabs share them: call the `refresh...()` of a record before adding to it.
-  `newRun`, `startTable` and `chooseCharm` are not actions: the server must never run them.
+  `newRun`, `startTable`, `chooseCharm` and `spendGrudge` are not actions: the server must never run them.
   Its screens are in `ui_run.js`.
 * **Charms that are moves** (`CHARM_MOVES` in `run.js`) are actions that a rule of the player allows (`peeks: 2`), 0 in `DEFAULT_RULES`, so that
   Classic and the server refuse them. `playCharm` counts them in `state.charmsUsed`. They need simple play for the bot in `runbench.js` (`beforeDraw`).
+* **What a run may offer** is `state.run.pool`, fixed when it begins: ask `charmsLeft(run)`, not `charmIds()`. Ten charms are there from the start (`STARTING_CHARMS`),
+  the others and Grudge are rewards of `CHALLENGES` (`challenges.js`: data, one entry per reward; the facts they need go into `state.run.feats`). A new charm needs a challenge.
+  `state.run.grudges` is null in a run without Grudge, and then nothing about it may show.
+* **Discarding without closing** goes through `playOn` (`game.js`), for people, CPUs and the tools: it fills The Pot (`state.pots`) and notes a close passed up.
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
 * **Title screen** (`ui_home.js`): the page shows it, the run screen (`runScreenOpen()`) or the table (`home.open`, not part of `state`), and `render()` draws only that one.
   While it is open `state` holds settings and no game: nothing may be dealt, timed or saved. Save before calling `openHome()`. Going there
@@ -103,10 +107,12 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   then does not count (`state.uncounted`). It asks only the first time ever, not once per game. Never online or in the tutorial.
 * Runs ("Abuela Takes No Prisoners"): no Undo at all, no Practice mode, no Suggest a move, never online, and going over the limit
   always loses, even if the rival goes over too. They do not count for the Classic record or achievements. The mode is
-  public: New game asks which of the two. 20 charms, at least 6 of them moves of the player.
+  public: New game asks which of the two. 21 charms, at least 6 of them moves of the player.
 * At least 15 rivals, other ones in every run, from gentle to tough, the tough ones with stronger rules at tables 4 and 5; La Abuela always last, with the special rules of two rivals you beat in that run (the stronger version, if they played by it). Skill and mistakes
   belong to the table. The choice of a charm shows the next rival and their rule. La Abuela shows that she is proud only once the run is won.
 * The next version (the Pot, Grudge, challenges that unlock charms) is designed in `ROGUELIKE.md`, "The next version", and built in stages. Do not change its numbers without asking.
+* The Pot stays at 3 points a turn, up to 12, although waiting is seldom right for the bot (13% of the positions; the first aim was 35 to 65%): it goes with
+  other charms, using it is the player's choice, and the risk should stay small.
 * An achievement pops up at the top of the screen for 4 seconds, in every mode; the line in the results stays.
 * Five levels, one more restriction each, opened by winning the one before; six pairs of charms. (What was measured and left out: "Balance" in `ROGUELIKE.md`.)
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
@@ -159,7 +165,7 @@ A against a field of B's), since `bench.js` plays single rounds with all totals 
 node tools/stress.js 20                      # engine: random games on both decks, card audit (must print "stress test passed")
 node tools/bench.js 1600 smart greedy        # CPU strength
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # CPU strength over whole games (~5 min)
-node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --rivals: each rival at each table; --charms, --pairs: what each charm or pair is worth; --level N; --last: strategies as La Abuela
+node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --rivals: each rival at each table; --charms, --pairs: what each charm or pair is worth; --pool starting: a new player's ten charms; --level N; --last: strategies as La Abuela
 npm run test:browser                         # needs: npm install && npx playwright install chromium, and cd server && npm install
 cd server && npm test                        # online server: whole games, hidden-card audit, disconnects, limits
 ```

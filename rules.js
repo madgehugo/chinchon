@@ -135,6 +135,8 @@ const DEFAULT_RULES = Object.freeze({
   maxRoundPoints:      null,  // this player never scores more than this in one round (null = no such limit)
   takesLayoffs:        true,  // may the others lay off cards onto this player's melds?
   chinchonLength:      7,     // this many cards in a row of one suit are a Chinchón
+  potStep:             0,     // points that go into this player's pot each time they could close but play on (the charm The Pot)
+  potMax:              0,     // ...until it holds this many
   // How often per round this player may make a move that only some charms allow (CHARM_MOVES in run.js)
   redraws:             0,     // put the deck card just drawn back and draw again
   peeks:               0,     // look at the next card of the draw pile
@@ -321,8 +323,9 @@ const scoreBeforeDiscount = (points, rules) =>
 //   closed       did they close the round themselves?
 //   closerRules  the rules of whoever else closed it (null: nobody did, or they did it themselves)
 //   stakes       what the round is multiplied by (state.stakes)
+//   pot          what is in the player's pot (state.pots): it comes off a close of theirs, and is added when somebody else closes
 // (Not for a round won with a Chinchón, which ends the game.)
-function scoreSteps(cards, rules, { closed = false, closerRules = null, stakes = 1 } = {}) {
+function scoreSteps(cards, rules, { closed = false, closerRules = null, stakes = 1, pot = 0 } = {}) {
   const steps = [];
   let total = 0;
   const step = (rule, change) => { total += change; steps.push({ rule, change, total }); };
@@ -332,19 +335,22 @@ function scoreSteps(cards, rules, { closed = false, closerRules = null, stakes =
   const usual = costBy(DEFAULT_RULES), points = costBy(rules);
   step("cards", usual);
   if (points !== usual) step("figurePoints", points - usual);
-  // 2. The closer: what this close is worth, and their discount
+  // 2. What the close itself does: to the closer, what it is worth; to everybody else, what the closer's rules make them pay
   if (closed) {
     const worth = scoreBeforeDiscount(points, rules);
     if (worth !== points) step(points === 0 ? "closeBonus" : "freeClosePoints", worth - points);
-    if (rules.closeDiscount) step("closeDiscount", -rules.closeDiscount);
   }
-  // 3. Everybody else: what the closer's rules make them pay, and then what their own rules spare them
+  if (closerRules?.closePenalty) step("closePenalty", closerRules.closePenalty);
+  // 3. The pot, which is lost when nobody closes
+  if (pot && closed) step("potStep", -pot);
+  if (pot && closerRules) step("potStep", pot);
+  // 4. What the player's own rules spare them, as the closer or not
+  if (closed && rules.closeDiscount) step("closeDiscount", -rules.closeDiscount);
   if (closerRules) {
-    if (closerRules.closePenalty) step("closePenalty", closerRules.closePenalty);
     const spared = Math.min(rules.shield, total);
     if (spared) step("shield", -spared);
   }
-  // 4. The round may count double, and last of all comes the most that a round may cost this player
+  // 5. The round may count double, and last of all comes the most that a round may cost this player
   if (stakes !== 1) step("ordagos", total * (stakes - 1));
   if (total > (rules.maxRoundPoints ?? Infinity)) step("maxRoundPoints", rules.maxRoundPoints - total);
   return steps;

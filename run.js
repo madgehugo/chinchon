@@ -10,11 +10,11 @@
    special rule a change to THEIRS. So everything here is data: runRules() turns it into one set
    of rules per seat, for state.seatRules, and the rest of the game only ever asks rulesFor(p).
    Some of those rules allow a move that nobody else has, such as looking at the next card. Those
-   moves are in section 3. Like game.js, this file never touches the page.
+   moves are in section 4. Like game.js, this file never touches the page.
 
    Where a run has got to is state.run (section 2), so it is saved with the table in progress and
-   the two can never disagree. What a run counts for is in run_record.js, and its screens are in
-   ui_run.js.
+   the two can never disagree. What you do in it for the challenges is noted in challenges.js, what a run
+   counts for is in run_record.js, and its screens are in ui_run.js.
    ========================================================= */
 
 "use strict";
@@ -43,7 +43,7 @@ const CHARMS = {
   handsOff:     { takesLayoffs: false },        // your rival may not lay off onto your melds
   headStart:    { startPoints: -10 },           // you start every table with -10 points
   littleChinchon: { chinchonLength: 6 },        // six in a row are a Chinchón too
-  // These allow a move of their own, so many times per round (section 3)
+  // These allow a move of their own, so many times per round (section 4)
   secondLook:   { redraws: 1 },                 // put a deck card back and draw again
   peephole:     { peeks: 2 },                   // look at the next card of the draw pile (twice per round)
   switcheroo:   { swaps: 1 },                   // swap a card for the top discard, before you draw
@@ -52,8 +52,16 @@ const CHARMS = {
   siesta:       { siestas: 1 },                 // your rival misses a turn
   freshHand:    { newHands: 1 },                // swap all seven cards on your first turn
   ordago:       { ordagos: 1 },                 // make the round count double, before you draw
+  // Play on when you could close and 3 points go into the pot, up to 12: they come off your points if you close
+  // later, and are added to them if the rival does (playOn in game.js, scoreSteps in rules.js)
+  pot:          { potStep: 3, potMax: 12 },
 };
 const charmIds = () => Object.keys(CHARMS);
+
+// The charms that everybody has from the first run on. The others are rewards for challenges (challenges.js).
+const STARTING_CHARMS = ["openDoor", "heavyHand", "umbrella", "luckySeven", "secondLook", "switcheroo", "peephole", "rummage", "earlyBird", "freshHand"];
+// The charms that a new run may offer to somebody who has done these challenges
+const unlockedCharms = done => charmIds().filter(id => STARTING_CHARMS.includes(id) || done.includes(id));
 
 // Some charms are a pair: whoever owns both gets a stronger version of one of them. `rules` takes the
 // place of what the charm itself says about that rule. No charm is in two pairs.
@@ -185,6 +193,10 @@ function runRules(charms, theirRules, level = 0) {
      confiscated  the id of the one that La Abuela has taken away, once you are at her table (or null)
      offer    the ids of the charms to choose from in phase "charm", else null
      helped   were Hints on at any time so far?
+     pool     the ids of the charms that this run may offer: those you had unlocked when it began
+     grudges  how many grudges you hold (section 3 below), or null if this run is played without them
+     rerolls  how many you have spent
+     feats    what counts towards the challenges (challenges.js)
 
      newRun -> "rival" -> startTable -> "playing" -> endGame (game.js) calls finishTable
                   ^                                       |            |            |
@@ -231,22 +243,26 @@ function drawRivals(seed, level = 0) {
   return { rivals: [...five, BOSS], strong, learned, mastered, second: rivalsLearn ? five.map(teacherFor) : null };
 }
 
-// A run at its beginning, as it goes into state.run
-const makeRun = (id, seed, level) => ({ id, seed, level, ...drawRivals(seed, level), table: 1, phase: "rival",
-                                        charms: [], confiscated: null, offer: null, helped: false });
+// A run at its beginning, as it goes into state.run. `pool`: the ids of the charms it may offer; `grudge`: is it
+// played with grudges? (`{ pool = ..., grudge = ... } = {}` are named arguments with defaults, as in Python.)
+const makeRun = (id, seed, level, { pool = charmIds(), grudge = false } = {}) => ({
+  id, seed, level, ...drawRivals(seed, level), table: 1, phase: "rival", charms: [], confiscated: null, offer: null, helped: false,
+  pool: [...pool], grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats() });
 
 // Start a new run, at the first table. Whatever was in `state` is replaced, so save it first.
 // `seed` is only given by the tools and tests, to get the same rivals and offers again.
 // (JS uses the default for an argument that is undefined, so newRun(undefined, 2) is any run at level 2.)
-function newRun(seed = Math.floor(Math.random() * 2 ** 32), level = 0) {
+// `options`: the pool and the grudges, as for makeRun.
+function newRun(seed = Math.floor(Math.random() * 2 ** 32), level = 0, options = {}) {
   // (the time in base 36, which uses the letters too, plus some of the seed: short and never the same twice)
-  state.run = makeRun(`${Date.now().toString(36)}-${seed.toString(36)}`, seed, level);
+  state.run = makeRun(`${Date.now().toString(36)}-${seed.toString(36)}`, seed, level, options);
   dealTable();
 }
 
 // Set the table for the current rival and deal its first round. You play first in it, so no CPU
 // starts moving behind the rival's introduction.
 function dealTable() {
+  state.run.feats.table = noTableFeats();
   setDeckSize(40);
   state.rules = { ...DEFAULT_RULES };
   state.seatRules = runRules(charmsInPlay(state.run), currentRival().rules, state.run.level);
@@ -279,11 +295,15 @@ function finishTable() {
   }
 }
 
-// The charms on offer after this table: three (from level 2 on, two) you do not own. They follow from the run's seed and
-// the table, not from new chance, so closing the game and coming back can never change them.
-function charmOffer(run) {
-  const left = charmIds().filter(id => !run.charms.includes(id));
-  return shuffle(left, makeSeededRandom(run.seed + run.table)).slice(0, strictness(run.level).charmsOffered);
+// The charms of this run that you do not own yet. (Always in the order of CHARMS, so that an offer
+// depends only on which charms are in the pool.)
+const charmsLeft = run => charmIds().filter(id => run.pool.includes(id) && !run.charms.includes(id));
+
+// The charms on offer after this table: three (from level 2 on, two) of `from`. They follow from the run's seed and
+// the table, not from new chance, so closing the game and coming back can never change them. `again` is 0 for the
+// first offer, and another number for each offer that a grudge brings.
+function charmOffer(run, from = charmsLeft(run), again = 0) {
+  return shuffle(from, makeSeededRandom(run.seed + run.table + 10 * again)).slice(0, strictness(run.level).charmsOffered);
 }
 
 // Take one of the charms on offer, and on to the next rival
@@ -302,14 +322,20 @@ function chooseCharm(id) {
   return true;
 }
 
+// The 20 charms there were before the Pot, all of them for everybody
+const FIRST_CHARMS = charmIds().filter(id => id !== "pot");
+
 // Before save version 11 every run had the same rivals in the same order, and La Abuela the rules of the
 // same two, and there were no levels. Before version 12 nobody had a stronger rule, and before version 13 La Abuela
-// never learned one. A run saved then goes on like that.
+// never learned one. Before version 15 every run could offer all the charms there were, nobody held a grudge, and
+// nothing counted towards a challenge. A run saved then goes on like that, but from now on its challenges count.
 // (upgradeSave in game.js; null when there is no run)
-const upgradeRun = run => run && { ...run,
+// (`total`: yours at the table in the save. The highest so far cannot be told any more, but it was at least this.)
+const upgradeRun = (run, total) => run && { ...run,
   rivals: run.rivals ?? ["primo", "vecina", "camarero", "cura", "alcaldesa", BOSS],
   strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"], mastered: run.mastered ?? [],
-  level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null };
+  level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null,
+  pool: run.pool ?? FIRST_CHARMS, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, feats: run.feats ?? { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
 function isValidRun(run) {
@@ -324,8 +350,11 @@ function isValidRun(run) {
          Number.isInteger(run.level) && run.level >= 0 && run.level <= LEVELS.length &&
          (run.second === null || Array.isArray(run.second) && run.second.length === TABLES.length - 1 && run.second.every(id => Object.hasOwn(RIVALS, id))) &&
          RUN_PHASES.includes(run.phase) && known(run.charms, CHARMS) &&
+         known(run.pool, CHARMS) && run.pool.length >= STARTING_CHARMS.length && run.charms.every(id => run.pool.includes(id)) &&
          (run.confiscated === null || run.charms.includes(run.confiscated)) &&
-         (run.phase === "charm" ? known(run.offer, CHARMS) && run.offer.length > 0 : run.offer === null);
+         (run.phase === "charm" ? known(run.offer, CHARMS) && run.offer.length > 0 && run.offer.every(id => charmsLeft(run).includes(id)) : run.offer === null) &&
+         (run.grudges === null || Number.isInteger(run.grudges) && run.grudges >= 0 && run.grudges <= MOST_GRUDGES) &&
+         Number.isInteger(run.rerolls) && run.rerolls >= 0 && areValidFeats(run.feats);
 }
 
 // Where a rule of player p comes from, when it is not the usual one, so that the results of a round can
@@ -349,7 +378,39 @@ const stepSource = (p, rule) =>
   ruleSource(rule === "closePenalty" ? state.roundResult.closer : rule === "ordagos" ? 0 : p, rule);
 
 /* ---------------------------------------------------------
-   3. THE MOVES THAT CHARMS ALLOW
+   3. GRUDGES
+   ---------------------------------------------------------
+   A rule, not a charm: a round that costs you BIG_ROUND points or more (challenges.js) earns you a grudge.
+   When you choose a charm, you may spend one to get other charms on offer. They are kept from table to
+   table. state.run.grudges is null in a run without them, and then nothing below ever does anything.
+   Like chooseCharm, spendGrudge is not one of the ACTIONS.
+   --------------------------------------------------------- */
+const MOST_GRUDGES = 2;               // you can hold this many
+
+// (noteRound in challenges.js calls it after such a round)
+function earnGrudge() {
+  if (state.run.grudges !== null) state.run.grudges = Math.min(MOST_GRUDGES, state.run.grudges + 1);
+}
+
+// The charms that a grudge could bring now: those that you neither own nor see on offer. One that was
+// on offer earlier may come back.
+const otherCharms = run => charmsLeft(run).filter(id => !run.offer.includes(id));
+
+// May you spend a grudge now? Only if there are enough other charms for a whole new offer. (null > 0 is false.)
+const maySpendGrudge = run => run.phase === "charm" && run.grudges > 0 && otherCharms(run).length >= run.offer.length;
+
+// Replace the charms on offer with others
+function spendGrudge() {
+  const { run } = state;
+  if (!run || !maySpendGrudge(run)) return false;
+  run.grudges--;
+  run.rerolls++;
+  run.offer = charmOffer(run, otherCharms(run), run.rerolls);
+  return true;
+}
+
+/* ---------------------------------------------------------
+   4. THE MOVES THAT CHARMS ALLOW
    ---------------------------------------------------------
    Eight charms let you do something that is not in the usual rules, once or twice per round. Each move here
    is one of the ACTIONS (game.js) under the same name, and has
@@ -417,6 +478,7 @@ const CHARM_MOVES = {
       state.discardPile.splice(state.discardPile.indexOf(card), 1);
       state.hands[p].push(card);
       state.known[p].push(card);                                 // everyone saw you take it
+      noteTaken(p, card);                                        // (challenges.js)
       holdDrawnCard(card);
       return [drewMessage(p, "discard", card)];
     },
@@ -433,6 +495,7 @@ const CHARM_MOVES = {
       // Move the card at position `at` from one hand to the other. Both players know where it is now.
       const handOver = (from, at, to) => {
         const [card] = state.hands[from].splice(at, 1);
+        noteStolen(to, card);                                      // (challenges.js)
         state.known[from] = state.known[from].filter(c => c !== card);
         state.hands[to].push(card);
         state.known[to].push(card);

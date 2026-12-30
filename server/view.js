@@ -52,7 +52,8 @@ function viewFor(state, me, deckSize) {
 
   // ---- 2. Renumber the seats so that this player is seat 0 ----
   // (state.rules needs nothing: the same for the whole table, no seat numbers, no secrets)
-  for (const key of ["hands", "totals", "inGame", "outRound", "roundPoints", "reentries", "known", "seats", "names", "ready", "charmsUsed"]) {
+  // (state.pots, like charmsUsed, holds nothing online: both belong to charms)
+  for (const key of ["hands", "totals", "inGame", "outRound", "roundPoints", "reentries", "known", "seats", "names", "ready", "charmsUsed", "pots"]) {
     view[key] = turn(view[key]);
   }
   if (view.seatRules) view.seatRules = turn(view.seatRules);     // (never set online: rules per seat are for runs)

@@ -15,7 +15,8 @@
    (in manual lay-off mode the human lays off random cards, takes some back, then is Done).
    Every fifth game is played by other rules (OTHER_RULES) than the usual DEFAULT_RULES, and in
    another fifth every player has rules of their own: some of the charms of a run (run.js).
-   Then it plays whole runs (run.js), saving and restoring them also at the choice of a charm.
+   Then it plays whole runs (run.js), saving and restoring them also at the choice of a charm. They have different
+   charms unlocked, and half of them are played with grudges.
    In the games with one human it undoes moves at random moments, normally or as in Practice
    mode, and checks that the game is back exactly where it was.
    In some games against the CPUs, once the human is out, the CPUs skip to the end (playAhead).
@@ -36,7 +37,7 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, charmGames: 0, charmMoves: {}, penalties: 0, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
+  const stats = { games: 0, charmGames: 0, charmMoves: {}, penalties: 0, pots: 0, potsScored: 0, grudgesSpent: 0, challenges: {}, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
@@ -92,7 +93,11 @@ for (const size of [40, 48]) {
       }
       if (penalty) stats.penalties++;
       // (then what their own rules spare them, and what the round counts)
-      const left = d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty;
+      const pot = paying ? state.pots[p] : 0;
+      if (state.pots[p] > rules.potMax || state.pots[p] % (rules.potStep || 1)) fail("a pot that cannot be", p, state.pots[p]);
+      if (d.steps && (d.steps.find(step => step.rule === "potStep")?.change ?? 0) !== (p === rr.closer ? 0 - state.pots[p] : pot)) fail("wrong pot", p, d.steps, state.pots);
+      if (state.pots[p] && rr.closer !== null && !rr.chinchon) stats.potsScored++;
+      const left = d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty + pot;
       const spared = paying ? Math.max(0, left - rules.shield) : left;
       const due = spared * (rr.chinchon ? 1 : state.stakes), most = rr.chinchon ? null : rules.maxRoundPoints;
       if (p !== rr.closer && rr.points[p] !== (most === null ? due : Math.min(due, most))) fail("lay-off points", p);
@@ -111,7 +116,7 @@ for (const size of [40, 48]) {
     }
     const left = state.roundDetail[closer].unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0);
     if (left > rules.maxUnmatchedToClose) fail("closed with too many points", closer, left);
-    const score = (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? rules.freeCloseScore : left) - rules.closeDiscount;
+    const score = (g.closedPerfectly() ? rules.closeBonus : left === rules.freeClosePoints ? rules.freeCloseScore : left) - state.pots[closer] - rules.closeDiscount;
     if (points[closer] !== Math.min(score * state.stakes, rules.maxRoundPoints ?? Infinity)) fail("closer's score", closer, points[closer]);
   };
 
@@ -137,6 +142,17 @@ for (const size of [40, 48]) {
     if (n1 && g.undoStep(true)) fail("a charm can be undone", name);
     audit(name);
     stats.charmMoves[name] = (stats.charmMoves[name] ?? 0) + 1;
+  };
+  // Player p discards a card: any, but mostly a sensible one if they have a pot, because otherwise they could hardly ever close. Their pot grows if they could have closed, and nobody else's does.
+  const discardAny = (p, discard) => {
+    const { potStep, potMax } = g.rulesFor(p), grows = g.closeOptions(p).length > 0 && potStep > 0, was = [...state.pots], deal = state.deals;
+    const drew = state.turns;
+    const sensible = potStep > 0 && Math.random() < 0.8;
+    discard(g.cardKey(sensible ? state.hands[p][g.STRATEGIES.smart.chooseDiscard(p)] : pick(state.hands[p])));
+    if (state.deals !== deal || state.turns === drew) return;
+    if (grows) stats.pots++;
+    const due = was.map((n, q) => q === p && grows ? Math.min(potMax, n + potStep) : n);
+    if (state.pots.join() !== due.join()) fail("a pot grew that should not have, or did not", p, was, state.pots);
   };
   // A move that is not allowed must change nothing: try one for a player whose turn it is not
   const tryRefused = (label) => {
@@ -201,14 +217,24 @@ for (const size of [40, 48]) {
     };
     for (let n = 0; n < count; n++) {
       before = new Map();
-      g.newRun(undefined, n % (g.LEVELS.length + 1));      // (every level in turn)
+      // (every level in turn, and a random part of the challenges done before)
+      const pool = g.unlockedCharms(Object.keys(g.CHALLENGES).filter(() => Math.random() < 0.5));
+      g.newRun(undefined, n % (g.LEVELS.length + 1), { pool, grudge: n % 2 === 0 });
       stats.runs++;
+      let grudges = 0, counted = null, feats = [];         // what you should hold, up to which deal, and the challenges done so far
       for (let steps = 0; !g.runIsOver(state.run) && steps < 5000; steps++) {
         const run = state.run;
+        if (state.phase === "roundOver" && counted !== state.deals) {
+          counted = state.deals;
+          if ((state.roundPoints[0] ?? 0) >= g.BIG_ROUND) grudges = Math.min(2, grudges + 1);
+          if (run.grudges !== (n % 2 === 0 ? grudges : null)) fail("wrong number of grudges", run.grudges, grudges);
+          if (feats.some((id, i) => run.feats.done[i] !== id) || new Set(run.feats.done).size !== run.feats.done.length) fail("a challenge was forgotten or done twice", feats, run.feats.done);
+          feats = [...run.feats.done];
+        }
         if (run.phase === "rival") {
           audit("a new table");
           if (run.charms.length !== run.table - 1) fail("charms and tables do not agree", run);
-          refuses("before sitting down", () => { g.playHere("draw", ["deck"]); g.chooseCharm("openDoor"); });
+          refuses("before sitting down", () => { g.spendGrudge(); g.playHere("draw", ["deck"]); g.chooseCharm("openDoor"); });
           if (Math.random() < 0.3) roundTrip("the rival");
           g.startTable();
           if (Math.random() < 0.9) state.totals = [-2000, g.rulesFor(1).scoreLimit];    // (one point more and the rival is out)
@@ -217,10 +243,24 @@ for (const size of [40, 48]) {
           if (state.winner !== 0) fail("a charm for a table you lost");
           const size = g.strictness(run.level).charmsOffered;
           if (offer.length !== size || new Set([...offer, ...charms]).size !== size + charms.length) fail("wrong offer", offer, charms);
+          if (offer.some(id => !run.pool.includes(id))) fail("a charm that is not in the pool", offer, run.pool);
           roundTrip("the charms");
           if (state.run.offer.join() !== offer.join()) fail("the offer changed after a restore");
           refuses("at the charms", () => { g.playHere("next", []); g.startTable(); g.chooseCharm("nonsense"); });
-          g.chooseCharm(pick(offer));
+          // Spend a grudge or two: other charms, unless there are too few, or no grudge
+          while (Math.random() < 0.5) {
+            const shown = [...state.run.offer], left = run.pool.length - charms.length - size, may = state.run.grudges > 0 && left >= size;
+            if (g.maySpendGrudge(state.run) !== may) fail("a grudge may be spent when it should not, or not", state.run);
+            if (!may) { refuses("a grudge you do not have", () => g.spendGrudge()); break; }
+            g.spendGrudge();
+            grudges--; stats.grudgesSpent++;
+            const now = state.run.offer;
+            if (state.run.grudges !== grudges || now.length !== size || new Set([...now, ...shown, ...charms]).size !== 2 * size + charms.length ||
+                now.some(id => !run.pool.includes(id))) fail("a grudge brought the wrong charms", shown, now, state.run.grudges);
+            roundTrip("after a grudge");
+            if (state.run.offer.join() !== now.join()) fail("the new offer changed after a restore");
+          }
+          g.chooseCharm(state.run.offer.includes("pot") ? "pot" : pick(state.run.offer));
           stats.charmsChosen++;
         } else if (state.phase === "roundOver") {
           checkLayoffs(); checkClose(); stats.rounds++;
@@ -237,12 +277,13 @@ for (const size of [40, 48]) {
           if (g.undoStep(false) || g.undoStep(true)) fail("Undo in a run");
           if (state.phase === "discard") {
             const options = g.closeOptions(0);
-            if (options.length) g.playHere("close", [g.cardKey(state.hands[0][pick(options).index])]);
-            else g.playHere("discard", [g.cardKey(pick(state.hands[0]))]);
+            if (options.length && Math.random() < 0.6) g.playHere("close", [g.cardKey(state.hands[0][pick(options).index])]);
+            else discardAny(0, key => g.playHere("discard", [key]));
           }
           audit("a turn in a run");
         }
       }
+      for (const id of state.run.feats.done) stats.challenges[id] = (stats.challenges[id] ?? 0) + 1;
       if (!g.runIsOver(state.run)) fail("a run never ended", state.run);
       if ((state.run.phase === "won") !== (state.winner === 0)) fail("the run and its last table do not agree", state.run.phase, state.winner);
       if (state.run.phase === "won") { stats.runsWon++; if (state.run.table !== 6) fail("won too early", state.run.table); }
@@ -312,7 +353,7 @@ for (const size of [40, 48]) {
           if (p !== 0 && Math.random() < 0.03) { g.seatAway(p); stats.aways++; continue; }   // gone after drawing
           const options = g.closeOptions(p);
           if (options.length && Math.random() < 0.9) g.runAction(p, "close", [g.cardKey(state.hands[p][pick(options).index])]);
-          else play(p, "discard", [g.cardKey(pick(state.hands[p]))]);
+          else discardAny(p, key => play(p, "discard", [key]));
         }
         audit("turn");
       }

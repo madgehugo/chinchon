@@ -143,7 +143,7 @@ function cpuBestClose(p) {
   if (!closingAllowed(p)) return null;
   const option = findBestClose(state.hands[p], rulesFor(p));
   if (option && !option.info.chinchon &&
-      state.totals[p] + option.info.closerScore > rulesFor(p).scoreLimit) return null;
+      state.totals[p] + option.info.closerScore - state.pots[p] > rulesFor(p).scoreLimit) return null;
   return option;
 }
 

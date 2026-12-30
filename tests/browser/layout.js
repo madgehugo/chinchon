@@ -239,13 +239,13 @@ function measureHome(step) {
       await page.evaluate(`${usual} state.run.phase = 'playing';`);
       // (table 5 has the fullest choice: four charms owned, three on offer)
       await look('charm', 'runScreen', () => {
-        Object.assign(state.run, { phase: 'charm', table: 5, charms: state.run.charms.slice(0, 4), offer: ['stickyFingers', 'freshHand', 'ordago'] });      // (the longest texts)
+        Object.assign(state.run, { phase: 'charm', table: 5, charms: state.run.charms.slice(0, 4), offer: ['stickyFingers', 'freshHand', 'pot'] });      // (the longest texts)
         state.roundResult = { closer: null, chinchon: false };     // (how the last round ended: the achievements look at it)
         runView.movedOn = true;
       });
       // ...and with two charms that each complete a pair
       await look('pairs', 'runScreen', () => {
-        Object.assign(state.run, { charms: ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep'], offer: ['freshHand', 'openDoor', 'ordago'] });
+        Object.assign(state.run, { charms: ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep'], offer: ['freshHand', 'openDoor', 'pot'] });
       });
       await look('strict-pairs', 'runScreen', `() => { ${strictest} state.run.offer = ['freshHand', 'openDoor']; }`);
       await page.evaluate(usual);
