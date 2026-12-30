@@ -83,6 +83,7 @@ function resetRunAchievements() {
   refreshRunAchievements();
   runAchievements = { ...emptyRunAchievements(), seen: runAchievements.seen };
   runJustUnlocked = [];
+  clearUnlockPops("runAch");                                          // (achievements.js)
   saveStore(RUN_ACH_KEY, runAchievements);
 }
 
@@ -164,6 +165,7 @@ function countRun(run, gaveUp = false) {
       (x.count ? x.count(a) >= x.goal : x.when(achNews)));
     for (const x of earned) a.unlocked[x.id] = new Date().toISOString();
     runJustUnlocked = earned.map(x => x.id);
+    popUnlocked(earned, "runAch");                            // (achievements.js)
     saveStore(RUN_ACH_KEY, a);
   }
   return Boolean(news || achNews);

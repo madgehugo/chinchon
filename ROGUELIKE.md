@@ -24,6 +24,11 @@ The mode is part of the game for everybody: New game asks which of the two. (It 
 * When you beat La Abuela, her results show the same stern face as ever. On the next screen she looks at you for a moment, and then is proud: a
   portrait in a gold frame, hearts, music, fireworks, a line of her own (a special one the first time), and the five others who came to see it.
 
+* The points of a round are counted before your eyes, one step at a time: the leftover cards at their usual cost, then each charm, pair or
+  rival's rule that changes them (`scoreSteps` in `rules.js` works them out, `ui_score.js` shows them). A tap ends the counting. Until then
+  nothing on the page says how the round ended. A charm that only allows something (Open Door, Round Trip) is not a step.
+* Speed, a setting for this mode only: Fast makes the rival wait 500 ms before drawing and 400 ms before discarding, and counts the points faster.
+
 ### The charms
 
 There are 20. Twelve change your rules and work by themselves:
@@ -176,6 +181,9 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Siesta + closing | A skipped turn counts as played, so the rival's first lap may pass while they sleep. |
 | Peephole + The Switcheroo, Sticky Fingers | The card you saw stays on top of the pile: use them in any order before you draw. |
 | Second Look, the last card | Not possible when the pile is empty after your draw: you would get the same card back. |
+
+The order in which a round is scored (`scoreSteps`): the leftover cards; Light Figures; what a clean close or Lucky Seven makes of them; Tip Jar
+for whoever closed, or the bill and then Umbrella for the other; Órdago; El Abuelo's limit.
 
 ## The record and the achievements
 
@@ -387,9 +395,58 @@ The numbers in the design are not tuned without asking the owner.
 Meta-progression other than the levels, currency, wild cards, adding or removing cards from the deck, and more than
 one rival at a table.
 
+## The next version: the Pot, Grudge and challenges
+
+Agreed, and being built in four stages. **Only A is built.** B and C are not released before D is ready.
+
+* **A.** The points of a round step by step, the Speed setting, and a pop-up for achievements (in every mode).
+* **B.** The Pot, Grudge and the challenges in the engine, with their balance measured, and no screens.
+* **C.** The screens for the Pot and Grudge.
+* **D.** The screens for challenges and what they unlock, and a note for whoever played before.
+
+**The Pot (El Bote), the 21st charm.** Each time you could close after drawing but discard instead, 3 points go into the pot, up to 12. It
+starts empty every round. If you close later it comes off your points, which may go below 0; if the rival closes it is added to yours; if nobody
+closes, or on a Chinchón, it counts for nothing. It is scored after the bill, and before Umbrella and Tip Jar:
+
+| Combination | Result |
+| --- | --- |
+| The Pot + Umbrella | The Pot first: 2 loose points and a pot of 12 are 2 + 12 - 3 = 11. |
+| The Pot + Tip Jar | Both come off: 5 - 9 - 5 = -9. |
+| The Pot + Órdago | The pot doubles too: (5 - 12) × 2 = -14, or (8 + 12) × 2 = 40 when the rival closes. |
+| The Pot + El Abuelo's limit | They never meet: the limit is the rival's, the pot is yours. |
+| The Pot + Lucky Seven, Clean Sweep | Closing on 7 with a pot of 12 scores -12, a clean close -37. |
+| The Pot + Siesta | Playing on is safe in the turn that your rival misses. (To be measured.) |
+| The Pot + Second Look, The Switcheroo | These add nothing to the pot: only your discard does. |
+
+**Grudge (Rencor), a rule and not a charm.** 20 points or more in one round earn a grudge; you can hold 2, also between tables. When you choose
+a charm, one replaces the charms on offer with others that are not on the screen (earlier ones may come back). They come from the run's seed and
+are saved. Not available if too few are left. Once unlocked it can be switched on or off with the choice of the level (or, with no level to choose
+yet, on the introduction of the first rival), for the whole run.
+
+**Challenges.** Everybody starts with ten charms: Open Door, Heavy Hand, Umbrella, Lucky Seven, Second Look, The Switcheroo, Peephole, Rummage,
+Early Bird and Fresh Hand. The others and Grudge are rewards. A challenge counts as soon as it is done, and its reward joins from the next run.
+"By accident" is the share of runs in which a bot that does not try completes it (first measurement).
+
+| Reward | Challenge | Name | By accident |
+| --- | --- | --- | --- |
+| The Pot | Pass up a close, then close later in that round with fewer loose points than at any close you passed up | No Rush / Sin Prisa | 0% (the bot never waits) |
+| Grudge | Win a table after scoring 20 or more points in one of its rounds | I'll Remember That / Esta Me la Guardo | 36% |
+| Light Figures | Close with six or more 10s, 11s and 12s among your seven cards | Good Company / En Buena Compañía | 3.7% |
+| Clean Sweep | Two closes with no loose cards at one table | Spick and Span / Como los Chorros del Oro | 1.7% (hard on purpose) |
+| Hands Off | Close with a group of four | All Present / No Falta Nadie | 69% |
+| Little Chinchón | Close with a sequence of five or more, however the game splits it | Five in a Row / Cinco Seguidas | 32% |
+| Round Trip | Close with a 1 and a 12 that are both part of a group or sequence | End to End / De Punta a Punta | 10% |
+| Órdago | Win a table after your total reached 40 or more | By a Whisker / Por los Pelos | 38% |
+| Tip Jar | Close three times at one table with 3 or fewer loose points each time | Keep the Change / Calderilla | 28% |
+| Sticky Fingers | Close with at least three cards from the discard pile in your groups and sequences | What's Yours Is Mine / Lo Tuyo Es Mío | 10% |
+| Siesta | Close a round before your rival has had a second turn | Caught Napping / Pillado en la Siesta | 55% |
+| Head Start | Have -10 points or fewer after the first round of a table | Flying Start / Empezar con Buen Pie | 9% |
+
+The offers stay random. Neither Reset locks a charm again. A run in progress keeps its charms and the 20 it draws from, and has no Grudge.
+
 ## Stages
 
-All seven are built.
+The first version was built in seven.
 
 * **A.** Rules per seat and the charms, with tests and no screens.
 * **B.** The run, its record and achievements, and `runbench.js`, without screens.

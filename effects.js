@@ -119,6 +119,9 @@ function animateChanges(rebuilt) {
     }
   }
 
+  // You used a charm that is a move (a run): it lights up (ui_run.js)
+  if (state.run && now.deals === prev.deals) Object.keys(CHARM_MOVES).filter(justPlayed).forEach(glowCharm);
+
   // The round just ended (a close or a stalemate), the game just ended with your win,
   // or your turn just began
   if (now.phase === "roundOver" && prev.phase !== "roundOver") {
@@ -126,7 +129,8 @@ function animateChanges(rebuilt) {
     playSound(chinchon ? "chinchon" : "close");
     if (chinchon) launchFireworks();                   // the easter egg (not with reduced motion)
   }
-  if (now.gameOver && !prev.gameOver && state.winner === 0) playSound("win");
+  // (in a run the points are still being counted: then it waits for that, in finishCounting in ui_score.js)
+  if (now.gameOver && !prev.gameOver && state.winner === 0 && !countingPoints()) playSound("win");
   if (now.phase === "draw" && now.current === 0 && now.deals === prev.deals &&
       (prev.current !== 0 || prev.phase !== "draw")) {
     playSound("turn");

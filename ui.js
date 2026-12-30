@@ -579,7 +579,9 @@ function renderTurnIndicator() {
     // own suit), the name with the CPU level under it, the running total in a badge,
     // and OUT if eliminated. The whole chip is also read out as one line by screen
     // readers (aria-label), since the separate pieces would not make a sentence.
-    seat.classList.toggle("out", !state.inGame[p]);
+    // (in a run the table keeps to itself how the round ended until its points have been counted: ui_score.js)
+    const isOut = !state.inGame[p] && !countingPoints(), total = totalOnShow(p);
+    seat.classList.toggle("out", isOut);
     const label = seat.querySelector(".seat-name");
     // Under the name: a CPU's level, "away" for an online player whose seat the CPU is playing
     // for the moment, and nothing for a person
@@ -594,10 +596,10 @@ function renderTurnIndicator() {
       (state.run && p !== 0 ? rivalFace("avatar", asleep ? "asleep" : rivalMood())       // (ui_run.js) a rival has a face
                             : `<span class="avatar suit-${SUITS[p]}">${decorIcon(SUITS[p])}</span>`) +
       `<span class="seat-text"><span class="seat-who">${escapeHtml(playerName(p))}${asleep ? "\u00a0💤" : ""}</span>${level}</span>` +
-      `<span class="score-badge">${state.totals[p]}</span>` +
-      (state.inGame[p] ? "" : `<span class="seat-out">${t("board.out")}</span>`);
-    label.setAttribute("aria-label", t("seat.score", { name: playerName(p), n: state.totals[p] }) +
-                                     (state.inGame[p] ? "" : ` · ${t("board.out")}`));
+      `<span class="score-badge">${total}</span>` +
+      (isOut ? `<span class="seat-out">${t("board.out")}</span>` : "");
+    label.setAttribute("aria-label", t("seat.score", { name: playerName(p), n: total }) +
+                                     (isOut ? ` · ${t("board.out")}` : ""));
   }
 }
 
@@ -613,6 +615,7 @@ function render() {
   const offTable = home.open || runScreenOpen();
   document.body.classList.toggle("off-table", offTable);
   if (!home.open) recordRun();        // (run_record.js) count what just happened in a run, and save it
+  if (!offTable) startCounting();     // (ui_score.js) the points of a round of a run, before the table shows its totals
   const rebuilt = offTable ? null : renderTable();
   renderRecord();
   renderAchievements();               // (achievements.js) their list, and what this round unlocked
@@ -624,6 +627,7 @@ function render() {
   renderTutorial();                   // (tutorial.js) after renderControls, whose buttons it may hide
   renderHome();                       // (ui_home.js)
   renderRun();                        // (ui_run.js)
+  renderUnlockPop();                  // (achievements.js)
   syncSegments();                     // after everything that sets or locks a dropdown
   if (rebuilt) animateChanges(rebuilt);   // last, because it needs the new cards to be in the page
 }
@@ -692,6 +696,8 @@ function renderToggles() {
   // Nor in a run, whose rules are fixed, or in a tutorial that goes back to one.
   document.getElementById("settings-game").hidden = home.open || Boolean(state.run) ||
     (tutorial.active && (tutorial.fromHome || savedIn === RUN_STORAGE_KEY));
+  // The speed of a run is no business of a Classic or an online game
+  document.getElementById("run-speed-setting").hidden = !(home.open || state.run);
   document.getElementById("scores-btn").setAttribute("aria-expanded", String(state.showScores));
   // The tip is in the settings panel, so it shows up right where you picked 3 CPUs
   document.getElementById("deck-tip").hidden = !(state.numPlayers === MAX_PLAYERS && DECK_SIZE === 40);
@@ -752,7 +758,7 @@ function renderControls() {
   document.getElementById("close-btn").textContent = closeButtonText(closeAllowed);
   document.getElementById("sort-btn").disabled = state.hands[0].length === 0;
   document.getElementById("next-btn").disabled = !(roundCanAdvance() && !state.ready[0]) && !tableOver;
-  if (tableOver) document.getElementById("next-btn").textContent = leaveResultsText();   // (ui_run.js)
+  document.getElementById("next-btn").textContent = tableOver && !countingPoints() ? leaveResultsText() : t("btn.next");   // (ui_run.js)
   document.getElementById("results-btn").disabled = !(roundOver && state.roundDetail);
 
   // Undo keeps its place all through the round, greyed out while there is nothing to undo, so
@@ -949,30 +955,34 @@ function resultMeld(d, m, index) {
   return box;
 }
 
+// Points as the results show them: "+12", "0" or "-10"
+const pointsText = n => n > 0 ? `+${n}` : String(n);
+
 function resultRow(d) {
   const name = playerName(d.p);
   const row = document.createElement("div");
   row.className = "res-row" + (d.closer ? " closer" : "");
 
-  const pts = d.chinchon ? t("res.chinchon") : (d.points > 0 ? `+${d.points}` : String(d.points));
+  const pts = d.chinchon ? t("res.chinchon") : pointsText(d.points);
   const gameEndedHere = state.roundResult.chinchon && rulesFor(state.roundResult.closer).chinchonEndsGame;
   // (no total while lay-offs are still going on: the round has not been scored yet)
+  // (nor while the points are being counted: it has its place in the row then, but cannot be seen)
   const total = gameEndedHere || state.layoff ? "" : t("res.total", { n: state.totals[d.p] });
   const badges = (d.closer && !d.chinchon ? `<span class="badge">${t("res.badgeClosed")}</span>` : "") +
-                 (!state.inGame[d.p] ? `<span class="badge out">${t("res.badgeOut")}</span>` : "");
+                 (!state.inGame[d.p] && !countingPoints() ? `<span class="badge out">${t("res.badgeOut")}</span>` : "");
   const head = document.createElement("div");
   head.className = "res-head";
   head.innerHTML = `<b>${escapeHtml(name)}</b>${badges}` +
                    `<span class="res-pts${d.points < 0 || d.chinchon ? " good" : ""}">${pts}</span>` +
-                   `<span class="res-total">${total}</span>` +
-                   // (only in a run: what charms and special rules did to the points; ui_run.js)
-                   (state.run ? pointNotes(d).map(note => `<span class="res-extra">${note}</span>`).join("") : "");
+                   `<span class="res-total${countingPoints() ? " to-come" : ""}">${total}</span>`;
 
   const cards = document.createElement("div");
   cards.className = "res-cards";
+  // What cards cost. With steps under them (a run) that is the usual cost, as in the first step: a rule that changes it is a step too
+  const costOf = list => pointsOfCards(list, d.steps ? DEFAULT_RULES : rulesFor(d.p));
   d.melds.forEach((m, index) => cards.appendChild(resultMeld(d, m, index)));
   if (d.unmatched.length) {
-    const box = resultGroup(d.unmatched, t("res.leftover", { n: pointsOfCards(d.unmatched, rulesFor(d.p)) }), "leftover");
+    const box = resultGroup(d.unmatched, t("res.leftover", { n: costOf(d.unmatched) }), "leftover");
     // Laying off by hand: a click on one of your leftover cards picks it (a second click drops it)
     if (d.p === 0 && awaitingLayoff(0)) {
       box.querySelectorAll(".card").forEach((el, i) => {
@@ -987,9 +997,10 @@ function resultRow(d) {
     cards.appendChild(box);
   }
   if (d.laidOff.length) {
-    cards.appendChild(resultGroup(d.laidOff, t("res.laidOff", { n: pointsOfCards(d.laidOff, rulesFor(d.p)) }), "laidoff"));
+    cards.appendChild(resultGroup(d.laidOff, t("res.laidOff", { n: costOf(d.laidOff) }), "laidoff"));
   }
   row.append(head, cards);
+  if (state.run && d.steps?.length) row.append(stepList(d));      // what charms and special rules did to the points (ui_score.js)
   return row;
 }
 
@@ -1010,17 +1021,20 @@ function renderResults() {
   const body = document.getElementById("results-body");
   body.innerHTML = "";
   detail.forEach(d => { if (d) body.appendChild(resultRow(d)); });
+  showSteps();                                   // (ui_score.js: in a run the points are counted before your eyes)
 
   renderGameOverBanner();
   let notice = tms(state.notice);
   const askMe = state.reentryPending.includes(0);
   if (askMe) notice = `${reentryText()} ${notice}`;   // (a win is announced by the banner)
-  document.getElementById("results-notice").textContent = notice;
+  document.getElementById("results-notice").textContent = countingPoints() ? "" : notice;
 
   document.getElementById("res-layoff-done").hidden = !awaitingLayoff(0);
   // Next round. Online, once you have pressed it, it says who the round is still waiting for.
   const next = document.getElementById("res-next");
-  next.hidden = !roundCanAdvance();
+  // (while the points of a table's last round are counted it is there as after any other round, or you would know
+  // that the table is over: pressing it then shows how it ended)
+  next.hidden = !roundCanAdvance() && !countingPoints();
   next.disabled = state.ready[0];
   next.textContent = state.ready[0]
     ? t("res.waitingFor", { names: state.seats.map((x, p) => p).filter(p => isHuman(p) && !state.ready[p]) })
@@ -1029,7 +1043,7 @@ function renderResults() {
   document.getElementById("res-reenter").hidden  = !askMe;
   document.getElementById("res-stayout").hidden  = !askMe;
   document.getElementById("res-newgame").hidden  = !state.gameOver || Boolean(state.run);
-  document.getElementById("res-run").hidden      = !state.gameOver || !state.run;       // (ui_run.js)
+  document.getElementById("res-run").hidden      = !state.gameOver || !state.run || countingPoints();       // (ui_run.js)
   if (state.run) document.getElementById("res-run").textContent = leaveResultsText();
 }
 
@@ -1039,8 +1053,9 @@ function renderResults() {
 const CELEBRATION_PIPS = 10;    // how many suit symbols float up from the banner
 function renderGameOverBanner() {
   const banner = document.getElementById("results-banner");
-  banner.hidden = !state.gameOver;
-  if (!state.gameOver) { banner.innerHTML = ""; return; }
+  const over = state.gameOver && !countingPoints();          // (ui_score.js)
+  banner.hidden = !over;
+  if (!over) { banner.innerHTML = ""; return; }
 
   // Who is out also says since when, because that is what ranks them. (No round is known, 0, for who
   // was out already in a game saved before it was noted: see upgradeSave.)
@@ -1073,6 +1088,7 @@ function renderGameOverBanner() {
 }
 
 function setResultsOpen(open) {
+  if (!open) finishCounting();                   // (ui_score.js)
   state.showResults = open;
   render();
 }
@@ -1109,7 +1125,7 @@ function showToast(m) {
     toastMessage = null;
     el.classList.add("leaving");
     toastTimer = setTimeout(() => el.remove(), 250);
-  }, CPU_PAUSE.discard + TOAST_EXTRA_MS);
+  }, cpuPause("discard") + TOAST_EXTRA_MS);
 }
 
 function hideToast() {
@@ -1137,6 +1153,7 @@ function renderStatus() {
   if (mayClose()) shown = shown.map(m => TOAST_KEYS.includes(m.key) ? msg("msg.discardOrClose") : m);
   if (state.closing) shown = [msg("msg.closing")];
   if (givingFor()) shown = [msg("charm.giveAsk")];                 // (ui_run.js)
+  if (countingPoints()) shown = state.summary.slice(0, 1);         // (ui_score.js) who closed, but not yet what it came to
   document.getElementById("status").textContent = shown.map(statusText).join(" ");
 }
 
@@ -1166,7 +1183,10 @@ document.getElementById("discard-pile").addEventListener("click", () => act("dra
 document.getElementById("close-btn").addEventListener("click", toggleClosing);
 // On after a round: to the next one or, when a table of a run is over, to the run screen (ui_run.js)
 function goOn() {
-  if (state.run && state.gameOver) leaveResults(); else act("next");
+  const counting = countingPoints();             // (ui_score.js; only in a run)
+  finishCounting();
+  if (!state.run || !state.gameOver) act("next");
+  else if (!counting) leaveResults();            // (a table that has only just ended: first see how)
 }
 document.getElementById("next-btn").addEventListener("click", goOn);
 document.getElementById("sort-btn").addEventListener("click", sortMyHand);
@@ -1215,6 +1235,7 @@ function setSettingsOpen(open) {
   render();
 }
 function setScoresOpen(open) {
+  if (open) finishCounting();                                // (ui_score.js) they tell how the round ended
   state.showScores = open;
   document.getElementById("record-confirm").hidden = true;   // an unanswered "Clear your record?" goes away
   render();
@@ -1274,6 +1295,13 @@ document.getElementById("practice").addEventListener("change", (e) => {
   render();
 });
 
+// Speed, for runs only: takes effect from the CPU's next move
+document.getElementById("run-speed").addEventListener("change", (e) => {
+  setFastRuns(e.target.value === "fast");     // (game.js)
+  saveSettings();
+  render();
+});
+
 // The Sound button and the Sound setting turn sound on or off (sound.js); a card snap confirms that it is on
 function chooseSound(on) {
   setSoundOn(on);
@@ -1308,6 +1336,7 @@ function syncSettingDropdowns() {
   document.getElementById("reentries").value = limitToOption(state.maxReentries);
   document.getElementById("layoff").value = state.layoffMode;
   document.getElementById("practice").value = practiceOn ? "on" : "off";
+  document.getElementById("run-speed").value = fastRuns ? "fast" : "normal";
   syncSegments();
 }
 
@@ -1401,11 +1430,13 @@ function saveSettings() {
     "round-limit": limitToOption(state.roundLimit),
     "layoff":      state.layoffMode,
     "practice":    practiceOn ? "on" : "off",
+    "run-speed":   fastRuns ? "fast" : "normal",
   };
   if (online.playing || tutorial.active || state.run) {
     // In an online game (or the tutorial, or a run) `state` holds other rules than yours: only remember
-    // the choices that are not part of it (the sort method, sound and Practice mode), on top of what was saved
-    Object.assign(settings, kept(SETTINGS_STORAGE_KEY), { "sort-mode": settings["sort-mode"], "sound": settings.sound, "practice": settings.practice });
+    // the choices that are not part of it (the sort method, sound, Practice mode and the speed of a run), on top of what was saved
+    Object.assign(settings, kept(SETTINGS_STORAGE_KEY), { "sort-mode": settings["sort-mode"], "sound": settings.sound,
+                                                          "practice": settings.practice, "run-speed": settings["run-speed"] });
   }
   keep(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
 }
@@ -1427,6 +1458,7 @@ function loadSettings() {
   state.cpuLevels     = [...CPU_MODES[state.cpuMode]];
   setSoundOn(saved.sound !== "off");          // (sound.js keeps it, not state)
   practiceOn          = pick("practice") === "on";   // (nor is this in state: Undo never turns it back)
+  setFastRuns(pick("run-speed") === "fast");  // (nor this: game.js)
   setDeckSize(Number(pick("deck-size")));
   state.rules         = { ...DEFAULT_RULES };   // (no setting for these; an online room's rules end with its game)
   state.seatRules     = state.run = null;       // (these settings are for a Classic game, not for a run: see run.js)
@@ -1476,6 +1508,7 @@ function loadGame(key = savedIn) {
   settleTable();
   // (saved in the middle of your lay-offs: the round is not scored yet, so its pop-ups are still to come)
   scorePops = { deal: state.layoff ? 0 : state.deals, points: null };
+  settleCount();                      // (ui_score.js) nor count them again in a run
   return true;
 }
 
@@ -1565,8 +1598,16 @@ document.getElementById("reenter-no").addEventListener("click", () => act("reent
 
 // Results panel buttons
 document.getElementById("results-btn").addEventListener("click", () => setResultsOpen(true));
+// Closing with a finger opens the results while the finger's tap is not finished: its click comes a moment later,
+// and lands on whatever is under the finger by then. A click that did not begin on the results is not meant for
+// them, so it goes no further. (`detail` is 0 for a click made with the keyboard, which begins nowhere.)
+let pressedOnResults = false;
+document.addEventListener("pointerdown", (e) => { pressedOnResults = Boolean(e.target.closest("#results")); }, { capture: true });
+document.getElementById("results").addEventListener("click", (e) => {
+  if (e.detail > 0 && !pressedOnResults) e.stopImmediatePropagation();
+}, { capture: true });
 document.getElementById("res-hide").addEventListener("click", () => setResultsOpen(false));
-document.getElementById("res-next").addEventListener("click", () => act("next"));
+document.getElementById("res-next").addEventListener("click", goOn);
 document.getElementById("res-layoff-done").addEventListener("click", () => act("layoffDone"));
 document.getElementById("res-reenter").addEventListener("click", () => act("reenter", true));
 document.getElementById("res-stayout").addEventListener("click", () => act("reenter", false));
@@ -1589,7 +1630,9 @@ document.addEventListener("keydown", (e) => {
   if (["SELECT", "INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
 
   const key = e.key.toLowerCase();
-  if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ")) return;
+  // (in a run Enter is for the results while they are open, also when the button of the table that you used last still has the focus)
+  const toResults = key === "enter" && state.run && state.phase === "roundOver" && state.showResults && !e.target.closest(".overlay");
+  if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ") && !toResults) return;
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
   if (home.open || runScreenOpen() || runView.infoOpen || runView.digging || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
   if (key >= "1" && key <= "9" && key.length === 1) {
@@ -1613,7 +1656,7 @@ document.addEventListener("keydown", (e) => {
   } else if (key === "r") {
     act("redraw");                                   // (a run with Second Look; else it is refused)
   } else if (key === "enter") {
-    goOn();                                          // does nothing unless a round just ended
+    if (!e.repeat) goOn();                           // does nothing unless a round just ended (`repeat`: the key is being held down)
   } else {
     return;                                          // not one of our keys: let the browser have it
   }

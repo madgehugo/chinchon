@@ -328,6 +328,26 @@ function isValidRun(run) {
          (run.phase === "charm" ? known(run.offer, CHARMS) && run.offer.length > 0 : run.offer === null);
 }
 
+// Where a rule of player p comes from, when it is not the usual one, so that the results of a round can
+// name it: { kind: "charm" or "pair", id } for yours, { kind: "rival", id } for whose rule it is (La Abuela
+// has hers from somebody else), or null if nobody changed it.
+function ruleSource(p, rule) {
+  const has = rules => Object.hasOwn(rules, rule);
+  if (p === 0) {
+    const charms = charmsInPlay(state.run);
+    const pair = pairsIn(charms).find(id => has(PAIRS[id].rules)), charm = charms.find(id => has(CHARMS[id]));
+    return pair ? { kind: "pair", id: pair } : charm ? { kind: "charm", id: charm } : null;
+  }
+  const { id, own, learned } = currentRival();
+  if (has(own)) return { kind: "rival", id };
+  const lesson = learned.find(({ rules }) => has(rules));
+  return lesson ? { kind: "rival", id: lesson.from } : null;
+}
+// The same for one step of player p's points in the round that is over (scoreSteps in rules.js). Two rules act on
+// everybody's points: the closer's closePenalty, and the double round, which only a charm of yours can bring.
+const stepSource = (p, rule) =>
+  ruleSource(rule === "closePenalty" ? state.roundResult.closer : rule === "ordagos" ? 0 : p, rule);
+
 /* ---------------------------------------------------------
    3. THE MOVES THAT CHARMS ALLOW
    ---------------------------------------------------------

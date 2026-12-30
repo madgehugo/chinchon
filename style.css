@@ -159,9 +159,9 @@ h1 {
 
 /* ---------- The title screen (ui_home.js) and the screen between two tables of a run (ui_run.js) ----------
    render() puts the class off-table on the <body> while one of them is open. Then everything but these two,
-   the panels over them and the hidden drawing of the icons (an <svg>) is out of sight.
+   the panels, notes and fireworks over them and the hidden drawing of the icons (an <svg>) is out of sight.
    "body.off-table > :not(...)" = every direct child of the body except these. */
-body.off-table > :not(#home, #run, .overlay, svg), body.off-table #results { display: none !important; }
+body.off-table > :not(#home, #run, .overlay, #feedback-toast, #unlock-pop, #fireworks, svg), body.off-table #results { display: none !important; }
 #home, #run {
   flex: 1 0 auto;                     /* fill the window; taller if it must be, and then the page scrolls */
   display: flex; justify-content: center; align-items: center;
@@ -542,6 +542,7 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   color: var(--gold); background: none; border: 0; border-radius: 2px; box-shadow: none;
 }
 .seat-more.icons { font-size: .85rem; white-space: nowrap; }
+.charm-mini { display: inline-block; }                  /* (so that it can grow when it lights up: glowCharm) */
 .score-badge, .seat-out {
   padding: 2px 9px;
   font-weight: 800;
@@ -871,6 +872,18 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   pointer-events: none;
 }
 #feedback-toast .toast { background: var(--panel); }   /* solid: there may be text behind it */
+/* An achievement just unlocked: the same place, with its icon beside two lines (achievements.js) */
+#unlock-pop {
+  position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top, 0px)); z-index: 55;
+  width: max-content;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#unlock-pop .toast { display: flex; align-items: center; gap: 10px; text-align: left; border-radius: var(--r-md); background: var(--panel); }
+@media (max-height: 420px) { body.off-table #unlock-pop { left: 24px; transform: none; } }       /* (a phone on its side: beside La Abuela's face, not over it) */
+body:has(#unlock-pop .toast) #feedback-toast { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 64px); }     /* (both at once: under it) */
+#unlock-pop .pop-icon { font-size: 1.6rem; line-height: 1; }
+#unlock-pop .pop-label { display: block; font-size: var(--fs-xs); color: var(--gold); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 /* A seat's round score, floating up from its name (the movement is in ui.js) */
 .score-pop {
@@ -1327,7 +1340,18 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
 .res-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .res-pts { margin-left: auto; font-weight: 800; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .res-pts.good { color: var(--good); }
-.res-extra { flex-basis: 100%; font-size: var(--fs-xs); color: var(--text-dim); text-align: right; }
+/* A round in a run: how the points came about, a line per step (ui_score.js) */
+.res-steps { list-style: none; display: grid; gap: 3px; margin: 8px 0 0; padding: 0; font-size: var(--fs-sm); }
+.res-steps li { display: flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: var(--r-pill); color: var(--text-dim); }
+.res-steps .acts { color: var(--gold); font-weight: 600; }
+.res-steps .to-come, .res-total.to-come { visibility: hidden; }     /* it has its place already, so that nothing moves */
+.res-steps .now { background: var(--gold-soft); outline: 1px solid var(--gold-line); }
+.res-steps .now .step-icon { animation: step-in .3s var(--ease); }
+@keyframes step-in { from { transform: scale(1.8); } }
+.step-icon { flex: none; width: 22px; text-align: center; }
+.step-icon .portrait { display: block; width: 22px; height: 22px; border-radius: 6px; }
+.step-change { margin-left: auto; font-variant-numeric: tabular-nums; }
+.step-change.good { color: var(--good); }
 .res-total { font-size: var(--fs-xs); color: var(--text-dim); min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .badge {
   font-size: var(--fs-xs); padding: 2px 9px; border-radius: var(--r-pill);
@@ -1391,7 +1415,7 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
   100% { opacity: 0; transform: translateY(-90px) rotate(180deg); }
 }
 
-/* The Chinchón fireworks (launchFireworks in ui.js): a canvas over the whole window, above
+/* The Chinchón fireworks (launchFireworks in effects.js): a canvas over the whole window, above
    every panel, that taps and clicks go straight through */
 #fireworks {
   position: fixed; inset: 0;

@@ -9,7 +9,7 @@
    Browsers only allow sound after the player has touched the page, so the
    audio engine (an AudioContext) is created by unlockAudio(), which ui.js
    calls on the first tap, click or key press. Until then playSound() does
-   nothing. Only ui.js calls into this file; the game logic never makes sounds,
+   nothing. Only the screen files (ui.js, effects.js...) call into this file; the game logic never makes sounds,
    which keeps it runnable in Node (tools/harness.js does not load this file).
    ========================================================= */
 
@@ -81,6 +81,12 @@ const SOUNDS = {
   draw(t)     { snap(t, 2200, 0.06); },
   discard(t)  { snap(t, 1500, 0.07); note(t, 140, 0.08, 0.25, "sine"); },   // a snap with a soft thud
   turn(t)     { note(t, 880, 0.12, 0.12, "sine"); note(t + 0.08, 1320, 0.14, 0.1, "sine"); },
+  // The points of a round in a run, step by step (ui_score.js): the cards, then up for more points and down for fewer
+  stepCards(t) { snap(t, 1800, 0.05, 0.7); },
+  stepUp(t)   { note(t, G4, 0.12, 0.2); note(t + 0.05, C5, 0.14, 0.18); },
+  stepDown(t) { note(t, E5, 0.12, 0.2); note(t + 0.05, C6, 0.18, 0.2); },
+  // A charm of yours that is a move (glowCharm in ui_run.js)
+  charm(t)    { note(t, A5, 0.14, 0.16, "sine"); note(t + 0.06, E6, 0.22, 0.14, "sine"); },
   close(t)    { [C5, E5, G5].forEach((f, i) => note(t + i * 0.09, f, 0.3)); },
   chinchon(t) { [C5, E5, G5, C6, E6].forEach((f, i) => note(t + i * 0.08, f, 0.45)); },
   // one burst of the Chinchón fireworks (ui.js): a low boom, then a crackle of tiny snaps

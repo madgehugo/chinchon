@@ -10,7 +10,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -51,6 +51,11 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   `drawRivals` picks five, who of them is `strong` and what La Abuela has learned from two of them, into `state.run`. A new rival needs an entry in `RIVALS` with a rule nobody else
   changes, a place in `RIVAL_GROUPS` (keep them 6, 3 and 6 or everybody no longer turns up equally often), an entry in `STRONGER` if tough, a portrait in `portraits.js` (text, one letter per pixel; no picture files), and their name and five lines (`.intro`, `.again`, `.sulk`, `.loses`, `.wins`)
   in both languages; check them with `node tools/runbench.js 480 --rivals --jobs 8`.
+* **The points of a round** are worked out only in `scoreSteps` (`rules.js`), as an ordered list of steps; the last total is what is scored. A new rule that
+  changes points is a step there, in the order that `ROGUELIKE.md` gives, never a sum in the UI. In a run the steps are kept in `state.roundDetail[p].steps`,
+  `stepSource` (`run.js`) says which charm, pair or rival each comes from, and `ui_score.js` shows them one by one. While `countingPoints()`,
+  nothing on the page may give away how the round ended.
+* **Fast** (the Speed setting) is only for runs: read a CPU's pauses through `cpuPause()` (`game.js`), not from `CPU_PAUSE`. Only `playHere` adds `CPU_PAUSE.undo`, and it never does in a run.
 * **Pairs and levels of a run** are data too: `PAIRS` (a rule that replaces what one of two charms says) and `LEVELS` (each adds one restriction; read them
   through `strictness(level)`) in `run.js`. What La Abuela has confiscated no longer counts: ask `charmsInPlay(run)`, not `run.charms`, which charms do.
   The record keeps which levels are open (`runRecord.unlocked`), also after a reset.
@@ -101,6 +106,8 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   public: New game asks which of the two. 20 charms, at least 6 of them moves of the player.
 * At least 15 rivals, other ones in every run, from gentle to tough, the tough ones with stronger rules at tables 4 and 5; La Abuela always last, with the special rules of two rivals you beat in that run (the stronger version, if they played by it). Skill and mistakes
   belong to the table. The choice of a charm shows the next rival and their rule. La Abuela shows that she is proud only once the run is won.
+* The next version (the Pot, Grudge, challenges that unlock charms) is designed in `ROGUELIKE.md`, "The next version", and built in stages. Do not change its numbers without asking.
+* An achievement pops up at the top of the screen for 4 seconds, in every mode; the line in the results stays.
 * Five levels, one more restriction each, opened by winning the one before; six pairs of charms. (What was measured and left out: "Balance" in `ROGUELIKE.md`.)
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
 * The Undo counter in Your record and the "Indecisive" achievement (50 undos) count every undo, also in games that do not count.

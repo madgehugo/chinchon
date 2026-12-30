@@ -411,6 +411,9 @@ function runTestsRunTable() {
     // Player p, holding 8 cards, closes by throwing the last one
     const close = p => { state.currentPlayer = p; closeRound(p, 7); };
     const scored = () => state.roundPoints.join();
+    // What a rule did to player p's points (0: nothing), and all the steps of player p as text
+    const did = (p, rule) => state.roundDetail[p].steps.find(step => step.rule === rule)?.change ?? 0;
+    const story = p => state.roundDetail[p].steps.map(step => `${step.rule} ${step.change} ${step.total}`).join(", ");
 
     // Everybody's leftovers cost what their own rules say, and closing follows the closer's
     table(["lightFigures"], "primo", "o1 o2 o3 c5 c6 c7 e12 b11", "o10 c11 e10 b3 c2 e5 b7");
@@ -425,7 +428,7 @@ function runTestsRunTable() {
     // Heavy Hand and the bill: the others pay when that player closes, and only then
     table(["heavyHand"], "camarero", "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
-    check(scored() === "2,52" && state.roundDetail[1].penalty === 5 && state.gameOver && state.winner === 0, "Heavy Hand: 47 and 5 more, which puts the rival out");
+    check(scored() === "2,52" && did(1, "closePenalty") === 5 && state.gameOver && state.winner === 0, "Heavy Hand: 47 and 5 more, which puts the rival out");
     table(["heavyHand"], "camarero", "o1 o2 o3 e5 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
     close(1);
     check(scored() === "30,2", "the bill: 27 and 3 more for you, nothing extra for the rival");
@@ -444,13 +447,13 @@ function runTestsRunTable() {
     table(["heavyHand"], "abuelo", "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
     state.stakes = 2;
     close(0);
-    check(scored() === `4,${most}` && state.roundDetail[1].cut === 2 * (47 + 5) - most && !state.gameOver, "El Abuelo's limit holds, also for a double round");
+    check(scored() === `4,${most}` && did(1, "maxRoundPoints") === most - 2 * (47 + 5) && !state.gameOver, "El Abuelo's limit holds, also for a double round");
     table([], "abuelo", "o10 c11 e10 b3 c2 e5 b7", "o11 c12 e11 b4 c1 e6 b2");
     endRoundStalemate();
-    check(scored() === `47,${most}` && state.roundDetail[1].cut === 43 - most, "...and when nobody closed, and never for you");
+    check(scored() === `47,${most}` && did(1, "maxRoundPoints") === most - 43, "...and when nobody closed, and never for you");
     table([], "abuelo", "o1 o2 o3 e5 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
     close(1);
-    check(scored() === "27,2" && state.roundDetail[1].cut === 0, "...and it changes nothing below it");
+    check(scored() === "27,2" && did(1, "maxRoundPoints") === 0, "...and it changes nothing below it");
 
     // Laying off: a meld follows the rules of whoever made it
     table(["roundTrip"], "primo", "o11 o12 o1 c5 c6 c7 e2 b12", "o2 o3 c11 e10 b3 c2 e5");
@@ -513,10 +516,10 @@ function runTestsRunTable() {
     // ---- The charms that change the score ----
     table(["umbrella"], "camarero", "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
     close(1);
-    check(scored() === "22,2" && state.roundDetail[0].penalty === 3 && state.roundDetail[0].shield === 3, "Umbrella: it takes off what the bill adds (and your 4 went onto their run)");
+    check(scored() === "22,2" && did(0, "closePenalty") === 3 && did(0, "shield") === -3, "Umbrella: it takes off what the bill adds (and your 4 went onto their run)");
     table(["umbrella"], "primo", "o1 o2 o3 c4 c5 c6 b1", "e1 e2 e3 c10 c11 c12 b2 b11");
     close(1);
-    check(scored() === "0,2" && state.roundDetail[0].shield === 1, "...and never leaves you below 0");
+    check(scored() === "0,2" && did(0, "shield") === -1, "...and never leaves you below 0");
     table(["umbrella"], "primo", "o1 o2 o3 c5 c6 c7 e2 b12", "o10 c11 e10 b3 c2 e5 b7");
     close(0);
     check(scored() === "2,47", "...nor counts when you close");
@@ -529,6 +532,57 @@ function runTestsRunTable() {
     table(["handsOff"], "primo", "o4 c4 e10 b3 c2 e5 b7", "o1 o2 o3 c5 c6 c7 e2 b12");
     close(1);
     check(state.roundDetail[0].laidOff.length === 2, "...but you still may");
+
+    // ---- The steps behind the points (scoreSteps in rules.js), which the results show one by one ----
+    table(["lightFigures", "openDoor", "tipJar"], "farmaceutica", "o1 o2 o3 c5 c6 c7 e12 b11", "o10 c11 e10 b3 c2 e5 b7");
+    state.stakes = 2;
+    close(0);
+    check(story(0) === "cards 10 10, figurePoints -5 5, closeDiscount -5 0, ordagos 0 0", "a loose figure: 10, Dance Floor, Tip Jar, and doubled");
+    check(story(1) === "cards 47 47, shield -2 45, ordagos 45 90", "...and the rival's: their shield first, then doubled");
+    state.run = { ...makeRun("test", 1, 0), rivals: ["farmaceutica", "primo", "primo", "primo", "primo", BOSS], strong: [], charms: ["lightFigures", "openDoor", "tipJar", "ordago"] };
+    const from = (p, rule) => { const source = stepSource(p, rule); return source && `${source.kind} ${source.id}`; };
+    check(from(0, "figurePoints") === "pair danceFloor" && from(0, "closeDiscount") === "charm tipJar" && from(1, "shield") === "rival farmaceutica" &&
+          from(1, "ordagos") === "charm ordago" && from(0, "cards") === null && from(0, "closeBonus") === null, "every step knows which charm, pair or rival it comes from");
+    Object.assign(state.run, { table: 6, learned: ["farmaceutica", "camarero"], mastered: ["farmaceutica"] });
+    state.roundResult.closer = 1;
+    check(from(0, "closePenalty") === "rival camarero" && from(1, "shield") === "rival farmaceutica", "...and La Abuela's rules are those of whom she has them from");
+    state.run.confiscated = "tipJar";
+    check(from(0, "closeDiscount") === null, "...but not a charm she has confiscated");
+    state.run = null;
+    table(["luckySeven", "cleanSweep"], "camarero", "o1 o2 o3 c4 c5 c6 e7 b12", "o10 c11 e10 b3 c2 e5 b2");
+    close(0);
+    check(story(0) === "cards 7 7, freeClosePoints -7 0", "Lucky Seven is a step of its own");
+    table(["cleanSweep"], "primo", "o1 o2 o3 o4 c5 c6 c7 b12", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(story(0) === "cards 0 0, closeBonus -25 -25" && story(1) === "cards 47 47", "...and so is a clean close");
+    table(["umbrella"], "camarero", "o1 o2 o3 e4 c12 b7 b5", "e1 e2 e3 c5 c6 c7 b2 b11");
+    close(1);
+    check(story(0) === "cards 22 22, closePenalty 3 25, shield -3 22", "the bill comes before Umbrella");
+    table(["umbrella"], "primo", "o1 o2 o3 o4 o5 o6 o7 e2", "o10 c11 e10 b3 c2 e5 b7");
+    close(0);
+    check(state.roundDetail.every(d => !d.steps), "no steps after a Chinchón: the points count no more");
+    // The CPUs judge a close by closingScore: that must be what the steps come to, for any number of points
+    const anyRules = [DEFAULT_RULES, runRules(["luckySeven", "tipJar", "cleanSweep"], {})[0], runRules([], STRONGER.lotera)[1]];
+    check(anyRules.every(rules => [[], ["o1"], ["o7"], ["o3", "c4"], ["e12"]].every(keys => { const loose = keys.length ? cards(keys.join(" ")) : [];
+            return scoreSteps(loose, rules, { closed: true }).at(-1).total === closingScore(pointsOfCards(loose, rules), rules); })),
+          "closing scores what the CPUs expect it to");
+    state.seatRules = null; newGame(1); clearTimeout(state.timer);
+    state.hands = [cards("o1 o2 o3 c5 c6 c7 e2 b12"), cards("o10 c11 e10 b3 c2 e5 b7")]; state.stakes = 1; state.turns = 4; state.layoffMode = "none";
+    close(0);
+    check(scored() === "2,47" && state.roundDetail.every(d => !("steps" in d)), "a Classic game keeps no steps");
+    state.layoffMode = "auto";
+
+    // ---- The pauses of the Speed setting, which is only for runs ----
+    const wasFast = fastRuns;
+    setFastRuns(true);
+    check(cpuPause("draw") === CPU_PAUSE.draw && cpuPause("discard") === CPU_PAUSE.discard, "Fast changes nothing in a Classic game");
+    state.run = makeRun("test", 1, 0);
+    check(cpuPause("draw") === 500 && cpuPause("discard") === 400, "...but in a run");
+    setFastRuns(false);
+    check(cpuPause("draw") === CPU_PAUSE.draw, "...only if it is on");
+    setFastRuns(wasFast);
+    state.run = null;
+
     table(["headStart"], "primo");
     check(state.totals.join() === "-10,0", "Head Start: you start with -10");
     state.seatRules = null; newGame(1); clearTimeout(state.timer);
@@ -670,6 +724,12 @@ function runTestsRun() {
     check(startTable() && !startTable(), "you sit down once");
     playHere("draw", ["discard"]);
     check(state.hands[0].length === hand + 1 && !undoStep(false) && !undoStep(true), "...then you play, with no Undo, not even in Practice mode");
+
+    // The pause that leaves time for Undo in other games (CPU_PAUSE.undo) is not for a run: the timer is set once, by beginTurn
+    const realTimeout = globalThis.setTimeout, waits = [];
+    globalThis.setTimeout = (fn, ms) => { waits.push(ms); return 0; };
+    try { playHere("discard", [cardKey(state.hands[0][0])]); } finally { globalThis.setTimeout = realTimeout; }
+    check(waits.join() === String(cpuPause("draw")), "...and the rival does not wait for you to undo anything");
 
     endTable();
     check(run().phase === "charm" && run().offer.length === 3 && new Set(run().offer).size === 3, "a table won: three charms to choose from");

@@ -4,7 +4,7 @@
    Like "Your record" (record.js), this belongs to the screen, not to the game: it is kept in
    localStorage on this device and never sent anywhere. render() calls recordAchievements(),
    which looks at `state` when a round or a game has just finished, and renderAchievements(),
-   which draws the list in the Scores sheet and the "unlocked" line in the round results.
+   which draws the list in the Scores sheet and the "unlocked" line in the round results. A pop-up says so too.
 
    Differences from the record:
      - online games count too (and some achievements are only for them), but only rounds and
@@ -133,7 +133,9 @@ function recordAchievements() {
   const finish = describeFinish(result, newRound, newGame);
   if (finish) {
     countFinish(finish);
-    announceUnlocked(mark, unlockEarned(finish));
+    const earned = unlockEarned(finish);
+    announceUnlocked(mark, earned);
+    popUnlocked(ACHIEVEMENTS.filter(a => earned.includes(a.id)));
   }
   saveAchievements();
 }
@@ -148,7 +150,9 @@ function announceUnlocked(mark, ids) {
 function recordUndo() {
   refreshAchievements();
   achievements.counts.undos++;
-  unlockedEarly.push(...unlockEarned(null));
+  const earned = unlockEarned(null);
+  unlockedEarly.push(...earned);
+  popUnlocked(ACHIEVEMENTS.filter(a => earned.includes(a.id)));
   saveAchievements();
 }
 
@@ -186,6 +190,55 @@ function countFinish(f) {
 }
 
 /* ---------------------------------------------------------
+   The pop-up: an achievement is unlocked
+   ---------------------------------------------------------
+   A note at the top of the window, over whatever is open, that goes away by itself; taps go through it.
+   One at a time: several unlocked together follow each other. In a run it waits until the points of the
+   round have been counted (countingPoints in ui_score.js), or it would give away how the round ended.
+   A line in the results (or on the run screen) is there as well, for whoever looked away; for Undo, it is in the next ones.
+   --------------------------------------------------------- */
+const UNLOCK_POP_MS = 4000;
+let unlockPops = [];             // those to show, as { group, icon, title, name }: the last two are keys of i18n.js. The first is on show, if...
+let unlockPopTimer = null;       // ...this timer is running, which takes it away
+
+// `group`: as in achName below
+function popUnlocked(list, group = "ach") {
+  unlockPops.push(...list.map(a => ({ group, icon: a.icon, title: "ach.pop", name: `${group}.${a.id}.name` })));
+}
+
+// The achievements of this group were reset: of those, what was still to be shown is no longer true
+function clearUnlockPops(group) {
+  if (unlockPops[0]?.group === group) {                       // (the one on show)
+    clearTimeout(unlockPopTimer);
+    unlockPopTimer = null;
+  }
+  unlockPops = unlockPops.filter(pop => pop.group !== group);
+}
+
+// Called by render()
+function renderUnlockPop() {
+  if (unlockPopTimer === null && unlockPops.length > 0 && !countingPoints()) {
+    unlockPopTimer = setTimeout(() => {
+      unlockPops.shift();
+      unlockPopTimer = null;
+      renderUnlockPop();
+    }, UNLOCK_POP_MS);
+  }
+  const box = document.getElementById("unlock-pop"), pop = unlockPopTimer === null ? null : unlockPops[0];
+  // Only made anew when it is about something else: that starts its animation, and is read out by a screen reader
+  const text = pop ? `${t(pop.title)}: ${t(pop.name)}` : "";
+  if (box.dataset.shows === text) return;
+  box.dataset.shows = text;
+  box.replaceChildren();
+  if (!pop) return;
+  const toast = makeElement("div", "toast"), words = makeElement("span", ""), icon = makeElement("span", "pop-icon", pop.icon);     // (ui_run.js)
+  icon.setAttribute("aria-hidden", "true");
+  words.append(makeElement("span", "pop-label", t(pop.title)), makeElement("span", "", t(pop.name)));
+  toast.append(icon, words);
+  box.append(toast);
+}
+
+/* ---------------------------------------------------------
    Showing them
    --------------------------------------------------------- */
 // (`group` is the start of the text keys: "ach" here, "runAch" for the achievements of a run, which
@@ -204,7 +257,7 @@ function renderAchievements() {
   const labels = fresh.map(a => achLabel(a));
   if (state.run && state.gameOver) labels.push(...runUnlockedLabels());      // (ui_run.js)
   line.textContent = unlockedText(labels);
-  line.hidden = labels.length === 0;
+  line.hidden = labels.length === 0 || countingPoints();                     // (ui_score.js: first the points, in a run)
 
   // In the Scores sheet: all of them, the locked ones greyed out with how far you are
   if (!state.showScores) return;
@@ -246,5 +299,6 @@ wireReset("ach", () => {                                       // (record.js)
   achievements = { ...emptyAchievements(), seen: achievements.seen };
   justUnlocked = { mark: null, ids: [] };
   unlockedEarly = [];
+  clearUnlockPops("ach");
   saveAchievements();
 });

@@ -17,6 +17,15 @@
 // (An object, not three constants, so the tests can shorten them: server/room.js and
 // tests/browser/ change the numbers inside.)
 const CPU_PAUSE = { draw: 1200, discard: 1000, undo: 800 };
+// The shorter pauses of the Speed setting "Fast", which is only for runs (run.js). They have no `undo`,
+// because there is no Undo in a run. Like the sound (sound.js), the choice itself is not part of `state`.
+const FAST_PAUSE = { draw: 500, discard: 400 };
+let fastRuns = false;
+function setFastRuns(on) { fastRuns = on; }
+// Is the game on the table one that is played fast?
+const playingFast = () => fastRuns && state.run !== null;
+// How long a CPU waits now before this beat, "draw" or "discard"
+const cpuPause = beat => (playingFast() ? FAST_PAUSE : CPU_PAUSE)[beat];
 
 /* ---------------------------------------------------------
    1. GAME STATE: one object holding everything that changes.
@@ -260,11 +269,10 @@ function isLastRound() {
 // Nobody can close and the deck keeps running out: end the round with no
 // closer. Everyone just scores their own unmatched points (no -10 bonus).
 function endRoundStalemate() {
-  const full = state.hands.map((hand, p) => evaluateHand(hand, rulesFor(p)).points * state.stakes);
-  const points = full.map(capPoints);
+  state.roundDetail = buildRoundDetail(null, false, state.hands.map(() => 0));
+  state.roundDetail.forEach(d => { if (d) countPoints(d, null); });
+  const points = state.roundDetail.map(d => d ? d.points : 0);      // (0: sat this round out)
   state.roundResult = { closer: null, chinchon: false, points, seats: [...state.seats] };
-  state.roundDetail = buildRoundDetail(null, false, points);
-  state.roundDetail.forEach((d, p) => { if (d) d.cut = full[p] - points[p]; });
   state.showResults = true;
   state.phase = "roundOver";
   state.revealed = true;
@@ -275,9 +283,17 @@ function endRoundStalemate() {
   scoreRound(null, { chinchon: false }, points);
 }
 
-// What a round's `points` come to for player p, whose rules may put a limit on them (maxRoundPoints).
-// It comes after everything else, a doubled round included, so that it always holds.
-const capPoints = (points, p) => Math.min(points, rulesFor(p).maxRoundPoints ?? Infinity);
+// Work out what a player scores in the round that is over, from their entry `d` of state.roundDetail
+// (`closer`: who closed it, or null). In a run the steps are kept too, for the results screen (ui_score.js).
+function countPoints(d, closer) {
+  const steps = scoreSteps(d.unmatched, rulesFor(d.p), {
+    closed: d.p === closer,
+    closerRules: closer === null || d.p === closer ? null : rulesFor(closer),
+    stakes: state.stakes,
+  });
+  d.points = steps[steps.length - 1].total;
+  if (state.seatRules) d.steps = steps;
+}
 
 // The data behind "Round points: You: 5 | CPU 1: 3" (the "list" placeholder in i18n.js):
 // one row per player who took part in the round. Players who sat it out are left
@@ -397,7 +413,7 @@ function beginTurn(asleep = null) {
   const turn = msg(deckIsFinished() ? "msg.turnDeckDone" : "msg.turn", { who: state.currentPlayer });
   setStatus(...(asleep === null ? [turn] : [msg("msg.asleep", { who: asleep }), turn]));
   if (!isHuman(state.currentPlayer)) {
-    state.timer = setTimeout(cpuTurn, CPU_PAUSE.draw);   // run cpuTurn() after a pause
+    state.timer = setTimeout(cpuTurn, cpuPause("draw"));   // run cpuTurn() after a pause
   }
 }
 
@@ -493,7 +509,7 @@ function cpuTurn() {
   state.phase = "discard";                // (this only matters to the human's buttons)
   render();                               // the discard pile / draw pile count change here
   setStatus(drewMessage(p, source, card));
-  state.timer = setTimeout(cpuFinishTurn, CPU_PAUSE.discard);
+  state.timer = setTimeout(cpuFinishTurn, cpuPause("discard"));
 }
 
 function cpuFinishTurn() {
@@ -531,12 +547,7 @@ function buildRoundDetail(closer, chinchon, points) {
       melds: melds.map(m => ({ ...m, laid: [] })),
       unmatched: [...unmatched].sort((a, b) => rankIndex(a) - rankIndex(b)),
       laidOff: [],                                  // this player's cards that went onto others' melds
-      points: points[p],                            // what this player scores this round
-      // The parts of it that special rules add or take off (finishClose fills in the first two):
-      penalty: 0,                                   // what the closer's rules add (closePenalty)
-      shield: 0,                                    // what this player's own rules take off (shield)
-      discount: p === closer && !run ? rulesFor(p).closeDiscount : 0,   // ...or took off their closing score
-      cut: 0,                                       // ...or what they did not have to score (maxRoundPoints)
+      points: points[p],                            // what this player scores this round (countPoints has the last word)
       closer: p === closer,
       chinchon: run !== null,
     };
@@ -582,20 +593,8 @@ function closedPerfectly() {
 // (the leftovers each player still holds) are final, so announce and score them.
 function finishClose() {
   const { closer, chinchon } = state.roundResult;
-  // The closer's rules may make everyone else pay a little extra, and a player's own rules may spare them
-  // some points. Then the round may count double, and last comes the most that a player's rules let them
-  // score. (Not after a Chinchón, which wins the game.)
-  state.roundDetail.forEach((d, p) => {
-    if (!d || chinchon) return;
-    if (p !== closer) {
-      d.penalty = rulesFor(closer).closePenalty;
-      d.shield = Math.min(rulesFor(p).shield, d.points + d.penalty);
-      d.points += d.penalty - d.shield;
-    }
-    d.points *= state.stakes;
-    d.cut = d.points - capPoints(d.points, p);
-    d.points -= d.cut;
-  });
+  // (After a Chinchón, which wins the game, nobody's points count any more.)
+  state.roundDetail.forEach(d => { if (d && !chinchon) countPoints(d, closer); });
   const points = state.roundResult.points.map((pts, p) =>
     state.roundDetail[p] ? state.roundDetail[p].points : pts);
   state.roundResult.points = points;
@@ -966,7 +965,7 @@ function playAhead(ms) {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 13;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 14;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -979,7 +978,8 @@ const SAVE_VERSION = 13;   // bump when the shape of `state` changes: older save
                           //  10: state.charmsUsed (instead of redrawsUsed), peeking, skipNext and stakes, for more charms;
                           //  11: state.run.rivals and learned, for other rivals in every run;
                           //  12: state.run.strong, for the tough rivals at the last tables;
-                          //  13: state.run.mastered, for the stronger rules that La Abuela has learned)
+                          //  13: state.run.mastered, for the stronger rules that La Abuela has learned;
+                          //  14: the steps in state.roundDetail, for the results of a round in a run)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -1000,7 +1000,7 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 to 12 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 13 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
@@ -1014,6 +1014,8 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 // the CPU there was kept under the id of the rival instead of the table.
 // Before version 12 no rival had a stronger version of their rule, and before version 13 La Abuela learned
 // only the usual versions (upgradeRun too).
+// Before version 14 the results of a round did not say step by step how the points came about. The points
+// themselves are there, and the results show only those (d.steps is missing: ui_score.js).
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
@@ -1100,7 +1102,7 @@ function resumeTurn() {
     // The CPU had drawn and was about to discard: do its second beat
     render();
     setStatus(msg("msg.turn", { who: state.currentPlayer }));
-    state.timer = setTimeout(cpuFinishTurn, CPU_PAUSE.discard);
+    state.timer = setTimeout(cpuFinishTurn, cpuPause("discard"));
   } else if (state.phase === "discard") {
     render();      // you had drawn: the status line that came with the game still asks for a discard
   } else {
@@ -1130,7 +1132,7 @@ function seatAway(p) {
     // Their turn: the CPU takes the next beat (drawing, or discarding if they already drew)
     clearTimeout(state.timer);
     state.timer = setTimeout(state.phase === "draw" ? cpuTurn : cpuFinishTurn,
-                             CPU_PAUSE.discard);
+                             cpuPause("discard"));
     render();
   } else if (roundCanAdvance() && everyoneReady()) {  // the others were only waiting for them to press Next round
     nextRound();

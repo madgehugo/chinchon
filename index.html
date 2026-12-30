@@ -43,6 +43,7 @@
        tutorial.js the guided first round (coach, fixed deal, scripted CPU)
        ui.js      drawing the table, clicks, dragging
        record.js  your record in the Scores sheet, and what the other records share with it
+       ui_score.js the points of a round in a run, counted step by step in the results
        portraits.js the faces of the rivals in a run, as pixel art
        ui_feedback.js the feedback sheet (bug reports and ideas, sent through the online server)
        achievements.js the achievements, in the Scores sheet and the round results
@@ -180,7 +181,7 @@
       <h3 data-i18n="run.beaten">They all came to see it</h3>
       <div id="run-faces"></div>
     </div>
-    <p id="run-unlocked" class="unlocked" role="status" hidden></p>
+    <p id="run-unlocked" class="unlocked" hidden></p>
     <div id="run-charms" hidden>
       <h3 data-i18n="run.yourCharms">Your charms</h3>
       <div id="run-chips"></div>
@@ -471,6 +472,16 @@
           <option value="off" data-i18n="set.sound.off">Off</option>
         </select>
       </label>
+      <!-- Only for "Abuela Takes No Prisoners": on the title screen and in a run (renderToggles in ui.js) -->
+      <div id="run-speed-setting">
+      <label class="opt" for="run-speed"><span class="opt-name"><span data-i18n="set.runSpeed">Speed (La Abuela)</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-run-speed" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
+        <select class="segmented" id="run-speed">
+          <option value="normal" data-i18n="set.runSpeed.normal" selected>Normal</option>
+          <option value="fast" data-i18n="set.runSpeed.fast">Fast</option>
+        </select>
+      </label>
+      <p class="opt-info" id="info-run-speed" data-i18n="set.info.runSpeed" hidden></p>
+      </div>
       <!-- Opens the feedback sheet; hidden when there is no server to send reports through -->
       <button id="feedback-open" class="secondary" data-i18n="fb.open">Report a bug or send an idea</button>
       <!-- Keyboard help: style.css hides it on touch-only devices -->
@@ -629,8 +640,8 @@
     <h2 id="results-title"></h2>
     <!-- Winner and final standings; only shown once the game is over (see renderGameOverBanner) -->
     <div id="results-banner" hidden></div>
-    <!-- "Achievement unlocked", when this round unlocked one (role="status": screen readers say it) -->
-    <p id="results-achievements" class="unlocked" role="status" hidden></p>
+    <!-- "Achievement unlocked", when this round unlocked one (#unlock-pop tells screen readers) -->
+    <p id="results-achievements" class="unlocked" hidden></p>
     <div id="results-body"></div>
     <p id="results-notice"></p>
     <div class="panel-buttons">
@@ -679,6 +690,9 @@
      #feedback-details, which the player can open and read before sending. -->
 <!-- "Thank you" once a report has been sent (showThanks in ui_feedback.js) -->
 <div id="feedback-toast" aria-live="polite"></div>
+<!-- ...and an achievement that was just unlocked (renderUnlockPop in achievements.js). Screen readers say
+     it (aria-live), and so the lines in the results and on the run screen, which say the same, are plain text -->
+<div id="unlock-pop" aria-live="polite"></div>
 <div id="feedback-sheet" class="overlay sheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
     <div class="sheet-head">
@@ -774,6 +788,7 @@
         <li data-i18n="help.run.li5"></li>
         <li data-i18n="help.run.li3"></li>
         <li data-i18n="help.run.li6"></li>
+        <li data-i18n="help.run.li7"></li>
         <li data-i18n="help.run.li4"></li>
       </ul>
       <p class="keys-help" data-i18n="help.run.keys"></p>
@@ -793,6 +808,7 @@
         <li data-i18n="help.settings.li7"></li>
         <li data-i18n="help.settings.li8"></li>
         <li data-i18n="help.settings.li10"></li>
+        <li data-i18n="help.settings.li12"></li>
       </ul>
       <p data-i18n="help.settings.p"></p>
     </details>
@@ -831,6 +847,7 @@
 <script src="ui.js"></script>
 <script src="record.js"></script>
 <script src="effects.js"></script>
+<script src="ui_score.js"></script>
 <script src="ui_online.js"></script>
 <script src="ui_feedback.js"></script>
 <script src="ui_home.js"></script>

@@ -306,8 +306,48 @@ function getCloseInfo(hand, rules) {
 // Then the closer's discount comes off, if their rules give them one.
 // (Every card costs at least 1 point, so "no points" and "no unmatched cards" are the same.)
 function closingScore(points, rules) {
-  const score = points === 0 ? rules.closeBonus : points === rules.freeClosePoints ? rules.freeCloseScore : points;
-  return score - rules.closeDiscount;
+  return scoreBeforeDiscount(points, rules) - rules.closeDiscount;
+}
+const scoreBeforeDiscount = (points, rules) =>
+  points === 0 ? rules.closeBonus : points === rules.freeClosePoints ? rules.freeCloseScore : points;
+
+// What a player scores in a round, step by step: the one place where a round's points are worked out
+// (finishClose and endRoundStalemate in game.js). Returns a list of { rule, change, total }, in the order
+// in which they count: which rule it was ("cards" for the leftover cards themselves, else a name from
+// DEFAULT_RULES), what it did to the points, and what they came to. The last total is what the player scores.
+// Only what changes something is in it, so in most games that is one step, or two for a clean close.
+//   cards        the player's leftover cards, once every lay-off is done
+//   rules        the player's own
+//   closed       did they close the round themselves?
+//   closerRules  the rules of whoever else closed it (null: nobody did, or they did it themselves)
+//   stakes       what the round is multiplied by (state.stakes)
+// (Not for a round won with a Chinchón, which ends the game.)
+function scoreSteps(cards, rules, { closed = false, closerRules = null, stakes = 1 } = {}) {
+  const steps = [];
+  let total = 0;
+  const step = (rule, change) => { total += change; steps.push({ rule, change, total }); };
+  const costBy = by => cards.reduce((sum, card) => sum + cardPoints(card, by), 0);
+
+  // 1. The cards at their usual cost, and what the player's own rules make of that
+  const usual = costBy(DEFAULT_RULES), points = costBy(rules);
+  step("cards", usual);
+  if (points !== usual) step("figurePoints", points - usual);
+  // 2. The closer: what this close is worth, and their discount
+  if (closed) {
+    const worth = scoreBeforeDiscount(points, rules);
+    if (worth !== points) step(points === 0 ? "closeBonus" : "freeClosePoints", worth - points);
+    if (rules.closeDiscount) step("closeDiscount", -rules.closeDiscount);
+  }
+  // 3. Everybody else: what the closer's rules make them pay, and then what their own rules spare them
+  if (closerRules) {
+    if (closerRules.closePenalty) step("closePenalty", closerRules.closePenalty);
+    const spared = Math.min(rules.shield, total);
+    if (spared) step("shield", -spared);
+  }
+  // 4. The round may count double, and last of all comes the most that a round may cost this player
+  if (stakes !== 1) step("ordagos", total * (stakes - 1));
+  if (total > (rules.maxRoundPoints ?? Infinity)) step("maxRoundPoints", rules.maxRoundPoints - total);
+  return steps;
 }
 
 // With 8 cards in hand (after drawing), which card should be discarded to

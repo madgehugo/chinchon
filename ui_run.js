@@ -73,7 +73,7 @@ const rivalRulesText = rival => rivalRules(rival).join("\n") || t("run.noRule");
 // The face of the rival at the table (a mood of FACES in portraits.js). La Abuela does not let you see
 // that she is glad when you beat her: that comes on the run screen (celebrateRun).
 function rivalMood() {
-  if (!state.gameOver) return "calm";
+  if (!state.gameOver || countingPoints()) return "calm";        // (ui_score.js: not before the points have been counted)
   if (state.winner !== 0) return "happy";
   return currentRival().id === BOSS ? "calm" : "sad";
 }
@@ -121,7 +121,8 @@ function startRun(level = runRecord.level) {
 
 // From the results of a table that is over to what comes next
 function leaveResults() {
-  if (!state.run || !state.gameOver) return;
+  if (!state.run || !state.gameOver || justCounted()) return;        // (ui_score.js: the second tap of a double tap)
+  stopFireworks();                                // (effects.js) those of a Chinchón at the table; La Abuela's are still to come
   runView.movedOn = true;
   runView.picked = null;
   state.showResults = false;
@@ -332,7 +333,8 @@ document.getElementById("res-run").addEventListener("click", leaveResults);
 // What goes under a player's name in a run: your charms as icons, or the rival's rule in a few words.
 // It is a button, so that the keyboard reaches it; for a finger the whole name will do (see below).
 function seatRunHtml(p) {
-  const text = p === 0 ? charmsInPlay(state.run).map(id => CHARM_ICONS[id]).join("\u200a")      // (\u200a: a hair's width of space)
+  // (each icon in a <span> of its own, so that it can light up: glowCharm. \u200a: a hair's width of space)
+  const text = p === 0 ? charmsInPlay(state.run).map(id => `<span class="charm-mini" data-charm="${id}">${CHARM_ICONS[id]}</span>`).join("\u200a")
                        : shortRules(currentRival());
   if (!text) return "";
   const label = p === 0 ? t("run.yourCharms") : t("run.ruleOf", { rival: playerName(p) });
@@ -415,6 +417,18 @@ function renderCharmButtons() {
   box.dataset.count = shown;                        // (style.css: one button beside Sort and Close, more on a row of their own)
 }
 
+// You have just used one (animateChanges in effects.js): it lights up, on its button and under your name
+const CHARM_GLOW_MS = 900;
+function glowCharm(name) {
+  playSound("charm");
+  if (REDUCED_MOTION.matches) return;
+  for (const el of [document.getElementById(`${name}-btn`), document.querySelector(`#seat-0 .charm-mini[data-charm="${charmOfMove(name)}"]`)]) {
+    el?.animate([{ filter: "none", transform: "none" },
+                 { filter: "brightness(1.5) drop-shadow(0 0 6px gold)", transform: "scale(1.25)", offset: 0.25 },
+                 { filter: "none", transform: "none" }], { duration: CHARM_GLOW_MS, easing: "ease-out" });
+  }
+}
+
 // A press on one of them. Two of the moves first ask which card you give away, and one which discard you take.
 function pressCharm(name) {
   if (CHARM_NEEDS_CARD.includes(name)) runView.giving = runView.giving === name ? null : name;    // (a second press cancels)
@@ -459,23 +473,6 @@ document.getElementById("dig-cancel").addEventListener("click", () => setDigOpen
 document.getElementById("dig").addEventListener("click", (e) => {
   if (e.target === e.currentTarget) setDigOpen(false);       // a click on the dark background
 });
-
-// What the rules of a run did to somebody's points in a round, as short texts for the results
-// (`d`: their entry of state.roundDetail)
-function pointNotes(d) {
-  const { closer } = state.roundResult, notes = [];
-  if (d.penalty) notes.push(t(whoKey("res.penalty", closer), { n: d.penalty, who: closer }));
-  // (yours comes from a charm, the rival's from their special rule)
-  const source = id => d.p === 0 ? charmName(id) : t("res.theirRule");
-  // (a close on the number that scores less: Lucky Seven, La Lotera)
-  const rules = rulesFor(d.p), left = pointsOfCards(d.unmatched, rules);
-  if (d.closer && !d.chinchon && left === rules.freeClosePoints) notes.push(t("res.charm", { n: left - rules.freeCloseScore, charm: source("luckySeven") }));
-  if (d.shield) notes.push(t("res.charm", { n: d.shield, charm: source("umbrella") }));
-  if (d.discount) notes.push(t("res.charm", { n: d.discount, charm: source("tipJar") }));
-  if (state.stakes > 1 && !d.chinchon) notes.push(t("res.stakes", { n: state.stakes, charm: charmName("ordago") }));
-  if (d.cut) notes.push(t("res.charm", { n: d.cut, charm: t("res.theirRule") }));       // (no charm of yours does this)
-  return notes;
-}
 
 // The words on the button that leads from a finished table to the run screen
 const leaveResultsText = () => t({ charm: "run.choose", won: "run.seeProud" }[state.run.phase] ?? "run.seeEnd");

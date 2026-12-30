@@ -262,7 +262,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   X button, Escape or a tap on the background. At the table Settings has Play online, then three groups (on the title screen only App: the
   others are under New game there): Game (CPUs, level,
   deck, Practice mode, and New game, which also closes the sheet), Rules (folded: reshuffles per round, re-entries per player, rounds per
-  game, lay off leftovers) and App (language, sort mode, sound). Settings with few choices show as a row of buttons; the
+  game, lay off leftovers) and App (language, sort mode, sound, and Speed: Normal or Fast, only for "Abuela Takes No Prisoners", so it is hidden in other games). Settings with few choices show as a row of buttons; the
   `<select>` behind them still holds the value (`makeSegments` in `ui.js`).
   Most settings have an (i) button that opens a short explanation under it (the `set.info.*` texts;
   the online create form's copies of the dropdowns have them too). Under your hand are only the play
@@ -326,7 +326,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   round is counted once, even after a reload; Reset record clears it. Under the table it says how many times you have used Undo, in any game (also
   the ones that do not count).
 * **Achievements** (under the record in the Scores sheet, `achievements.js`): 18 goals, such as a first win, a Chinchón,
-  beating Hard CPUs with Hints off, using Undo 50 times, or beating three friends online. The round results say when one is unlocked. Online games
+  beating Hard CPUs with Hints off, using Undo 50 times, or beating three friends online. A pop-up at the top of the screen (`renderUnlockPop`) and the round results say when one is unlocked. Online games
   count, unless a CPU was playing your seat when the round ended (`state.roundResult.seats`); the last five need a friend
   at the table. The level ones need the whole game at that level (`state.levelsUsed`). They are kept in `localStorage`, never sent, and have their own reset.
   The first time, the counters start from Your record.
@@ -397,11 +397,12 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
 | `tests.js` | Unit tests for the rules and CPU logic; they run on page load while developing (from disk, localhost or with `?test`) and report in the console (F12). |
-| `sound.js` | Sound effects made in code with the Web Audio API (no audio files); only `ui.js` and `effects.js` call it. |
+| `sound.js` | Sound effects made in code with the Web Audio API (no audio files); only the screen files call it. |
 | `tutorial.js` | The tutorial: the fixed deal, the scripted CPU (`STRATEGIES.tutorial`), the coach's steps, which moves are allowed, and the first-visit offer. Screen only, like `ui.js`. |
 | `ui.js` | Drawing the table (`render()`), clicks, touch and mouse dragging, the panels, toasts, saving settings and the game. |
 | `record.js` | Your record (the results of your Classic games, by CPU level), and what the three records share: reading and saving a store, remembering what was counted already, the Reset buttons that ask first. |
 | `effects.js` | Card animations, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
+| `ui_score.js` | The points of a round in a run, counted step by step in the results panel. It only shows the steps that `scoreSteps` (`rules.js`) worked out. |
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
 | `ui_home.js` | The title screen: its menu, the step for a new Classic game, and the way from the table to it and back. |
@@ -419,7 +420,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -517,7 +518,8 @@ the game also works from `file://`, where browsers block modules.
 * **Laying off** happens in `closeRound` (`game.js`) before the round is scored: `state.layoff` holds the turn
   order and whose turn it is; `continueLayoffs()` plays the CPUs' lay-offs and stops at a human's in manual mode, and
   `humanLayoffDone()` carries on. Cards move only within `state.roundDetail` (the results screen), never in the
-  hands; `finishClose()` then scores what each player still holds.
+  hands; `finishClose()` then scores what each player still holds, with `countPoints()`. That calls `scoreSteps()` in `rules.js`, the only
+  place where the points of a round are worked out; in a run its steps are kept (`state.roundDetail[p].steps`) for the results screen.
 * CPU turns have two timed beats (draw, then discard) so you can follow them. Decisions come from a **strategy** object in
   `ai.js` with three functions: `chooseSource`, `chooseClose`, `chooseDiscard`. A new level is an entry in `STRATEGIES`
   plus an entry in `CPU_MODES` and a `level.<name>` text in `i18n.js`.
@@ -580,7 +582,7 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs, tutorial, offline, store app, online, feedback
+npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs and the counting of their points, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
 node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)

@@ -80,7 +80,16 @@ for (const size of [40, 48]) {
       // (and what the closer's rules make them pay: nothing after a Chinchón or when nobody closed)
       const paying = rr.closer !== null && !rr.chinchon && p !== rr.closer;
       const penalty = paying ? g.rulesFor(rr.closer).closePenalty : 0;
-      if (d.penalty !== penalty) fail("wrong penalty", p, d.penalty, penalty);
+      // The steps on the results screen: each goes on from the last, and they end at the points scored
+      if (Boolean(d.steps) !== (state.seatRules !== null && !rr.chinchon)) fail("steps where there should be none, or none", p);
+      if (d.steps) {
+        let total = 0;
+        for (const step of d.steps) { total += step.change; if (step.total !== total) fail("a step that does not add up", p, d.steps); }
+        if (total !== rr.points[p] || total !== d.points) fail("the steps do not end at the points", p, d.steps, rr.points[p]);
+        const paid = d.steps.find(step => step.rule === "closePenalty")?.change ?? 0;
+        if (paid !== penalty) fail("wrong penalty", p, paid, penalty);
+        if (d.steps[0].rule !== "cards" || d.steps.slice(1).some(step => step.change === 0 && step.rule !== "ordagos")) fail("a step that does nothing", p, d.steps);
+      }
       if (penalty) stats.penalties++;
       // (then what their own rules spare them, and what the round counts)
       const left = d.unmatched.reduce((s, c) => s + g.cardPoints(c, rules), 0) + penalty;
@@ -270,7 +279,8 @@ for (const size of [40, 48]) {
     while (ok && !state.gameOver && rounds < 300) {
       rounds++; stats.rounds++;
       let turns = 0;
-      while (state.phase !== "roundOver" && turns++ < 800) {
+      // (people who play at random seldom close: with no limit on reshuffles a round can take more than 800 turns)
+      while (state.phase !== "roundOver" && turns++ < 10000) {
         // CPUs advance through the fake-timer queue; the humans play at random
         const p = state.currentPlayer;
         if (!human(p)) {
@@ -325,6 +335,8 @@ for (const size of [40, 48]) {
         g.runAction(p, "layoffDone", []);
       }
       if (state.layoff) fail("lay-offs never finished", state.layoffMode);
+      // (the loop above gives up after 10,000 turns, so that a round that never ends is reported and does not hang the test)
+      if (state.phase !== "roundOver") { fail("a round never ended", { turns, reshuffles: state.reshuffles, allowed: state.maxReshuffles, seats: state.seats }); break; }
       if (ok && state.roundDetail) { checkLayoffs(); checkClose(); }
       stats.maxRoundTurns = Math.max(stats.maxRoundTurns, turns);
       if (state.roundResult.closer === null) stats.stalemates++;   // no closer = stalemate

@@ -18,12 +18,17 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   const goHome = async () => { await page.reload(); await noCpuClose(page); await sameRivals(); };
   const face = where => page.getAttribute(`${where} .portrait`, 'data-face');       // "primo calm": who, and in which mood
+  // The points of a round are counted step by step (ui_score.js, tested in scoring.js): wait for the end of that
+  const counted = () => page.waitForFunction(() => !countingPoints() && !justCounted());
   // End the table with a round nobody closes: the loser is far over the limit
-  const endTable = won => page.evaluate(won => {
-    clearTimeout(state.timer);
-    state.totals = won ? [-60, 200] : [200, 0];
-    endRoundStalemate();
-  }, won);
+  const endTable = async won => {
+    await page.evaluate(won => {
+      clearTimeout(state.timer);
+      state.totals = won ? [-60, 200] : [200, 0];
+      endRoundStalemate();
+    }, won);
+    await counted();
+  };
 
   // Who turns up is drawn from a seed. This test wants the same people every time, in an order of its own
   // (`function drawRivals` in run.js is a global, so it can be replaced), and nobody to remember it.
@@ -119,7 +124,8 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
         state.currentPlayer = 1; state.phase = 'discard'; state.turns = 8;
         closeRound(1, 7);
       });
-      check((await text('results')).includes('+3 because El Camarero closed'), 'the results show the three extra points');
+      await counted();
+      check(/El Camarero's rule\s*\+3/.test(await text('results')), 'the results show the three extra points');
       await page.keyboard.press('Enter');
       check(await page.evaluate(() => state.round === 2 && !state.gameOver), 'Enter: the next round of the same table');
     }
@@ -237,7 +243,8 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.click('#ordago-btn');
   check((await text('round-chip')).includes('×2') && (await text('status')).startsWith('Órdago'), 'Órdago: the top bar keeps saying that the round counts double');
   await page.evaluate(() => { state.totals = [-200, 0]; endRoundStalemate(); });
-  check((await text('results')).includes('×2: Órdago'), '...and so do the results');
+  await counted();
+  check(/Órdago\s*×2/.test(await text('results')), '...and so do the results');
   await page.click('#res-hide');
 
   // ---- Reload during a table, then the end of the run ----
@@ -253,6 +260,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const sternOpacity = () => page.evaluate(() => getComputedStyle(document.querySelector('#run-portrait .before')).opacity);
   check(await face('#run-portrait') === 'abuela proud' && await sternOpacity() === '1', '...looks at you for a moment...');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#run-portrait .before')).opacity === '0' && fireworks);
+  check(await page.evaluate(() => fireworks.canvas.checkVisibility() && fireworks.canvas.offsetHeight > 0), 'the fireworks can be seen');
   check((await text('run-quote')).includes('who gets my deck'), '...and is proud, with hearts and fireworks');
   check(await page.locator('#run-faces .portrait').count() === 5 && await fits(), 'the five others came to see it');
   check(await text('run-line') === 'Next, level 1: You lose a table if you go over 45 points, not 50.', '...and the first level is open');
