@@ -16,7 +16,7 @@ browser bars, and it opens without a network once it has been opened online once
 * **Android (Chrome):** open the link, then tap **Install** when offered, or menu (⋮) → **Add to Home screen** / **Install app**.
 
 Updates: while online the app always loads the newest files (see `sw.js`), so a push to `main` reaches installed
-copies the next time they open. Installing needs https, so it does not work from a file opened from disk.
+copies the next time they open. If the network does not answer within 4 seconds, the saved copy opens instead. Installing needs https, so it does not work from a file opened from disk.
 
 ## Phone app (App Store and Google Play)
 
@@ -143,7 +143,8 @@ turn** (no limit (the default), 30 seconds, 1 minute or 2 minutes). The online s
   say no. Once everyone connected has agreed, the game stops: no moves (rearranging your hand still works), the
   CPUs wait, the turn limit keeps its time and the wait for Next round starts again afterwards. Anyone at the table
   may resume. A request nobody answers lapses after a minute, and each player may ask once per 10 seconds.
-  The room lives on the server, so a pause survives players closing the game, but a room nobody is connected to
+  The room lives on the server, so a pause survives players closing the game (a CPU takes over the seat of whoever is
+  still gone when it goes on, not before), but a room nobody is connected to
   is still thrown away after 30 minutes, and a server restart ends it. (`pause`/`resume` in `server/room.js`.)
 * **Your turn in the background.** While the game is in another tab or app, the tab's title says it is your turn,
   and a phone that allows it buzzes.
@@ -170,7 +171,10 @@ already draws seat 0 as "You" at the bottom, it draws an online game with no cha
   pages go back to their own games with that message rather than retrying a room that is gone.
 * **Your own game** on the device is saved when an online game starts and comes back when you leave.
 * **Rooms live in memory.** A server restart ends the games in progress, and a room nobody has been connected to
-  for 30 minutes is thrown away.
+  for 30 minutes is thrown away. A room takes at most about 2 MB (`ROOM_CACHE_LIMITS` in `server/room.js`), and there
+  are at most 100 (`MAX_ROOMS` in `server/server.js`), to fit in the 512 MB of Render's free plan.
+* **Errors.** A bug in one room's game ends that room, with a message to its players, and not the server: every timer of
+  a room goes through `later()` in `server/room.js`.
 
 **Running the server on your computer** (for testing; you need Node.js):
 
@@ -316,7 +320,8 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   keyboard keys, in fold-out sections (`<details>` elements in `index.html`; the text is the `help.*` keys in `i18n.js`).
 * The settings are remembered between visits (`localStorage`, like the language; see `saveSettings` in `ui.js`).
 * **Your record** (in the Scores sheet): games won, rounds, average and best round points by CPU level, and how often
-  you closed (with -10, with a Chinchón), over every game against the CPUs on this device. Online games and the
+  you closed (with -10, with a Chinchón), over every game against the CPUs on this device. A game in which the level
+  was changed counts for the easiest one it was played at (`recordLevel` in `ui.js`). Online games and the
   tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see "YOUR RECORD" in `ui.js`), and each
   round is counted once, even after a reload; Reset record clears it. Under the table it says how many times you have used Undo, in any game (also
   the ones that do not count).

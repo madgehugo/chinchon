@@ -70,6 +70,7 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   `upgradeSave` there can bring an older save up to date, so that players keep their game (it does for `state.rules`).
 * **Online server (`server/`):** Node, with one pinned dependency (`ws`); it loads the game files through
   `loadEngine` in `tools/harness.js`, one sandbox per room. The game files never load anything from it.
+  In `server/room.js` use `this.later()`, never `setTimeout`: an error in a bare timer stops the server and every room.
 * **Store apps (`app/`):** dependencies (Capacitor); the game files never load anything from it.
   Code for the native shell only runs behind `NATIVE_APP` in `start.js` and talks to plugins through the bridge functions on
   `window.Capacitor` (no Capacitor JS library in the game). `tests/browser/native.js` fakes the shell. After changing

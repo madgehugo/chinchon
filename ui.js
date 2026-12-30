@@ -425,6 +425,7 @@ function undoMove() {
 }
 function takeStepBack(step) {
   if (!goBack(step)) return;
+  refreshStats();
   stats.undos++;                                        // (your record; it counts these in every game)
   saveStats();
   recordUndo();                                         // (achievements.js)
@@ -1502,38 +1503,62 @@ window.addEventListener("pagehide", saveGame);
    against the CPUs on this device only: not online games, not the tutorial, not runs, and not
    the rest of a game in which Practice mode went back (state.uncounted).
    A round must never be counted twice, not even after a reload that brings the
-   same finished round back. So the stats remember a "fingerprint" of the last
-   round and game they counted: every card on the table, which is different
-   for every deal (see tableFingerprint).
+   same finished round back. So the stats remember a "fingerprint" of the last few
+   rounds and games they counted: every card on the table, which is different
+   for every deal (see tableFingerprint). A few, not one, because the game may be open
+   in two tabs, each with its own round on the table. The tabs share one record, so it
+   is read again just before anything is added to it (refreshStats).
    --------------------------------------------------------- */
 const STATS_STORAGE_KEY = "chinchon-stats";   // localStorage key for the record
 const STATS_VERSION = 1;                      // bump if the shape of the record changes (old records are then dropped)
 
-// An empty record. `levels` gets one entry per CPU level played (state.cpuMode), made by levelStats.
+const MARKS_REMEMBERED = 10;                  // how many rounds, and how many games, the record remembers as counted
+
+// An empty record. `levels` gets one entry per CPU level played (a key of CPU_MODES), made by levelStats.
+// `seenRounds` and `seenGames` are the fingerprints of what was counted last, the latest at the end.
 // `undos` is how many times Undo was used, at any level, Practice mode and games that do not count included.
-const emptyStats = () => ({ version: STATS_VERSION, lastRound: null, lastGame: null, levels: {}, undos: 0 });
+const emptyStats = () => ({ version: STATS_VERSION, seenRounds: [], seenGames: [], levels: {}, undos: 0 });
 
 // The record kept for one level: counts, plus the sum of your round points (for the
 // average) and your best (lowest) round
 const emptyLevelStats = () => ({ games: 0, wins: 0, rounds: 0, points: 0, best: null,
                                  closes: 0, perfect: 0, chinchons: 0 });
 
-let stats = loadStats();
+let stats = readStats() || emptyStats();
 
-function loadStats() {
+// What is in localStorage, or null if there is nothing (or it cannot be used)
+function readStats() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY)); } catch (err) { /* none saved */ }
+  if (!saved || saved.version !== STATS_VERSION || !saved.levels) return null;
+  // Records used to remember only one round and one game, as lastRound and lastGame.
+  // (`{ a, ...rest } = x` takes a out of x and puts all the other fields in rest)
+  const { lastRound, lastGame, ...rest } = saved;
   // (the empty record goes first, so a field added since it was saved gets its starting value)
-  return saved && saved.version === STATS_VERSION && saved.levels ? { ...emptyStats(), ...saved } : emptyStats();
+  return { ...emptyStats(), seenRounds: lastRound ? [lastRound] : [], seenGames: lastGame ? [lastGame] : [], ...rest };
 }
+// Before adding to the record: take in what another tab may have added meanwhile
+function refreshStats() { stats = readStats() || stats; }
 function saveStats() {
   try { localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats)); } catch (err) { /* not remembered; fine */ }
 }
 
-// The record for the level being played, made on first use
+// The level a game counts for: the easiest it was played at, so that turning the CPUs up to Hard for
+// the last round does not make it a Hard win. (state.levelsUsed: see noteCpuMode in game.js)
+const EASIEST_FIRST = ["easy", "mixed", "medium", "hard"];       // the keys of CPU_MODES
+const recordLevel = () => EASIEST_FIRST.find(level => state.levelsUsed.includes(level)) || state.cpuMode;
+
+// The record for that level, made on first use
 function levelStats() {
-  if (!stats.levels[state.cpuMode]) stats.levels[state.cpuMode] = emptyLevelStats();
-  return stats.levels[state.cpuMode];
+  const level = recordLevel();
+  if (!stats.levels[level]) stats.levels[level] = emptyLevelStats();
+  return stats.levels[level];
+}
+
+// Remember a fingerprint in one of the lists of the record, forgetting the oldest
+function markCounted(seen, mark) {
+  seen.push(mark);
+  if (seen.length > MARKS_REMEMBERED) seen.shift();              // (shift takes the first one out)
 }
 
 // Every card in every hand: at the end of a round this is different for every deal, so it
@@ -1550,10 +1575,13 @@ function recordStats() {
   // Points are final once the lay-offs are done (state.layoff is null again)
   if (!result || state.layoff) return;
   const mark = tableFingerprint();
-  let changed = false;
-
   // A round you played in (roundDetail[0] is null when you sat it out, being out of the game)
-  if (stats.lastRound !== mark && state.roundDetail && state.roundDetail[0]) {
+  const newRound = () => !stats.seenRounds.includes(mark) && Boolean(state.roundDetail && state.roundDetail[0]);
+  const newGame  = () => !stats.seenGames.includes(mark) && state.gameOver;
+  if (!newRound() && !newGame()) return;
+  refreshStats();                                     // (so what is new is asked again below)
+
+  if (newRound()) {
     const s = levelStats(), pts = result.points[0];
     s.rounds++;
     // Your own Chinchón ends the game and scores no points (null), so it is left out of the
@@ -1567,17 +1595,15 @@ function recordStats() {
       if (result.chinchon) s.chinchons++;
       else if (closedPerfectly()) s.perfect++;        // closed with no unmatched cards: -10
     }
-    stats.lastRound = mark;
-    changed = true;
+    markCounted(stats.seenRounds, mark);
   }
-  if (state.gameOver && stats.lastGame !== mark) {
+  if (newGame()) {
     const s = levelStats();
     s.games++;
     if (state.winner === 0) s.wins++;
-    stats.lastGame = mark;
-    changed = true;
+    markCounted(stats.seenGames, mark);
   }
-  if (changed) saveStats();
+  saveStats();
 }
 
 // The "Your record" part of the Scores sheet: one row per level played
@@ -1613,7 +1639,8 @@ document.getElementById("record-no").addEventListener("click", () => {
 });
 document.getElementById("record-yes").addEventListener("click", () => {
   // Keep the fingerprints, so the round on the table now is not counted again
-  stats = { ...emptyStats(), lastRound: stats.lastRound, lastGame: stats.lastGame };
+  refreshStats();
+  stats = { ...emptyStats(), seenRounds: stats.seenRounds, seenGames: stats.seenGames };
   saveStats();
   document.getElementById("record-confirm").hidden = true;
   render();

@@ -398,6 +398,11 @@ const handKey = hand => hand.map(cardKey).sort().join(" ");        // order-inde
 const rulesKey = rules => (rules.runsWrap ? "w" : "") + (rules.figurePoints === 10 ? "" : `f${rules.figurePoints} `) +
                           (rules.chinchonLength === CARDS_PER_HAND ? "" : `c${rules.chinchonLength} `);
 
+// How many answers each cache may hold before it is emptied (`hands`: evalCache here; `facts`: plannerCache
+// in ai.js). An object, so that the online server can lower them: it has one engine per room (server/room.js).
+// They only bound the memory used; what the CPUs play does not depend on them.
+const CACHE_LIMITS = { hands: 200000, facts: 50000 };
+
 const evalCache = new Map();
 // Returns { points, melds } where `melds` is how many melds the best split uses.
 function evalSummary(hand, rules) {
@@ -406,7 +411,7 @@ function evalSummary(hand, rules) {
   if (summary === undefined) {
     const ev = evaluateHand(hand, rules);
     summary = { points: ev.points, melds: ev.melds.length };
-    if (evalCache.size > 200000) evalCache.clear();                // keep memory bounded
+    if (evalCache.size > CACHE_LIMITS.hands) evalCache.clear();                // keep memory bounded
     evalCache.set(key, summary);
   }
   return summary;

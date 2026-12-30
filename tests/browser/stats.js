@@ -1,11 +1,12 @@
 // Browser test: "Your record" in the Scores sheet counts each round and game once (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = require('./helpers');
+const { makeChecker, noCpuClose, cpu1Closes, openTable, reloadTable, reloadFinished } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
   const { errors, check, finish } = makeChecker();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
   await openTable(page);
@@ -66,7 +67,7 @@ const { makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = requ
   // Your own Chinchón scores no points (null): it wins the game, and leaves the best and average alone
   const pointsBefore = s.points;
   // (a best of 3 for this: null counts as 0 in JS, so it would beat a 3 but not the -10)
-  await page.evaluate(() => { stats.levels.hard.best = 3; newGame(1); });
+  await page.evaluate(() => { stats.levels.hard.best = 3; saveStats(); newGame(1); });
   await closeWith(0, ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'e12']);
   s = await hard();
   check(s.chinchons === 1 && s.wins === 1 && s.games === 2 && s.rounds === 4, 'your Chinchón is counted, as a win');
@@ -111,6 +112,44 @@ const { makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = requ
   await reload();
   check(await page.evaluate(() => stats.undos === 0 && stats.levels.hard.rounds === 9 && stats.levels.hard.games === 2), 'an older record starts at no undos and loses nothing');
   await page.evaluate(() => { stats = emptyStats(); saveStats(); });
+
+  // A game counts for the easiest level it was played at, not for the one at its end
+  await page.evaluate(() => {
+    state.cpuMode = 'easy'; newGame(1); clearTimeout(state.timer);
+    state.turns = 8;                                       // (the level is changed in the middle of the game)
+    state.cpuMode = 'hard'; noteCpuMode();
+  });
+  await closeWith(0, ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'e12']);
+  let levels = (await record()).levels;
+  check(levels.easy && levels.easy.games === 1 && levels.easy.wins === 1 && !levels.hard,
+        'a game begun on Easy and ended on Hard counts as an Easy one');
+
+  // Two tabs share the record: neither may write over what the other has counted
+  await page.evaluate(() => { stats = emptyStats(); saveStats(); state.cpuMode = 'hard'; newGame(1); });
+  await closeWith(1, ['o1', 'o2', 'o3', 'c4', 'c5', 'c6', 'b2', 'e12']);
+  const other = await context.newPage();            // (a second tab: the same storage)
+  other.on('pageerror', e => errors.push(e.message));
+  await openTable(other);
+  await other.evaluate(() => { CPU_PAUSE.draw = 300; CPU_PAUSE.discard = 200; state.cpuMode = 'hard'; newGame(1); });
+  await noCpuClose(other);
+  await page.evaluate(() => act('next'));
+  await closeWith(1, ['o1', 'o2', 'o3', 'c4', 'c5', 'c6', 'b2', 'e12']);
+  await cpu1Closes(other);
+  check((await hard()).rounds === 3, 'rounds played in two tabs are all counted');
+  await page.evaluate(() => render());
+  await page.evaluate(() => { stats = readStats(); render(); });
+  check((await hard()).rounds === 3, '...and none of them twice, also after the first tab reads the record again');
+  await other.close();
+
+  // A record from before several rounds were remembered: its last round is still known
+  const migrated = await page.evaluate(() => {
+    const { seenRounds, seenGames, ...old } = stats;
+    localStorage.setItem('chinchon-stats', JSON.stringify({ ...old, lastRound: 'a mark', lastGame: null }));
+    return readStats();
+  });
+  check(migrated.seenRounds.join() === 'a mark' && migrated.seenGames.length === 0 && migrated.levels.hard.rounds === 3 && !('lastRound' in migrated),
+        'an older record keeps its numbers and the round it counted last');
+  await page.evaluate(() => { state.showResults = false; stats = emptyStats(); saveStats(); });
 
   // The tutorial does not count
   await page.evaluate(() => { state.showScores = false; startTutorial(); });

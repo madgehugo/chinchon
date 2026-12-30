@@ -35,8 +35,9 @@ if (linkedRoom && serverUrl()) {
   document.getElementById("online-code").value = linkedRoom;
   if (online.code) online.invite = linkedRoom; else setOnlineOpen(true);
 }
-// A first visit (no saved settings or game, not opened from a room link): offer the tutorial
-if (!readSavedGame(GAME_STORAGE_KEY) && !linkedRoom && !online.code) offerTutorial();
+// A first visit (no saved settings or game, no run ever played, not opened from a room link): offer the
+// tutorial. (runRecord.seen, in run_record.js, lists the runs counted, and a reset keeps it.)
+if (!readSavedGame(GAME_STORAGE_KEY) && runRecord.seen.length === 0 && !linkedRoom && !online.code) offerTutorial();
 
 // The App Store / Google Play app (app/ in this repo) runs these same files inside a
 // native shell called Capacitor, which defines `window.Capacitor` before any script

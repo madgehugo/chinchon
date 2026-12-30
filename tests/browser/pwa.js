@@ -42,13 +42,22 @@ function pngSize(file) {
   const absent = appFiles.filter(f => f !== './' && !fs.existsSync(path.join(ROOT, f)));
   check(absent.length === 0, `every file in APP_FILES exists${absent.length ? ' (absent: ' + absent + ')' : ''}`);
 
-  // 3. Served over http: the service worker installs, then the game opens with the server gone
+  // 3. Served over http: the service worker installs; a deploy reaches the page whole; and the game
+  // opens on a network that never answers, and with the server gone.
+  // Like GitHub Pages, this server lets the browser keep every file for 10 minutes (max-age).
+  let deployed = 1;               // the "version" of index.html, game.js and ui.js: each is sent with a mark of it
+  let silent = false;             // true: take every request and never answer
+  const MARKED = { 'index.html': n => `\n<script>window.htmlVersion = ${n};<` + '/script>',
+                   'game.js': n => `\nwindow.gameVersion = ${n};`, 'ui.js': n => `\nwindow.uiVersion = ${n};` };
   const server = http.createServer((req, res) => {
+    if (silent) return;
     const name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
     const file = path.join(ROOT, path.normalize(name));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    res.end(fs.readFileSync(file));
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+                         'Cache-Control': 'max-age=600' });
+    const mark = MARKED[path.basename(file)];
+    res.end(mark ? fs.readFileSync(file, 'utf8') + mark(deployed) : fs.readFileSync(file));
   });
   await new Promise(resolve => server.listen(0, 'localhost', resolve));   // port 0 = any free port
   const url = `http://localhost:${server.address().port}/`;
@@ -63,6 +72,33 @@ function pngSize(file) {
   check(true, 'the service worker installed and controls the page');
   const linked = await page.evaluate(() => document.querySelector('link[rel="manifest"]').href);
   check(linked === url + 'manifest.webmanifest', 'the page links the manifest');
+
+  // A deploy: opening the game again must not mix new files with ones the browser kept
+  const versions = () => page.evaluate(() => [window.htmlVersion, window.gameVersion, window.uiVersion].join(' '));
+  check(await versions() === '1 1 1', '(the page has the first version)');
+  deployed = 2;
+  await page.goto('about:blank');
+  await page.goto(url);
+  check(await versions() === '2 2 2', 'after a deploy, the page and its scripts are all the new version');
+  await page.waitForTimeout(500);                       // (the copies are saved just after the page has them)
+
+  // A network that never answers (and a deploy meanwhile, to see where the files come from)
+  deployed = 3;
+  silent = true;
+  await page.goto('about:blank');
+  const before = Date.now();
+  await page.goto(url + '?room=ABCD', { timeout: 20000 });
+  const seconds = (Date.now() - before) / 1000;
+  check(await page.isVisible('#home-title') && seconds < 10, `on a network that does not answer, the saved copy opens (after ${seconds.toFixed(1)} s)`);
+  check(await versions() === '2 2 2', '...all of one version');
+  silent = false;
+  await page.goto('about:blank');
+  await page.goto(url);
+  check(await versions() === '3 3 3', '...and once the network is back, the newest one');
+  deployed = 4;
+  await page.reload();
+  check(await versions() === '4 4 4', 'a reload after a deploy gets all of the new version too');
+  await page.waitForTimeout(500);
 
   // Offline: stop the server (and drop its open connections), then open the game again
   server.closeAllConnections();

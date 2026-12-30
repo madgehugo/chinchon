@@ -69,8 +69,8 @@ const { Room } = require("./room");
 const feedback = require("./feedback");      // (used as feedback.forward, so the tests can swap it)
 
 const PORT = Number(process.env.PORT) || 8080;
-const MAX_ROOMS = 200;                       // rooms at once (a bound on memory: a game takes 0.5 to 2 MB, and Render's
-                                             // free plan has 512 MB)
+const MAX_ROOMS = 100;                       // rooms at once (a bound on memory: a game takes 0.5 to 2 MB, see
+                                             // ROOM_CACHE_LIMITS in room.js, and Render's free plan has 512 MB)
 const ROOMS_PER_ADDRESS = Number(process.env.ROOMS_PER_ADDRESS) || 10;   // rooms at once made from one address (so nobody can take them all)
 const MAX_MESSAGE_BYTES = 8192;              // a bigger message is refused (the biggest real one is a feedback
                                              // report: 1,000 characters can be ~3 KB in UTF-8, plus its details)
@@ -268,7 +268,8 @@ function startServer(port = PORT) {
     });
 
     socket.on("close", () => {
-      if (conn.room) conn.room.disconnect(seatNumber(), false, socket);
+      // (safely: an error here has no try around it, unlike the messages above; see room.js)
+      if (conn.room) conn.room.safely(() => conn.room.disconnect(seatNumber(), false, socket));
     });
 
     // Sit this connection in seat `s` of `room` (or report the error key that join/rejoin returned)
@@ -293,6 +294,7 @@ function startServer(port = PORT) {
           if (rooms.size >= MAX_ROOMS || mine >= ROOMS_PER_ADDRESS) return fail("online.err.busy");
           const created = new Room(newCode(rooms), m.settings);
           created.madeFrom = address;
+          created.onBroken = () => rooms.delete(created.code);
           rooms.set(created.code, created);
           return seated(created, created.join(name, socket));
         }

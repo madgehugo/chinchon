@@ -94,10 +94,7 @@ document.getElementById("home-yes").addEventListener("click", () => {
    --------------------------------------------------------- */
 
 // The game saved under `key` if this version of the game can load it, else null
-function usableSave(key) {
-  const saved = upgradeSave(readSavedGame(key));  // (game.js, ui.js)
-  return isValidSave(saved) ? saved : null;
-}
+const usableSave = key => checkedSave(readSavedGame(key));   // (game.js, ui.js)
 // The saved Classic game if there is one to go on with, else null
 function gameToContinue() {
   const saved = usableSave(GAME_STORAGE_KEY);

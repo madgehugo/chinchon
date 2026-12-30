@@ -101,6 +101,20 @@ const { makeChecker, noCpuClose, openTable, newGameFromTitle, reloadTable } = re
   await newGameFromTitle(page);
   check(await page.evaluate(() => state.round === 1 && state.hands[0].length === 7), '...and a new game starts');
 
+  // One that looks right but is damaged inside: every list of it in turn replaced by nothing
+  const accepted = await page.evaluate(() => {
+    const good = snapshotGame(), lists = Object.keys(good).filter(key => Array.isArray(good[key])
+      && !['charmsUsed', 'outRound'].includes(key));       // (missing in older saves, so upgradeSave fills these two in)
+    const bad = [...lists.map(key => ({ ...good, [key]: null })), { ...good, known: [null, null] }, { ...good, run: { table: 'x' } },
+                 { ...good, version: 9, redrawsUsed: undefined, charmsUsed: undefined, numPlayers: -1 }];
+    return [checkedSave(good) ? '' : 'the good one was refused', ...bad.map((save, i) => checkedSave(save) ? `damage ${i} (${lists[i]})` : '')].filter(Boolean).join('; ');
+  });
+  check(accepted === '', `a save damaged inside is not used, and stops nothing ${accepted}`);
+  await letSaveBe();
+  await page.evaluate(() => { keepSave(); localStorage.setItem('chinchon-game', JSON.stringify({ ...snapshotGame(), drawPile: null })); });
+  await page.reload();
+  check(await page.isHidden('#home-continue') && await page.evaluate(() => typeof NATIVE_APP === 'boolean'), '...and the page starts up to the end');
+
   await browser.close();
   finish();
 })();

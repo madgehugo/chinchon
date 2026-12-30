@@ -982,6 +982,10 @@ const SAVE_VERSION = 12;   // bump when the shape of `state` changes: older save
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
+// Fields that always hold a list. Worked out here, as the file loads, because some others (roundDetail,
+// seatRules) are null at the start and hold a list only at times.
+const LIST_FIELDS = Object.keys(state).filter(key => Array.isArray(state[key]));
+
 // A copy of the game as a plain object, ready for JSON.stringify.
 // JSON.parse(JSON.stringify(x)) is a quick deep copy (like copy.deepcopy in Python)
 // for data made only of objects, arrays, strings, numbers, booleans and null.
@@ -1027,6 +1031,8 @@ function isValidSave(saved) {
   if (!saved || saved.version !== SAVE_VERSION) return false;
   const fields = Object.keys(state).filter(key => !UNSAVED_FIELDS.includes(key));
   if (!fields.every(key => key in saved)) return false;
+  if (!LIST_FIELDS.every(key => Array.isArray(saved[key]))) return false;
+  if (![...saved.hands, ...saved.known].every(Array.isArray)) return false;
   if (!(saved.numPlayers >= MIN_PLAYERS && saved.numPlayers <= MAX_PLAYERS)) return false;
   if (!Array.isArray(saved.hands) || saved.hands.length !== saved.numPlayers) return false;
   if (saved.deckSize !== 40 && saved.deckSize !== 48) return false;
@@ -1039,10 +1045,21 @@ function isValidSave(saved) {
          new Set(cards.map(cardKey)).size === saved.deckSize;
 }
 
+// A save brought up to date, or null if it cannot be used. (A damaged one may have anything in it, and
+// make the two functions above fail halfway: that also just means it cannot be used.)
+function checkedSave(saved) {
+  try {
+    const upgraded = upgradeSave(saved);
+    return isValidSave(upgraded) ? upgraded : null;
+  } catch (err) {
+    return null;
+  }
+}
+
 // Put a saved game into `state`. Returns false, changing nothing, if the save is not usable.
 function restoreGame(saved) {
-  saved = upgradeSave(saved);
-  if (!isValidSave(saved)) return false;
+  saved = checkedSave(saved);
+  if (!saved) return false;
   clearTimeout(state.timer);
   setDeckSize(saved.deckSize);
   for (const key of Object.keys(state)) {

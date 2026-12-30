@@ -13,6 +13,8 @@
      - moves that are not allowed, and messages that are malformed, change nothing
      - a player whose connection drops is played by the CPU, and gets the same
        seat back with their token; a connection that stops answering pings is closed
+     - a paused game stands still when players close it, and a CPU takes over once it goes on
+     - an error in one room ends that room only, and its players are told
      - the next round waits for everyone (or starts anyway after a while), the turn
        limit, reactions, pausing, joining during a game, the room's tally of wins
      - the host's tools: seats, removing a player, handing the room over
@@ -442,6 +444,78 @@ async function main() {
   check(await until(() => !mia.lobby.paused && !rob.lobby.paused), "anyone at the table can resume");
   check(waited && await until(() => waited.turnLeft > 0 && waited.turnLeft <= TURN_LIMIT_MS), "...and the turn countdown is back");
   check(waited && await until(() => waited.view.seats[0] === "away", TURN_LIMIT_MS + 2000), "...and runs out as before");
+
+  // ---- A paused game stands still, also when a player closes it for longer than AWAY_AFTER_MS ----
+  // (the moments are set up in the room's own state: waiting for them in a real game would take long)
+  const twoAtATable = async (settings) => {
+    const one = await connect(port), two = await connect(port);
+    send(one, { type: "create", name: "One", settings: { players: 3, ...settings } });
+    await until(() => one.code);
+    send(two, { type: "join", code: one.code, name: "Two" });
+    await until(() => two.lobby);
+    send(one, { type: "start" });
+    await until(() => one.view && two.view);
+    return { one, two, room: server.rooms.get(one.code) };
+  };
+  const pauseBoth = async ({ one, two, room }) => {
+    send(one, { type: "pause" });
+    await until(() => two.lobby.pauseAsk);
+    send(two, { type: "pause" });
+    return until(() => room.paused);
+  };
+  const AWAY_MS = Number(process.env.AWAY_AFTER_MS);
+
+  const asked = await twoAtATable({ maxReentries: null });     // the second player is asked whether to re-enter
+  const askedState = asked.room.game.state;
+  clearTimeout(askedState.timer);
+  Object.assign(askedState, { phase: "roundOver", inGame: [true, false, true], totals: [10, 105, 20], entryScore: 20, reentryPending: [1],
+                              roundResult: { closer: 0, chinchon: false, points: [0, 9, 3], seats: [...askedState.seats] } });
+  check(await pauseBoth(asked), "(a game waiting for a re-entry answer is paused)");
+  asked.two.socket.terminate();
+  await sleep(AWAY_MS + 200);
+  check(askedState.reentryPending.join() === "1" && askedState.seats[1] === "human",
+        "while paused, nobody answers the re-entry question for a player who closed the game");
+  send(asked.one, { type: "resume" });
+  check(await until(() => askedState.seats[1] === "away" && askedState.reentryPending.length === 0), "...the CPU does once the game goes on");
+
+  const ready = await twoAtATable({});                         // the first player has pressed Next round, the second has not
+  const readyState = ready.room.game.state, roundBefore = readyState.round;
+  clearTimeout(readyState.timer);
+  Object.assign(readyState, { phase: "roundOver", ready: [true, false, false],
+                              roundResult: { closer: 0, chinchon: false, points: [0, 9, 3], seats: [...readyState.seats] } });
+  check(await pauseBoth(ready), "(a game waiting for Next round is paused)");
+  ready.two.socket.terminate();
+  await sleep(AWAY_MS + 200);
+  check(readyState.round === roundBefore, "while paused, the next round does not start when a player closes the game");
+  const again2 = await connect(port);
+  send(again2, { type: "rejoin", code: ready.two.code, token: ready.two.token });
+  await until(() => again2.view);
+  send(again2, { type: "resume" });
+  await until(() => !ready.room.paused);
+  await sleep(50);
+  check(readyState.seats[1] === "human" && readyState.round === roundBefore, "...and somebody back in time keeps their seat when it goes on");
+
+  // ---- An error in one room: that room ends, its players are told, the others play on ----
+  const broken = await twoAtATable({});
+  check(broken.room.game.CACHE_LIMITS.hands <= 5000 && broken.room.game.CACHE_LIMITS.facts <= 2000, "a room's engine remembers fewer hands than the browser's");
+  const realError = console.error;
+  console.error = () => {};                                    // (the server reports the error; it is meant to happen here)
+  broken.room.game.state.timer = broken.room.later(() => { throw new Error("a bug in one room (test)"); }, 1);
+  check(await until(() => broken.one.closedWith === 4002 && broken.two.closedWith === 4002) &&
+        broken.one.errors.includes("online.err.broken") && broken.two.errors.includes("online.err.broken"),
+        "an error in a room's timer: its players are told that the game ended");
+  // The same for the engine's own timers: a CPU's turn
+  const cpuBroken = await twoAtATable({});
+  for (const s of Object.values(cpuBroken.room.game.STRATEGIES)) s.chooseSource = () => { throw new Error("a bug in a CPU (test)"); };
+  cpuBroken.one.socket.terminate();
+  cpuBroken.two.socket.terminate();                            // (so that CPUs play every seat, whoever's turn it is)
+  check(await until(() => !server.rooms.has(cpuBroken.one.code)), "...and so for an error in a CPU's turn");
+  console.error = realError;
+  check(!server.rooms.has(broken.one.code) && server.rooms.has(ready.one.code), "...the room is gone, and the others are still there");
+  const survivor = await connect(port);
+  send(survivor, { type: "ping" });
+  check(await until(() => survivor.inbox.some(m => m.type === "pong")), "...and so is the server");
+  for (const c of [asked.one, ready.one, again2, survivor]) c.socket.terminate();
 
   // ---- Changing the rules: at once in the lobby, by agreement once a game has started ----
   const eva = await connect(port), max = await connect(port);

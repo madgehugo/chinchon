@@ -35,7 +35,8 @@
    at the table who is connected has agreed, the game stops. Moves are refused,
    the engine's timers (the CPUs' turns) are held back until it goes on, and the
    turn limit keeps the time that was left. Anyone at the table may resume, so a
-   pause never needs everyone back to end.
+   pause never needs everyone back to end. Players may close the game meanwhile: a
+   CPU only takes over their seat once the game goes on without them.
 
    The host may CHANGE THE RULES (the deck, CPU level, reshuffles...). In the
    lobby, before the first game, the change is made at once, as in the create
@@ -45,6 +46,11 @@
    is up: a phone that locks must not say yes for its owner.) A game in progress
    then ends and a new one is dealt with them; after a game they are used for
    the next one.
+
+   An ERROR in one room (a bug in the game) must not stop the server, and every
+   other room with it. An error nobody catches in a timer does exactly that, so
+   everything a room does later goes through later() or safely(): they end that
+   one room, and its players are told why.
    ========================================================= */
 const crypto = require("crypto");
 const { loadEngine } = require("../tools/harness");
@@ -60,6 +66,10 @@ const PAUSE_ASK_MS   = 60 * 1000; // a request to pause that not everyone has ag
 const PAUSE_ASK_GAP_MS = 10 * 1000; // a player may ask to pause at most once in this long (no pestering the table)
 const RULES_ASK_MS   = 60 * 1000; // a request to change the rules that not everyone has agreed to is dropped after this long
 const RULES_ASK_GAP_MS = 10 * 1000; // the host may ask to change the rules at most once in this long
+// How many worked-out hands each room's engine remembers (CACHE_LIMITS in rules.js). With the
+// browser's limits a room of hard CPUs grows to about 20 MB; with these it stays under 2 MB, and the
+// CPUs decide as fast (measured with three hard CPUs over 15 rounds).
+const ROOM_CACHE_LIMITS = { hands: 5000, facts: 2000 };
 
 // What the host chooses for the game (sent with "create"), and the values each may take.
 // Anything else is replaced by the first value in the list (the default).
@@ -108,6 +118,7 @@ class Room {
     this.held = new Map();       // engine timers that came due while paused: timer id -> function, run on resume
     this.pausedTurnLeft = null;  // milliseconds the turn limit had left when the game was paused (null: none was running)
     this.rulesAsk = null;        // the host's request to change the rules: { by, settings, agreed, timer } (as pauseAsk)
+    this.onBroken = () => {};    // called when an error ended the room (server.js then forgets it)
   }
 
   get started() { return this.game !== null; }
@@ -116,6 +127,31 @@ class Room {
   get between() { return !this.started || this.game.state.gameOver; }
   // The people still in the room (not those who left for good)
   people() { return this.seats.filter(seat => seat.token); }
+
+  // ---- Errors (see the top of this file) ----
+
+  // Run fn; if it throws, end this room instead of the whole server
+  safely(fn) {
+    try { fn(); } catch (err) {
+      console.error(`room ${this.code} ended by an error:`, err);
+      this.breakOff();
+    }
+  }
+  // setTimeout for everything in this file: the same, with safely() around fn
+  later(fn, ms) { return setTimeout(() => this.safely(fn), ms); }
+
+  // The game cannot go on (a CPU's turn that failed would never come again): tell everyone, and
+  // give up their seats, so that nobody can come back to it
+  breakOff() {
+    for (const seat of this.seats) {
+      const socket = seat.socket;
+      seat.socket = seat.token = null;
+      this.send(socket, { type: "error", key: "online.err.broken" });
+      if (socket) socket.close(4002, "broken");
+    }
+    this.close();
+    this.onBroken();
+  }
 
   // ---- People coming and going ----
 
@@ -159,7 +195,7 @@ class Room {
       // In the lobby, or waiting for the next game: a player who left is taken off the list
       // (now, or if they do not come back)
       const remove = () => this.removeSeat(seat);
-      if (forGood) remove(); else seat.awayTimer = setTimeout(remove, LOBBY_LEAVE_MS);
+      if (forGood) remove(); else seat.awayTimer = this.later(remove, LOBBY_LEAVE_MS);
     } else if (forGood) {
       this.leaveGame(seat);
     } else {
@@ -173,22 +209,32 @@ class Room {
 
   // A player at the table lost their connection: a CPU plays for them unless they are back in
   // AWAY_AFTER_MS. While seat.awayTimer is set, we are still waiting for them; once it is null
-  // (and there is no socket) they are away.
+  // (and there is no socket) they are away: at once, or when a paused game goes on (standIn).
   waitForSeat(seat) {
     clearTimeout(seat.awayTimer);
-    seat.awayTimer = setTimeout(() => {
+    seat.awayTimer = this.later(() => {
       seat.awayTimer = null;
-      // (the seat is looked up now: a new game may have moved it up)
-      if (this.game) this.game.seatAway(this.seats.indexOf(seat));
+      this.standIn();
       if (this.rulesAsk) { this.checkRules(); this.sendLobby(); }   // (new rules no longer wait for their answer)
     }, AWAY_AFTER_MS);
+  }
+
+  // A CPU takes the seat of everyone at the table we are not waiting for any more (no connection, and
+  // no awayTimer). Not while the game is paused: seatAway answers for them at once (whether to
+  // re-enter, their lay-offs, Next round), and a paused game must stand still. resume() calls this again.
+  standIn() {
+    if (!this.game || this.paused) return;
+    this.seats.forEach((seat, s) => {
+      if (seat.playing && !seat.socket && !seat.awayTimer) this.game.seatAway(s);   // (nothing happens if they are away already)
+    });
   }
 
   // A player at the table leaves for good: the CPU plays their seat until the game ends
   leaveGame(seat) {
     seat.token = null;                                         // no coming back to this seat
     clearTimeout(seat.awayTimer);
-    this.game.seatAway(this.seats.indexOf(seat));
+    seat.awayTimer = null;
+    this.standIn();
     if (seat === this.hostSeat) this.passHost();
   }
 
@@ -271,7 +317,7 @@ class Room {
       // Real timers, remembered so that close() can cancel them
       // While the game is paused, a timer that comes due is held back (in room.held) until it goes on.
       setTimeout(fn, ms) {
-        const id = setTimeout(() => {
+        const id = room.later(() => {
           room.timers.delete(id);
           if (room.paused) room.held.set(id, fn); else fn();
         }, ms);
@@ -283,6 +329,7 @@ class Room {
       render: () => this.queueFlush(),
       status: () => this.queueFlush(),
     });
+    Object.assign(this.game.CACHE_LIMITS, ROOM_CACHE_LIMITS);
     // For the tests (test.js): CPU_DELAY_MS replaces every CPU pause, so games play out in seconds
     if (process.env.CPU_DELAY_MS) {
       this.game.CPU_PAUSE.draw = this.game.CPU_PAUSE.discard = Number(process.env.CPU_DELAY_MS);
@@ -384,7 +431,7 @@ class Room {
       const now = Date.now();
       if (now - seat.lastPauseAsk < PAUSE_ASK_GAP_MS) return null;
       seat.lastPauseAsk = now;
-      this.pauseAsk = { by: seat, agreed: new Set(), timer: setTimeout(() => this.dropPauseAsk(), PAUSE_ASK_MS) };
+      this.pauseAsk = { by: seat, agreed: new Set(), timer: this.later(() => this.dropPauseAsk(), PAUSE_ASK_MS) };
     }
     this.pauseAsk.agreed.add(seat);
     this.checkPause();
@@ -424,7 +471,8 @@ class Room {
   }
 
   // Anyone at the table goes on with the game: the turn limit runs again from where it
-  // stopped, and the engine's timers that came due meanwhile run now (in the order they came due)
+  // stopped, the engine's timers that came due meanwhile run now (in the order they came due), and
+  // CPUs take over from those who are gone
   resume(s) {
     if (!this.paused || !this.seats[s].playing) return null;
     this.paused = false;
@@ -432,7 +480,7 @@ class Room {
     this.pausedTurnLeft = null;
     const held = [...this.held.values()];
     this.held.clear();
-    held.forEach(fn => fn());
+    this.safely(() => { held.forEach(fn => fn()); this.standIn(); });
     this.sendLobby();
     this.queueFlush();
     return null;
@@ -465,7 +513,7 @@ class Room {
     if (this.rulesAsk || now - seat.lastRulesAsk < RULES_ASK_GAP_MS) return null;
     seat.lastRulesAsk = now;
     this.rulesAsk = { by: seat, settings: next, agreed: new Set([seat]),
-                      timer: setTimeout(() => this.dropRulesAsk(), RULES_ASK_MS) };
+                      timer: this.later(() => this.dropRulesAsk(), RULES_ASK_MS) };
     this.checkRules();                         // (with nobody else connected it applies at once)
     this.sendLobby();
     return null;
@@ -562,7 +610,7 @@ class Room {
       clearTimeout(this.nextTimer);
       this.nextTimer = null;
     } else if (!this.nextTimer) {
-      this.nextTimer = setTimeout(() => {
+      this.nextTimer = this.later(() => {
         this.nextTimer = null;
         if (this.game) this.game.nextRound();
       }, NEXT_ROUND_WAIT_MS);
@@ -572,7 +620,7 @@ class Room {
   // The turn limit: in `ms` the CPU answers for whoever the game is still waiting on
   startTurnTimer(ms) {
     this.turnEnds = Date.now() + ms;
-    this.turnTimer = setTimeout(() => {
+    this.turnTimer = this.later(() => {
       this.turnTimer = null;
       if (this.game) for (const p of this.waitingOn()) this.game.seatAway(p);
     }, ms);

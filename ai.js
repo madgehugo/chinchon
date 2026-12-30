@@ -325,7 +325,7 @@ function handFacts(hand, rules) {
   let facts = plannerCache.get(key);
   if (facts === undefined) {
     facts = { points: pointsOf(hand, rules), chinchon: isSingleSuitRun(hand, rules), signals: computeSignals(hand, rules) };
-    if (plannerCache.size > 50000) plannerCache.clear();      // keep memory bounded
+    if (plannerCache.size > CACHE_LIMITS.facts) plannerCache.clear();      // keep memory bounded (rules.js)
     plannerCache.set(key, facts);
   }
   return facts;

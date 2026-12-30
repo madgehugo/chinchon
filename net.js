@@ -44,7 +44,8 @@ const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000];   // waits between tr
 const WAKING_AFTER_MS = 5000;                    // connecting for longer than this: say the server is waking up
 const PONG_WAIT_MS = 4000;                       // checkConnection: no answer within this long means the connection is dead
 // Errors after which the room is gone for us: stop trying to get back in
-const ROOM_GONE_ERRORS = ["online.err.noRoom", "online.err.noSeat", "online.err.restart", "online.err.removed"];
+const ROOM_GONE_ERRORS = ["online.err.noRoom", "online.err.noSeat", "online.err.restart", "online.err.broken",
+                          "online.err.removed"];
 const REPLACED_CODE = 4000;                      // the close code when our seat was taken over from another tab (rejoin in server/room.js)
 // Fields of `state` that belong to this screen, not to the game: a view from the server
 // never overwrites them (where your panels are, closing mode, how you sort your hand)

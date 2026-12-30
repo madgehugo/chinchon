@@ -85,7 +85,7 @@ function achievementsFromRecord() {
     for (const key of ["rounds", "wins", "perfect", "chinchons"]) a.counts[key] += level[key];
   }
   a.counts.undos = stats.undos;
-  a.seen.local = { round: stats.lastRound, game: stats.lastGame };
+  a.seen.local = { round: stats.seenRounds.at(-1) ?? null, game: stats.seenGames.at(-1) ?? null };   // (at(-1): the last one)
   return a;
 }
 

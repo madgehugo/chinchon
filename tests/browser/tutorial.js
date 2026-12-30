@@ -148,6 +148,16 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle, reloadTable } = require('.
   check(await page.evaluate(() => localStorage.getItem('chinchon-settings') === null),
         'the tutorial saved no settings of its own');
 
+  // Somebody who has only ever played a run knows the game well enough: no offer when they come back
+  const runner = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  runner.on('pageerror', e => errors.push(e.message));
+  await runner.goto(GAME_URL);
+  check(await runner.isVisible('#tutorial-offer'), 'after a run: (a first visit offers the tutorial)');
+  await runner.click('#home-new');
+  await runner.click('#mode-run');
+  await runner.reload();
+  check(await runner.isVisible('#home-continue-run') && !(await runner.isVisible('#tutorial-offer')), 'after a run: the tutorial is not offered again');
+
   await browser.close();
   finish();
 })();
