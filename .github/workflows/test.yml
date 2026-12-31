@@ -29,6 +29,7 @@ jobs:
       # fails, which fails the run. The self-tests in tests.js run inside the browser tests,
       # several of which fail on any console error.
       - run: node tools/stress.js 20
+      - run: node tools/properties.js
       - run: npm test
         working-directory: server
       # The failing checks are repeated as "::error::" lines, which GitHub shows at the top of
