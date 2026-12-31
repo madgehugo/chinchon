@@ -83,7 +83,7 @@ address; the published game ignores that, since a link to a stranger's server co
 
 **Deploying the server.** It runs on [Render](https://render.com) at `https://chinchon.onrender.com` (a Web Service
 connected to this repo: root directory empty, build `cd server && npm ci`, start `node server/server.js`, health check
-`/health`, one instance). Every push to `main` redeploys it (set Auto-Deploy to "After CI Checks Pass", so that a push that fails the tests does not), which ends the online games in progress. Any other host
+`/health`, one instance). Every push to `main` redeploys it (set Auto-Deploy to "After CI Checks Pass", so that a push that fails the tests does not, and the server and the page change at about the same time), which ends the online games in progress. Any other host
 that runs Node and allows WebSockets would do too (Fly.io, Railway, a VPS...). The steps for a host:
 
 1. Run `npm install` and `npm start` in `server/`. It listens on `PORT` (default 8080), and `/health` answers "ok"

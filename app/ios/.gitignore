@@ -11,3 +11,8 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Signing keys and profiles: they must never get into this public repo
+*.p12
+*.p8
+*.mobileprovision

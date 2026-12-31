@@ -10,8 +10,8 @@ browser bars, and it opens without a network once it has been opened online once
 * **iPhone / iPad (Safari):** open the link, tap Share, then **Add to Home Screen**.
 * **Android (Chrome):** open the link, then tap **Install** when offered, or menu (⋮) → **Add to Home screen** / **Install app**.
 
-Updates: while online the app always loads the newest files (see `sw.js`), so a push to `main` reaches installed
-copies the next time they open. If the network does not answer within 4 seconds, the saved copy opens instead. Installing needs https, so it does not work from a file opened from disk.
+Updates: while online the app always loads the newest files (see `sw.js`), so once a push to `main` has passed the
+tests and is published, it reaches installed copies the next time they open. If the network does not answer within 4 seconds, the saved copy opens instead. Installing needs https, so it does not work from a file opened from disk.
 
 ## Phone app (App Store and Google Play)
 

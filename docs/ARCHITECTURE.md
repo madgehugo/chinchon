@@ -213,7 +213,8 @@ python3 build_single.py            # writes chinchon-single.html
 
 The site is on GitHub Pages. Push to `main`: once all the tests have passed, the `deploy` job in `.github/workflows/test.yml`
 publishes it, about ten minutes after the push. If a test fails, the site stays as it was. After a failure that had nothing to do with the
-change, "Re-run failed jobs" in the Actions tab tries again. A newer push stops the run of the one before it.
+change, "Re-run failed jobs" in the Actions tab tries again (not "Re-run all jobs", which would hand the files over twice). Do that only
+for the newest push: a newer one stops the run before it, and an older version is never published.
 There is no build step: `tools/make_site.js` only collects the files that the game loads (`APP_FILES` in `sw.js`), the privacy page and the
 picture for shared links. (This needs Settings → Pages → Source to be "GitHub Actions".)
 The online server is deployed separately (see [ONLINE.md](ONLINE.md)). The store apps do not update this way: see

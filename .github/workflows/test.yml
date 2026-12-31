@@ -10,8 +10,7 @@ on:
   pull_request:
     branches: [main]
 
-# One run at a time per branch: a newer push stops the older run, so an older version can never
-# be published after a newer one.
+# One run at a time per branch: a newer push stops the older run.
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -50,6 +49,13 @@ jobs:
           status=${PIPESTATUS[0]}
           grep -E "^FAIL|^ERRORS: [^n]|Error:" browser.log | head -20 | sed 's/^/::error::/'
           exit $status
+      # Everything passed: on main, hand the site's files over to the job below. (Here and not there:
+      # right after an upload the deploy action may not find the files yet, and re-running a job
+      # that uploads leaves two copies, which it refuses.)
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: node tools/make_site.js
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
 
   # Publish the game. `needs` makes it wait for the job above and skips it if that one failed;
   # `if` keeps pull requests out. The repo's Pages setting must have "GitHub Actions" as its source.
@@ -59,15 +65,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:              # what this job may do, and nothing else
-      contents: read
       pages: write
       id-token: write         # proves to GitHub Pages that the files come from this workflow
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-      - run: node tools/make_site.js
-      - uses: actions/upload-pages-artifact@v5
+      # Re-running an old run would put an old version back online: only the newest commit may go out
+      - run: |
+          newest=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::error::main is at $newest now: not publishing the older $GITHUB_SHA"
+            exit 1
+          fi
       - id: deployment
         uses: actions/deploy-pages@v5
