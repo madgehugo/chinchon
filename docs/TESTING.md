@@ -27,7 +27,7 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs and the counting of their points, the rivals who guard and steal, tutorial, offline, store app, online, feedback
+npm run test:browser              # title screen, phone feel (dropping cards on the pile, the wait before the results, Android's back button), drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs and the counting of their points, the rivals who guard and steal, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
 node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)

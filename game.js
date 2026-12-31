@@ -286,7 +286,7 @@ function endRoundStalemate() {
   state.phase = "roundOver";
   state.revealed = true;
 
-  state.summary = [msg("sum.stalemate"), msg("sum.points", { list: pointsList(points, null, false) })];
+  state.summary = [roundHeadline(), msg("sum.points", { list: pointsList(points, null, false) })];
   render();
   setStatus(...state.summary);
   scoreRound(null, { chinchon: false }, points);
@@ -658,6 +658,13 @@ function closedPerfectly() {
   return closer !== null && !chinchon && state.roundDetail[closer].unmatched.length === 0;
 }
 
+// How the round that is over ended, as a message: "CPU 1 closed the round."
+// (the .you / .cpu form is picked when the message is shown, so each player reads it from their side)
+function roundHeadline() {
+  const { closer, chinchon } = state.roundResult;
+  return closer === null ? msg("sum.stalemate") : msg(chinchon ? "sum.chinchon" : "sum.closed", { who: closer });
+}
+
 // The second half of closeRound, once every lay-off is done: the round's points
 // (the leftovers each player still holds) are final, so announce and score them.
 function finishClose() {
@@ -669,9 +676,7 @@ function finishClose() {
   state.roundResult.points = points;
   render();
 
-  // (the .you / .cpu form is picked when the message is shown, so each player reads it from their side)
-  const headline = msg(chinchon ? "sum.chinchon" : "sum.closed", { who: closer });
-  state.summary = [headline, msg("sum.points", { list: pointsList(points, closer, chinchon) })];
+  state.summary = [roundHeadline(), msg("sum.points", { list: pointsList(points, closer, chinchon) })];
   setStatus(...state.summary);
 
   scoreRound(closer, { chinchon }, points);

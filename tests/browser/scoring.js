@@ -19,6 +19,7 @@ const closeWithCharms = () => {
   state.discardPile = [rest.pop()]; state.drawPile = rest;               // (every card once, or the save is refused)
   Object.assign(state, { currentPlayer: 0, phase: 'discard', turns: 8, stakes: 2 });
   closeRound(0, 7);
+  endReveal();                                  // (the results open at once, as after a tap; phone.js tests the wait before them)
 };
 const YOU = 4, RIVAL = 4;          // how many steps that makes: cards, Dance Floor, Tip Jar, Órdago; cards, Heavy Hand, their shield, Órdago
 
@@ -202,7 +203,7 @@ const YOU = 4, RIVAL = 4;          // how many steps that makes: cards, Dance Fl
 
   // ---- A table that ends: everything that tells how waits ----
   await page.evaluate(() => { sounds.length = 0; });
-  const lastRound = () => page.evaluate(() => { clearTimeout(state.timer); state.totals = [-60, 95]; endRoundStalemate(); });
+  const lastRound = () => page.evaluate(() => { clearTimeout(state.timer); state.totals = [-60, 95]; endRoundStalemate(); endReveal(); });
   await page.evaluate(() => { clearUnlockPops('runAch'); render(); runAchievements.unlocked = {}; localStorage.setItem(RUN_ACH_KEY, JSON.stringify(runAchievements)); });
   await lastRound();
   const face = () => page.getAttribute('#seat-1 .portrait', 'data-face');
@@ -283,8 +284,10 @@ const YOU = 4, RIVAL = 4;          // how many steps that makes: cards, Dance Fl
   // ---- Classic: no steps, but the pop-up ----
   await classic.evaluate(() => { achievements.unlocked = {}; achievements.counts.wins = 1; localStorage.setItem(ACH_STORAGE_KEY, JSON.stringify(achievements)); });
   await cpu1Closes(classic);
+  check(await classic.innerText('#unlock-pop') === '', 'an achievement waits until the results are open');
+  await classic.waitForSelector('#results:not([hidden])', { timeout: 3000 });
   check(await classic.locator('.res-steps').count() === 0 && !(await classic.evaluate(() => countingPoints())), 'Classic results are as they were');
-  check(/First win/.test(await classic.innerText('#unlock-pop')), 'an achievement earned with a round pops up at once');
+  check(/First win/.test(await classic.innerText('#unlock-pop')), '...and pops up together with them');
   // (the page itself writes down what is shown, one after the other, until nothing is)
   const story = await classic.evaluate(async () => {
     popUnlocked(ACHIEVEMENTS.slice(1, 2));

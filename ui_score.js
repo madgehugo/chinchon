@@ -43,8 +43,9 @@ const countingPoints = () => scoreCount.timer !== null && scoreCount.round === r
 const JUST_COUNTED_MS = 500;
 const justCounted = () => performance.now() - scoreCount.endedAt < JUST_COUNTED_MS;
 
-// A player's total as the table shows it: without this round's points until they have been counted
-const totalOnShow = p => state.totals[p] - (countingPoints() ? state.roundPoints[p] : 0);
+// A player's total as the table shows it: from before the round until the results open (revealing in effects.js), and
+// without this round's points until they have been counted
+const totalOnShow = p => revealing() ? reveal.totals[p] : state.totals[p] - (countingPoints() ? state.roundPoints[p] : 0);
 
 // How many steps the player's rows hold, all together
 const allSteps = () => state.roundDetail.reduce((n, d) => n + (d?.steps?.length ?? 0), 0);
@@ -69,7 +70,15 @@ function settleCount() {
 
 function scheduleStep() {
   const speed = playingFast() ? "fast" : "normal";                          // (game.js)
-  scoreCount.timer = setTimeout(nextStep, Math.min(STEP_MS[speed], COUNT_MOST_MS[speed] / allSteps()));
+  const wait = revealing() ? REVEAL_MS[speed] : 0;                          // (effects.js: the results are not open yet)
+  scoreCount.timer = setTimeout(nextStep, wait + Math.min(STEP_MS[speed], COUNT_MOST_MS[speed] / allSteps()));
+}
+
+// The results open now, perhaps sooner than expected (endReveal in effects.js): the first step follows from here
+function restartCounting() {
+  if (!countingPoints()) return;
+  clearTimeout(scoreCount.timer);
+  scheduleStep();
 }
 
 function nextStep() {

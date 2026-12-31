@@ -80,7 +80,7 @@ const { OUT, makeChecker, GAME_URL } = require('./helpers');
   await page.evaluate(() => { act('next'); clearTimeout(state.timer); });
   await endRound(page, ['grudge']);
   check(await page.evaluate(() => countingPoints()) && await page.isHidden('#results-challenges') && await page.textContent('#unlock-pop') === '', 'the pop-up and the line wait for the points');
-  await page.evaluate(() => finishCounting());
+  await page.evaluate(() => { endReveal(); finishCounting(); });       // (what two taps do: open the results, and skip the counting)
   check(await page.isVisible('#results-challenges') && await says(page, '#unlock-pop', "I'll Remember That"), '...and then they come');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForTimeout(600);                            // (right after the counting a tap does nothing: justCounted)

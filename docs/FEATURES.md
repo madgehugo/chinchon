@@ -60,7 +60,7 @@
   jingles for a close, a Chinchón and a win) are made in code in `sound.js`, start after your first tap or click (browsers
   require that), and the speaker button in the top bar (on a phone, Sound in Settings) mutes them (remembered like the settings).
 * Short card animations (260 ms or less each): the deal, drawing from either pile, discarding, and a gentle lift when you hover or press one of your cards. They switch off when the system asks for reduced motion (`prefers-reduced-motion`).
-* Drag cards to rearrange your hand; one button sorts by number or by suit. Your hand spreads over the width
+* Drag cards to rearrange your hand (the others move aside to show where it will land), or drop one on the discard pile to discard it, or to close with it in closing mode; one button sorts by number or by suit. Your hand spreads over the width
   available, so on a phone the cards overlap only as much as they must.
 * Turn cues: the seat whose turn it is has a gold ring on its label and a faint gold light on the felt behind it (a CPU's label also shows animated dots while it plays), the pile
   you may draw from pulses, and the card you just drew has a small gold dot until you discard.
@@ -99,7 +99,8 @@
 * **Skip to the end:** once you are out of a game against the CPUs (and not asked whether to re-enter), this button at the table and in the
   round results plays the rest of the game without pauses, and opens its results. It does not ask you to re-enter again.
 * You pick which card to close with.
-* Round results screen showing every hand split into melds and leftovers.
+* Round results screen showing every hand split into melds and leftovers. It opens after about a second, in which the last card lands and the other hands turn over; a tap opens it at once.
+* Android's back button closes the open panel, then goes to the title screen, and only from there leaves the game (in the browser as in the app).
 * Elimination and re-entry. Works with mouse, touch and pen.
-* Layouts for phones (the table fills the height, and the piles grow with it), tablets (larger cards), desktops, and a phone held
+* Layouts for phones (held upright the felt runs to both edges of the screen, the table fills the height, and your cards and the piles grow with it), tablets (larger cards), desktops, and a phone held
   sideways in the browser (small CPU cards, the play buttons in a column on the right). `tests/browser/layout.js` checks them.

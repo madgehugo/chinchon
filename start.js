@@ -69,9 +69,7 @@ if (NATIVE_APP && (window.Capacitor.PluginHeaders || []).some(plugin => plugin.n
   // game has only one).
   if (window.Capacitor.getPlatform() === "android") {
     window.Capacitor.addListener("App", "backButton", () => {
-      if (closeTopPanel()) return;
-      if (home.open) window.Capacitor.nativeCallback("App", "exitApp", {});
-      else leaveTable();                           // (ui_home.js; it saves the game)
+      if (!goBackOne()) window.Capacitor.nativeCallback("App", "exitApp", {});        // (ui.js, which does the same in a browser)
     });
   }
 }
