@@ -212,16 +212,28 @@ const middle = async locator => { const b = await locator.boundingBox(); return 
       }, lang);
       check(cut === 0, `${width}px ${lang}: the labels and your cards are on the screen, also with long names and OUT (${cut})`);
       await narrow.screenshot({ path: `${OUT}/phone_sides_${width}_${lang}.png` });
-      const under = await narrow.evaluate(() => {
-        newRun(3); startTable(); clearTimeout(state.timer); state.round = 4;
-        const room = [1, 2].map(stakes => { state.stakes = stakes; render(); return Math.round(document.getElementById('home-btn').getBoundingClientRect().left - document.getElementById('round-chip').getBoundingClientRect().right); });
-        state.run = null; state.seatRules = null; state.stakes = 1;
-        newGame(1); clearTimeout(state.timer); state.roundLimit = 10;
-        for (const round of [10, 12]) { state.round = round; render(); room.push(Math.round(document.getElementById('home-btn').getBoundingClientRect().left - document.getElementById('round-chip').getBoundingClientRect().right)); }
-        state.roundLimit = null;
-        return room;
-      });
-      check(under.every(room => room >= 0), `${width}px ${lang}: the round fits beside the buttons, in a run and in a tie-break too (${under})`);
+      // The round beside the buttons at the top, also with a font as wide as those of Android (WIDE_FONT in layout.js): it never lies under
+      // them, and what it says last is always there in full
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        const misses = await narrow.evaluate(font => {
+          document.documentElement.style.setProperty('--font', font || null);
+          const wrong = [], look = what => {
+            render();
+            const chip = document.getElementById('round-chip').getBoundingClientRect(), last = document.querySelector('#round-chip span:last-child').getBoundingClientRect();
+            const room = document.getElementById('home-btn').getBoundingClientRect().left - chip.right;
+            if (room < 0 || last.left < chip.left || last.right > chip.right || last.top < chip.top - 1 || last.bottom > chip.bottom + 1) wrong.push(`${what}: ${Math.round(room)}`);
+          };
+          newRun(3); startTable(); clearTimeout(state.timer);
+          for (const round of [4, 12]) for (const stakes of [1, 2]) { Object.assign(state, { round, stakes }); look(`run ${round} x${stakes}`); }
+          state.run = null; state.seatRules = null; state.stakes = 1;
+          newGame(1); clearTimeout(state.timer); state.roundLimit = 10;
+          for (const round of [1, 10, 12]) { state.round = round; look(`round ${round} of 10`); }
+          state.roundLimit = null;
+          document.documentElement.style.removeProperty('--font');
+          return wrong;
+        }, font);
+        check(misses.length === 0, `${width}px ${lang}${font && ', wide font'}: the round fits beside the buttons, in a run and in a tie-break too ${misses.join('; ')}`);
+      }
     }
     await narrow.context().close();
   }

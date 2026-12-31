@@ -124,7 +124,14 @@ body {
   border: 1px solid var(--glass-line);
   border-radius: var(--r-pill);
   font-variant-numeric: tabular-nums;
+  /* Its text may be in two parts ("Table 1 · " and "Round 4"). If there is no room for both, whatever the font, the
+     second goes to a line below. But the chip is one line high and shows its last line (flex-end), so the first
+     part is out of sight then. */
+  display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end;
+  box-sizing: content-box; height: 1.35em; line-height: 1.35; overflow: hidden;
+  min-width: 0;
 }
+#round-chip span { white-space: pre; }      /* (keeps the space at the end of the first part) */
 /* The round and room chips: when both do not fit beside the buttons ("Round 1 of 10" and a
    room code on a phone), the room chip goes onto a second line rather than under the buttons */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
@@ -1806,15 +1813,9 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 10px
    stays on one line with a wide system font too (Linux and some Android phones have one) */
 @media (max-width: 375px) {
   #actions button { font-size: var(--fs-sm); }
-  /* ...and in a run the buttons at the top closer together, so that "Mesa 1 · Ronda 4" fits beside them */
-  #topbar:has(.chip-first) .tools { gap: 0; }
-  #topbar:has(.chip-first) #round-chip { padding: 1px 6px; }
-}
-/* When there is more to say, its first part makes room: "Table 1 · Round 4 · ×2" (a round of a run that counts double)
-   becomes "Round 4 · ×2", and "Round 12 · tie-break" becomes "Tie-break" */
-@media (max-width: 430px) {
-  #round-chip.long .chip-first { display: none; }
-  #round-chip::first-letter { text-transform: uppercase; }
+  /* ...and the buttons at the top closer together when there is more to say than "Round 3" */
+  #topbar:has(#round-chip.long) .tools { gap: 0; }
+  #round-chip.long { padding: 1px 6px; }
 }
 
 /* ---------- A phone held sideways ----------

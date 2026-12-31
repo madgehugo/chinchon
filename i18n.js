@@ -608,7 +608,7 @@ const STRINGS = {
     // the short round label in the top bar
     "top.round": "Round {n}",
     "top.roundOf": "Round {n} of {max}",
-    "top.tieBreak": "tie-break",
+    "top.tieBreak": "Tie-break",
     "top.run": "Table {table}",
     "board.roundOf": "Round {n} of {max} (out above {limit} points)",
     "board.tieBreak": "Round {n}: tie-break (out above {limit} points)",
@@ -1447,7 +1447,7 @@ const STRINGS = {
     "board.round": "Ronda {n} (eliminado al superar {limit} puntos)",
     "top.round": "Ronda {n}",
     "top.roundOf": "Ronda {n} de {max}",
-    "top.tieBreak": "desempate",
+    "top.tieBreak": "Desempate",
     "top.run": "Mesa {table}",
     "board.roundOf": "Ronda {n} de {max} (eliminado al superar {limit} puntos)",
     "board.tieBreak": "Ronda {n}: desempate (eliminado al superar {limit} puntos)",

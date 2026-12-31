@@ -67,7 +67,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   check(await face('#run-portrait') === 'primo calm', '...and has a face');
   check(!(await seen('run-charms')), 'no charms yet');
   await page.click('#run-go');
-  check(await seen('table') && !(await seen('run')) && (await text('round-chip')) === 'Table 1 · Round 1', 'Sit down: the table');
+  check(await seen('table') && !(await seen('run')) && (await page.textContent('#round-chip')) === 'Table 1 · Round 1', 'Sit down: the table');
   check((await page.innerText('#seat-1 .seat-name')).includes('El Primo'), 'the rival is called by name');
   check(!(await seen('undo-btn')) && !(await seen('charm-btns')), 'no Undo, and no buttons for charms you do not have');
 
@@ -241,7 +241,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.click('#newHand-btn');
   check(await hand() !== 'o1 c2 e4 b6 o7 c10 e12' && await page.isDisabled('#newHand-btn'), 'Fresh Hand: seven other cards');
   await page.click('#ordago-btn');
-  check((await text('round-chip')).includes('×2') && (await text('status')).startsWith('Órdago'), 'Órdago: the top bar keeps saying that the round counts double');
+  check((await page.textContent('#round-chip')).includes('×2') && (await text('status')).startsWith('Órdago'), 'Órdago: the top bar keeps saying that the round counts double');
   await page.evaluate(() => { state.totals = [-200, 0]; endRoundStalemate(); });
   await counted();
   check(/Órdago\s*×2/.test(await text('results')), '...and so do the results');
@@ -437,7 +437,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   // ---- Spanish, the tutorial from a run, and back to Classic ----
   await page.click('#run-go');
   await page.evaluate(() => setLanguage('es'));
-  check((await text('round-chip')) === 'Mesa 1 · Ronda 1', 'Spanish');
+  check((await page.textContent('#round-chip')) === 'Mesa 1 · Ronda 1', 'Spanish');
   await page.evaluate(() => setLanguage('en'));
   const inRun = await hand();
   await page.evaluate(() => startTutorial());

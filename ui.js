@@ -795,12 +795,12 @@ function renderScoreboard() {
              : state.round > state.roundLimit ? "tieBreak"
              :                                  "roundOf";
   const heading = t(`board.${kind}`, vars);
-  // The first part of "Table 2 · Round 3 · ×2" and "Round 12 · tie-break" is left out on a phone if the rest is `long` (style.css)
-  const chip = document.getElementById("round-chip"), doubled = Boolean(state.run) && state.stakes > 1;
+  // "Table 2 · Round 3 · ×2" and "Round 12 · Tie-break" are in two parts: when both do not fit, style.css shows the second alone
+  const chip = document.getElementById("round-chip");
   const first = state.run ? t("top.run", { table: state.run.table }) : kind === "tieBreak" ? t("top.round", vars) : "";
-  chip.classList.toggle("long", doubled || kind === "tieBreak");
-  chip.innerHTML = (first ? `<span class="chip-first">${first} · </span>` : "") +
-                   t(state.run ? "top.round" : `top.${kind}`, vars) + (doubled ? ` · ×${state.stakes}` : "");
+  const last = t(state.run ? "top.round" : `top.${kind}`, vars) + (state.run && state.stakes > 1 ? ` · ×${state.stakes}` : "");
+  chip.classList.toggle("long", Boolean(state.run) || state.roundLimit !== null);
+  chip.innerHTML = (first ? `<span>${first} · </span>` : "") + `<span>${last}</span>`;
   document.getElementById("scoreboard").innerHTML =
     `<b>${heading}</b>` +
     `<table><tr><th>${t("board.player")}</th><th>${t("board.total")}</th>` +
