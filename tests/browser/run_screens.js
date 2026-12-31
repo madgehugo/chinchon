@@ -385,7 +385,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
 
   // ---- Every portrait is complete ----
   const wrong = await page.evaluate(() => {
-    const bad = [], ids = [...Object.keys(RIVALS), BOSS];
+    const bad = [], ids = [...rivalIds(), BOSS];
     for (const id of ids) {
       if (!PORTRAITS[id]) { bad.push(`${id}: no portrait`); continue; }
       const { colours, under, over, faces, extra } = PORTRAITS[id], known = { ...COMMON_COLOURS, ...colours };
@@ -404,7 +404,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     for (const id of Object.keys(PAIRS)) for (const lang of ['en', 'es']) for (const part of ['name', 'text'])
       if (!STRINGS[lang][`pair.${id}.${part}`]) bad.push(`pair ${id} has no ${part} in ${lang}`);
     LEVELS.forEach((_, i) => { for (const lang of ['en', 'es']) if (!STRINGS[lang][`strict.${i + 1}`]) bad.push(`level ${i + 1} is missing in ${lang}`); });
-    for (const rules of [...Object.values(RIVALS), ...Object.values(STRONGER)]) for (const rule of Object.keys(rules)) if (rule !== 'freeCloseScore') for (const lang of ['en', 'es'])
+    for (const rules of [...rivalIds().map(id => RIVALS[id]), ...Object.values(STRONGER)]) for (const rule of Object.keys(rules)) if (rule !== 'freeCloseScore') for (const lang of ['en', 'es'])
       if (!STRINGS[lang][`rivalRule.${rule}`] || !STRINGS[lang][`rivalRule.${rule}.short`]) bad.push(`rule ${rule} is missing in ${lang}`);
     return bad;
   });

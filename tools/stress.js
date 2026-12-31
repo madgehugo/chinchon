@@ -37,12 +37,13 @@ const OTHER_RULES = { scoreLimit: 60, maxUnmatchedToClose: 5, closeBonus: -25, c
 for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
-  const stats = { games: 0, charmGames: 0, charmMoves: {}, penalties: 0, pots: 0, potsScored: 0, grudgesSpent: 0, challenges: {}, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
+  const stats = { games: 0, charmGames: 0, charmMoves: {}, penalties: 0, pots: 0, potsScored: 0, grudgesSpent: 0, challenges: {}, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, thefts: 0, guarded: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
   const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
     const keys = new Set(all.map(c => c.suit + c.value));
     if (all.length !== size || keys.size !== size) fail("card audit", label, all.length, keys.size);
+    checkGuards(label);
   };
   const settle = () => { if (!g.drain(20000)) { stats.endlessRound++; return false; } return true; };
   // Save and restore through JSON, like a reload in the browser, then carry on from the copy.
@@ -122,13 +123,40 @@ for (const size of [40, 48]) {
 
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const human = p => state.seats[p] === "human";
+  // Nobody ever takes a card that somebody else guards. (A CPU's choice is checked here, a person's where it is made.)
+  const isFree = p => p === state.currentPlayer && g.mayTakeTop(p);
+  for (const [name, strategy] of Object.entries(g.STRATEGIES)) {
+    if (size === 48) break;                                      // (once is enough: both decks use the same strategies)
+    g.STRATEGIES[name] = { ...strategy, chooseSource(p) {
+      const source = strategy.chooseSource(p);
+      if (source === "discard" && !isFree(p)) throw new Error(`${name} takes a card that is guarded`);
+      return source;
+    } };
+  }
+  // The guarded cards lie on the discard pile, and nobody guards more than their rules allow
+  const checkGuards = (label) => {
+    state.guarded.forEach((keys, p) => {
+      if (keys.length > g.rulesFor(p).guardedDiscards) fail("too many guarded cards", label, p, keys);
+      if (keys.some(key => key && !state.discardPile.some(card => g.cardKey(card) === key))) fail("a guarded card is not on the pile", label, p, keys);
+      if (keys.length) stats.guarded++;
+    });
+  };
+  // Player p draws from either pile, at random. A guarded card stays where it is.
+  const drawAny = (p, draw) => {
+    const source = Math.random() < 0.5 ? "deck" : "discard", refused = source === "discard" && !isFree(p), was = refused && JSON.stringify(g.snapshotGame());
+    draw(source);
+    if (refused && JSON.stringify(g.snapshotGame()) !== was) fail("took a guarded card", p, state.guarded);
+    if (refused) draw("deck");
+  };
   // Try one of the moves that charms allow (CHARM_MOVES in run.js), at random. If your rules do not allow
   // it now, nothing may change; if they do, no card is lost, and it cannot be undone.
   const tryCharm = (p) => {
     const name = pick(Object.keys(g.CHARM_MOVES)), allowed = g.mayPlayCharm(p, name);
     const before = JSON.stringify(g.snapshotGame()), size = state.hands[p].length;
+    const theirs = state.discardPile.filter(card => g.guardOf(card, p) !== null);
     const args = { swap: () => [g.cardKey(pick(state.hands[p]))], steal: () => [g.cardKey(pick(state.hands[p]))],
-                   dig: () => [state.discardPile.length ? g.cardKey(pick(state.discardPile)) : "o1"] }[name];
+                   // (half the time a guarded card, if there is one: that must be refused)
+                   dig: () => [state.discardPile.length ? g.cardKey(pick(theirs.length && Math.random() < 0.5 ? theirs : state.discardPile)) : "o1"] }[name];
     g.runAction(p, name, args ? args() : []);
     if (JSON.stringify(g.snapshotGame()) === before) {
       if (allowed && name !== "dig") fail("a charm did nothing", name);       // (a discard out of reach is refused)
@@ -136,6 +164,7 @@ for (const size of [40, 48]) {
     }
     if (!allowed) fail("a charm that is not allowed changed the game", name, p);
     if (state.charmsUsed[p][name] > g.rulesFor(p)[g.CHARM_MOVES[name].rule]) fail("a charm used too often", name, p);
+    if (theirs.some(card => state.hands[p].includes(card))) fail("a charm took a guarded card", name, p);
     if (state.hands[p].length !== size + (name === "dig" ? 1 : 0)) fail("a charm changed the size of the hand", name);
     if (state.hands.some((hand, q) => q !== p && hand.length > 7)) fail("a charm left somebody with too many cards", name);
     if (state.known.some((cards, q) => cards.some(c => !state.hands[q].includes(c)))) fail("a known card is not in that hand", name);
@@ -221,9 +250,27 @@ for (const size of [40, 48]) {
       const pool = g.unlockedCharms(Object.keys(g.CHALLENGES).filter(() => Math.random() < 0.5));
       g.newRun(undefined, n % (g.LEVELS.length + 1), { pool, grudge: n % 2 === 0 });
       stats.runs++;
+      // Two rivals in three guard discards or steal, whoever it is: otherwise these would hardly turn up. (La Abuela learns from them.)
+      const [guard, thief] = ["chihuahua", "mapache"];
+      state.run.rivals.splice(n % 5, 1, guard); state.run.rivals.splice((n + 2) % 5, 1, thief);
+      state.run.strong = state.run.strong.filter(id => state.run.rivals.includes(id)); state.run.mastered = [];
+      state.run.learned = [guard, thief];
+      if (state.run.second) state.run.second = state.run.rivals.slice(0, -1).map(id => id === thief ? guard : thief);
+      g.dealTable();
+      let stolen = null;                                   // the theft at this table, as text
       let grudges = 0, counted = null, feats = [];         // what you should hold, up to which deal, and the challenges done so far
       for (let steps = 0; !g.runIsOver(state.run) && steps < 5000; steps++) {
         const run = state.run;
+        // A theft happens once per table, in its round or the first one after it, on the second turn that the rival plays
+        if (run.theft && !stolen) {
+          stats.thefts++;
+          if (run.theft.round < g.theftPlan(run).round || run.theft.turn < 2 || !g.rulesFor(1).theftsPerTable) fail("a theft at the wrong moment", run.theft);
+          if (state.currentPlayer === 0 && state.phase === "draw" && !state.hands[0].some(card => g.cardKey(card) === g.cardKey(run.theft.left))) fail("the card he left is not yours", run.theft);
+        }
+        if (stolen && JSON.stringify(run.theft) !== stolen && run.phase === "playing") fail("a second theft, or a forgotten one", stolen, run.theft);
+        stolen = run.theft && JSON.stringify(run.theft);
+        const late = g.rulesFor(1).theftsPerTable && !run.theft && state.round >= g.theftPlan(run).round;
+        if (late && state.phase === "draw" && state.currentPlayer === 0 && g.rivalTurns() >= 2) fail("a theft that did not happen", state.round, state.turns);
         if (state.phase === "roundOver" && counted !== state.deals) {
           counted = state.deals;
           if ((state.roundPoints[0] ?? 0) >= g.BIG_ROUND) grudges = Math.min(2, grudges + 1);
@@ -237,7 +284,8 @@ for (const size of [40, 48]) {
           refuses("before sitting down", () => { g.spendGrudge(); g.playHere("draw", ["deck"]); g.chooseCharm("openDoor"); });
           if (Math.random() < 0.3) roundTrip("the rival");
           g.startTable();
-          if (Math.random() < 0.9) state.totals = [-2000, g.rulesFor(1).scoreLimit];    // (one point more and the rival is out)
+          // (one point more and the rival is out; but a thief needs a few rounds)
+          if (Math.random() < 0.9) state.totals = [-2000, g.rulesFor(1).theftsPerTable ? -40 : g.rulesFor(1).scoreLimit];
         } else if (run.phase === "charm") {
           const { offer, charms } = run;
           if (state.winner !== 0) fail("a charm for a table you lost");
@@ -271,7 +319,7 @@ for (const size of [40, 48]) {
           if (!settle()) break;
         } else {
           while (Math.random() < 0.7) tryCharm(0);
-          if (state.phase === "draw") g.playHere("draw", [Math.random() < 0.5 ? "deck" : "discard"]);
+          if (state.phase === "draw") drawAny(0, source => g.playHere("draw", [source]));
           if (Math.random() < 0.3) tryCharm(0);
           if (Math.random() < 0.05) roundTrip("your turn");
           if (g.undoStep(false) || g.undoStep(true)) fail("Undo in a run");
@@ -305,7 +353,8 @@ for (const size of [40, 48]) {
     // Rules per seat: everybody gets some of the charms and the special rule of a rival, at random (null: one set of rules for all)
     const specials = [...Object.values(g.RIVALS), ...Object.values(g.STRONGER)];
     state.seatRules = n % 5 === 2
-      ? Array.from({ length: cpus + 1 }, () => ({ ...g.runRules(g.charmIds().filter(() => Math.random() < 0.5), {})[0], ...pick(specials) })) : null;
+      ? Array.from({ length: cpus + 1 }, () => ({ ...g.runRules(g.charmIds().filter(() => Math.random() < 0.5), {})[0], ...pick(specials),
+                                                    ...(Math.random() < 0.5 ? { guardedDiscards: 2 } : {}) })) : null;
     if (state.seatRules) stats.charmGames++;
     if (n % 2) {
       // Several people at the table (an online game): seat 0 and at least one more seat are human
@@ -339,7 +388,7 @@ for (const size of [40, 48]) {
         if (Math.random() < 0.05 && tryUndo("your turn")) continue;
         // (an undo may bring you back to the second half of your turn: then there is nothing to draw)
         while (Math.random() < 0.5) tryCharm(p);
-        if (state.phase === "draw") play(p, "draw", [Math.random() < 0.5 ? "deck" : "discard"]);
+        if (state.phase === "draw") drawAny(p, source => play(p, "draw", [source]));
         audit("draw");
         if (Math.random() < 0.05 && tryUndo("after your draw")) continue;
         while (Math.random() < 0.5) tryCharm(p);

@@ -41,6 +41,7 @@ globalThis.__game = {
   drawCard, discardCard, playOn, endTurn, closeRound, closedPerfectly, closeOptions, sortedHand, cardKey,
   cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, isMeld, cardPoints,
+  guardOf, mayTakeTop, theftDue, stealCard, theftPlan, rivalTurns, rivalIds, cardsToDig,
   mayPlayCharm, CHARM_MOVES, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
   CHARMS, PAIRS, LEVELS, strictness, makeRun, RIVALS, STRONGER, TABLES, BOSS, charmIds, runRules, drawRivals, currentRival, newRun, dealTable, startTable, chooseCharm, runIsOver, scoreSteps,
   STARTING_CHARMS, unlockedCharms, maySpendGrudge, spendGrudge, otherCharms, CHALLENGES, BIG_ROUND, evaluateHand, closingScore,

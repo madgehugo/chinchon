@@ -137,6 +137,8 @@ const DEFAULT_RULES = Object.freeze({
   chinchonLength:      7,     // this many cards in a row of one suit are a Chinchón
   potStep:             0,     // points that go into this player's pot each time they could close but play on (the charm The Pot)
   potMax:              0,     // ...until it holds this many
+  guardedDiscards:     0,     // nobody else may take this player's first so many discards of a round (guardOf in game.js)
+  theftsPerTable:      0,     // 1: once per table of a run, this player swaps a card for a random one of the next player's (theftDue in run.js)
   // How often per round this player may make a move that only some charms allow (CHARM_MOVES in run.js)
   redraws:             0,     // put the deck card just drawn back and draw again
   peeks:               0,     // look at the next card of the draw pile

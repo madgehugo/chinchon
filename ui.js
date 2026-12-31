@@ -310,7 +310,7 @@ function makeInteractive(el, index, onTap) {
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;       // left button only
     dragFrom = index;
-    drag = { index, el, onTap, id: e.pointerId, startX: e.clientX, startY: e.clientY,
+    drag = { index, el, onTap, shown: state.hands[0].map(cardKey), id: e.pointerId, startX: e.clientX, startY: e.clientY,
              active: false, ghost: null, target: index, offX: 0, offY: 0 };
     // Capture: keep receiving this pointer's events even when it leaves the card
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* e.g. synthetic events */ }
@@ -375,7 +375,7 @@ function endGesture(e, completed) {
   if (g.ghost) g.ghost.remove();
 
   if (g.active) {
-    if (completed && g.target !== g.index) moveCard(g.index, g.target);   // re-renders (or the server's answer will)
+    if (completed && g.target !== g.index) moveCard(g.shown, g.index, g.target);   // re-renders (or the server's answer will)
     else render();                                                        // dropped in place
   } else if (completed && g.onTap) {
     g.onTap();                                  // a plain tap: discard / close
@@ -384,12 +384,14 @@ function endGesture(e, completed) {
   }
 }
 
-// Move the card at position `from` in your hand so that it ends up at position `to`
-function moveCard(from, to) {
-  const keys = state.hands[0].map(cardKey);
+// Move the card at position `from` in your hand so that it ends up at position `to`. `shown`: the keys of your cards
+// as they were when you picked it up. A rival may have swapped one meanwhile (a theft in a run: run.js), and your
+// hand is not drawn again while you drag: then the card that is gone drops out, and the new one stays at the end.
+function moveCard(shown, from, to) {
+  const keys = [...shown], now = state.hands[0].map(cardKey);
   const [key] = keys.splice(from, 1);      // take it out...
   keys.splice(to, 0, key);                 // ...and put it back at the new spot
-  act("order", keys);
+  act("order", [...keys.filter(k => now.includes(k)), ...now.filter(k => !shown.includes(k))]);
 }
 
 // The "Sort hand" button (and choosing a sort method): sort by the method in state.sortMode
@@ -591,7 +593,7 @@ function renderTurnIndicator() {
     const level = state.run ? seatRunHtml(p)               // (ui_run.js) in a run: your charms, the rival's rule
                 : under ? `<span class="seat-level">${under}</span>` : "";
     // (a run: the rival is going to miss a turn, thanks to the charm Siesta)
-    const asleep = state.skipNext && state.phase !== "roundOver" && p === nextActivePlayer(state.currentPlayer);
+    const asleep = isAsleep(p);
     label.innerHTML =
       (state.run && p !== 0 ? rivalFace("avatar", asleep ? "asleep" : rivalMood())       // (ui_run.js) a rival has a face
                             : `<span class="avatar suit-${SUITS[p]}">${decorIcon(SUITS[p])}</span>`) +

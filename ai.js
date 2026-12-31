@@ -148,6 +148,8 @@ function cpuBestClose(p) {
 }
 
 // ---- The base strategies ----
+// (Whether player p may take the top discard at all, mayTakeTop in game.js, is part of the rules: the pile may be
+// empty, or a rival in a run may be guarding the card.)
 
 const STRATEGIES = {
 
@@ -155,7 +157,7 @@ const STRATEGIES = {
   greedy: {
     // Take the top discard only if holding it makes the hand strictly better
     chooseSource(p) {
-      if (state.discardPile.length === 0) return "deck";
+      if (!mayTakeTop(p)) return "deck";
       const hand = state.hands[p], rules = rulesFor(p);
       return bestAfterDiscard([...hand, topDiscard()], rules, pointsOf).cost < pointsOf(hand, rules) ? "discard" : "deck";
     },
@@ -175,7 +177,7 @@ const STRATEGIES = {
     // Compare the sure thing (take the visible card) with the gamble (draw a
     // random unseen card), using the average result of the gamble.
     chooseSource(p) {
-      if (state.discardPile.length === 0) return "deck";
+      if (!mayTakeTop(p)) return "deck";
       const hand = state.hands[p], rules = rulesFor(p);
       const takeCost = bestAfterDiscard([...hand, topDiscard()], rules).cost;
       const drawCost = expectedCostAfterDraw(hand, unseenCards(p, hand), rules);
@@ -240,7 +242,7 @@ function drawableCards(p, hand) {
 STRATEGIES.finish = {
   ...STRATEGIES.smart,
   chooseSource(p) {
-    if (state.discardPile.length === 0) return "deck";
+    if (!mayTakeTop(p)) return "deck";
     const hand = state.hands[p], rules = rulesFor(p);
     const takeCost = bestAfterDiscard([...hand, topDiscard()], rules).cost;
     // Drawing would end the round now: take the discard only if it improves the hand
@@ -390,7 +392,7 @@ STRATEGIES.planner = {
   ...STRATEGIES.finish,
   chooseSource(p) {
     const turn = ownTurn();
-    if (state.discardPile.length === 0 || deckIsFinished() || turn >= PLANNED_TURNS) {
+    if (!mayTakeTop(p) || deckIsFinished() || turn >= PLANNED_TURNS) {
       return STRATEGIES.finish.chooseSource(p);
     }
     const hand = state.hands[p], table = plannerTable(), rules = rulesFor(p);
@@ -418,7 +420,7 @@ function withMistakes(base, chance) {
   return {
     chooseSource(p) {
       const source = base.chooseSource(p);
-      if (decisionRandom() >= chance || state.discardPile.length === 0) return source;
+      if (decisionRandom() >= chance || !mayTakeTop(p)) return source;
       return source === "deck" ? "discard" : "deck";
     },
     chooseClose: (p) => base.chooseClose(p),

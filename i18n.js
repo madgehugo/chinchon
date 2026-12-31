@@ -675,6 +675,7 @@ const STRINGS = {
     "msg.discardOrClose.pot": "Discard (+{n} in the pot) or close.",
     "msg.closing": "Choose the card to close with.",
     "msg.asleep": "{who} is asleep.",
+    "msg.theft": "{who} takes your {took} and leaves you {left}.",
     "msg.ordago": "Órdago: points count double.",
     "msg.turnDeckDone.you.touch": "The draw pile is used up: take the discard, or tap the empty pile to end the round.",
     "msg.mayReenter.you": "You may re-enter below.",
@@ -1481,6 +1482,7 @@ const STRINGS = {
     "msg.discardOrClose.pot": "Descarta (+{n} al bote) o cierra.",
     "msg.closing": "Elige la carta con la que cierras.",
     "msg.asleep": "{who} duerme.",
+    "msg.theft": "{who} te quita {took} y te deja {left}.",
     "msg.ordago": "Órdago: los puntos valen doble.",
     "msg.turnDeckDone.you.touch": "El mazo se agotó: coge el descarte, o toca el mazo vacío para terminar la ronda.",
     "msg.mayReenter.you": "Puedes volver a entrar más abajo.",
@@ -1694,6 +1696,8 @@ const FORMATTERS = {
   who:    p => playerName(p),                               // player number -> "You" / "CPU 2"
   names:  ps => ps.map(playerName).join(", "),              // [1, 3] -> "CPU 1, CPU 3"
   card:   c => `${c.value}${SUIT_SYMBOL[c.suit]}`,          // {value, suit} -> "12🪙"
+  took:   c => FORMATTERS.card(c),                          // (the two cards of a theft)
+  left:   c => FORMATTERS.card(c),
   suit:   s => t(`suit.${s}`),
   fig:    v => FIGURE_VALUES.includes(v) ? ` (${t(`card.fig.${v}`)})` : "",   // 12 -> " (Rey)", 5 -> ""
   winner: p => t(whoKey("win", p), { who: p }),             // 0 -> "You win", 2 -> "CPU 2 wins"

@@ -16,15 +16,16 @@
 // a game on this device, so that you have time to notice a slip and undo it (see playHere).
 // (An object, not three constants, so the tests can shorten them: server/room.js and
 // tests/browser/ change the numbers inside.)
-const CPU_PAUSE = { draw: 1200, discard: 1000, undo: 800 };
+// `theft` is how long the two cards of a theft stay on show (a rival's rule in a run: theftDue in run.js).
+const CPU_PAUSE = { draw: 1200, discard: 1000, undo: 800, theft: 2500 };
 // The shorter pauses of the Speed setting "Fast", which is only for runs (run.js). They have no `undo`,
 // because there is no Undo in a run. Like the sound (sound.js), the choice itself is not part of `state`.
-const FAST_PAUSE = { draw: 500, discard: 400 };
+const FAST_PAUSE = { draw: 500, discard: 400, theft: 1800 };
 let fastRuns = false;
 function setFastRuns(on) { fastRuns = on; }
 // Is the game on the table one that is played fast?
 const playingFast = () => fastRuns && state.run !== null;
-// How long a CPU waits now before this beat, "draw" or "discard"
+// How long a CPU waits now before this beat, "draw" or "discard", or after a "theft"
 const cpuPause = beat => (playingFast() ? FAST_PAUSE : CPU_PAUSE)[beat];
 
 /* ---------------------------------------------------------
@@ -58,6 +59,9 @@ const state = {
   skipNext: false,   // does the next player miss their turn?
   stakes: 1,         // what the points of this round are multiplied by
   pots: [0, 0, 0, 0], // what is in each player's pot (the charm The Pot): it grows in playOn and counts in scoreSteps
+  // The discards that each player has guarded this round, as card keys (the rule guardedDiscards: see guardOf).
+  // null stands for one that has left the discard pile: it no longer matters, but it counts as one of the first few.
+  guarded: [[], [], [], []],
   closing: false,    // true while you are choosing which card to close with
   lastDrawn: null,   // the card you drew this turn (your hand marks it until you discard)
   sortMode: "number",// how the Sort button orders your hand: "number" or "suit"
@@ -205,6 +209,7 @@ function startRound(deck) {
   state.peeking = state.skipNext = false;
   state.stakes = 1;
   state.pots = Array(state.numPlayers).fill(0);
+  state.guarded = Array.from({ length: state.numPlayers }, () => []);
   if (state.run) state.run.feats.round = noRoundFeats();        // (challenges.js)
   state.lastDrawn = null;
   state.known = Array.from({ length: state.numPlayers }, () => []);
@@ -240,6 +245,7 @@ function refillDrawPileIfEmpty() {
 
   state.reshuffles++;
   const top = state.discardPile.pop();
+  state.discardPile.forEach(stopGuarding);
   state.drawPile = shuffle(state.discardPile);
   state.discardPile = [top];
   return true;
@@ -308,6 +314,31 @@ function pointsList(points, closer, chinchon) {
     .filter(row => state.inGame[row.p]);
 }
 
+// ---- Guarded discards (the rule guardedDiscards, of a rival in a run) ----
+// Some players guard their first few discards of a round: nobody else may take those, in any way.
+// Whatever takes a card from the discard pile must ask here first, and so must a CPU that thinks about it.
+
+// Is player p about to miss their turn, thanks to the charm Siesta?
+const isAsleep = p => state.skipNext && state.phase !== "roundOver" && p === nextActivePlayer(state.currentPlayer);
+
+// Who keeps player p from taking `card` from the discard pile? A seat, or null if it is free to take.
+// (Somebody who is asleep guards nothing.)
+function guardOf(card, p) {
+  const guard = state.guarded.findIndex((keys, q) => q !== p && keys.includes(cardKey(card)) && !isAsleep(q));
+  return guard < 0 ? null : guard;
+}
+// May player p take the top discard? (Not if there is none.)
+const mayTakeTop = p => state.discardPile.length > 0 && guardOf(topDiscard(), p) === null;
+
+// Player p has just discarded `card` and plays on: do they guard it?
+function guardDiscard(p, card) {
+  if (state.guarded[p].length < rulesFor(p).guardedDiscards) state.guarded[p].push(cardKey(card));
+}
+// `card` leaves the discard pile. If somebody discards it again later, it is a card like any other.
+function stopGuarding(card) {
+  state.guarded = state.guarded.map(keys => keys.map(key => key === cardKey(card) ? null : key));
+}
+
 // Move a card from a pile into a player's hand.
 // source is "deck" (face-down draw pile) or "discard" (top face-up card).
 // Returns the card, or null if the round ended in a stalemate instead.
@@ -315,6 +346,7 @@ function drawCard(player, source) {
   let card;
   if (source === "discard") {
     card = state.discardPile.pop();
+    stopGuarding(card);
     state.known[player].push(card);       // everyone saw them take it
     noteTaken(player, card);              // (challenges.js)
   } else {
@@ -431,7 +463,7 @@ const indexOfKey = (p, key) => state.hands[p].findIndex(card => cardKey(card) ==
 
 function humanDraw(p, source) {
   if (state.currentPlayer !== p || !isHuman(p) || state.phase !== "draw") return;   // not allowed now
-  if (source === "discard" && state.discardPile.length === 0) return;
+  if (source === "discard" && !mayTakeTop(p)) return;
 
   const card = drawCard(p, source);
   if (!card) return;                     // null = stalemate already ended the round
@@ -475,7 +507,7 @@ function playOn(p, index) {
     state.pots[p] = potIfPlayedOn(p);
     if (yourRun) notePassedUp(passedUp);          // (challenges.js)
   }
-  discardCard(p, index);
+  guardDiscard(p, discardCard(p, index));
   endTurn();
 }
 
@@ -515,6 +547,8 @@ function closeOptions(p) {
 // A CPU turn happens in two beats, with a pause between them (see CPU_PAUSE):
 //   beat 1, cpuTurn():       draw a card and show where it came from
 //   beat 2, cpuFinishTurn(): close the round, or discard, then pass the turn
+// Once per table, a thief among the rivals of a run steals a card before beat 1 (theftDue in run.js). Then
+// cpuTurn() shows that, and is called a second time for the draw.
 // The strategy (see STRATEGIES) makes the actual decisions.
 function cpuStrategy(p) {
   return STRATEGIES[state.cpuLevels[p]] || STRATEGIES.hard;
@@ -524,6 +558,13 @@ function cpuTurn() {
   const p = state.currentPlayer;
   // Stale timer: an away player came back in the meantime and plays this turn themselves
   if (state.phase !== "draw" || isHuman(p)) return;
+  if (theftDue(p)) {
+    const { took, left } = stealCard(p);
+    render();
+    setStatus(msg("msg.theft", { who: p, took, left }));
+    state.timer = setTimeout(cpuTurn, cpuPause("theft"));
+    return;
+  }
   const source = cpuStrategy(p).chooseSource(p);
   const card = drawCard(p, source);
   if (!card) return;                      // null = stalemate ended the round
@@ -990,7 +1031,7 @@ function playAhead(ms) {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 15;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 16;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -1005,7 +1046,8 @@ const SAVE_VERSION = 15;   // bump when the shape of `state` changes: older save
                           //  12: state.run.strong, for the tough rivals at the last tables;
                           //  13: state.run.mastered, for the stronger rules that La Abuela has learned;
                           //  14: the steps in state.roundDetail, for the results of a round in a run;
-                          //  15: state.pots, and state.run.pool, grudges, rerolls and feats, for the Pot, Grudge and the challenges)
+                          //  15: state.pots, and state.run.pool, grudges, rerolls and feats, for the Pot, Grudge and the challenges;
+                          //  16: state.guarded and state.run.theft, for a rival who guards discards and one who steals)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -1026,7 +1068,7 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 to 14 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 15 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
@@ -1043,6 +1085,7 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 // Before version 14 the results of a round did not say step by step how the points came about. The points
 // themselves are there, and the results show only those (d.steps is missing: ui_score.js).
 // Before version 15 nobody had a pot (and see upgradeRun).
+// Before version 16 nobody guarded a discard.
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;
@@ -1054,6 +1097,7 @@ function upgradeSave(saved) {
            charmsUsed: saved.charmsUsed ?? redraws.map(n => n ? { redraw: n } : {}),
            peeking: Boolean(saved.peeking), skipNext: Boolean(saved.skipNext), stakes: saved.stakes ?? 1,
            pots: saved.pots ?? Array(saved.numPlayers).fill(0),
+           guarded: saved.guarded ?? Array.from({ length: saved.numPlayers }, () => []),
            outRound: saved.outRound ?? (saved.inGame ?? []).map(isIn => isIn ? null : 0) };
 }
 
@@ -1064,10 +1108,11 @@ function isValidSave(saved) {
   const fields = Object.keys(state).filter(key => !UNSAVED_FIELDS.includes(key));
   if (!fields.every(key => key in saved)) return false;
   if (!LIST_FIELDS.every(key => Array.isArray(saved[key]))) return false;
-  if (![...saved.hands, ...saved.known].every(Array.isArray)) return false;
+  if (![...saved.hands, ...saved.known, ...saved.guarded].every(Array.isArray)) return false;
   if (!(saved.numPlayers >= MIN_PLAYERS && saved.numPlayers <= MAX_PLAYERS)) return false;
   if (!Array.isArray(saved.hands) || saved.hands.length !== saved.numPlayers) return false;
   if (saved.pots.length !== saved.numPlayers || !saved.pots.every(Number.isFinite)) return false;
+  if (saved.guarded.length !== saved.numPlayers) return false;
   if (saved.deckSize !== 40 && saved.deckSize !== 48) return false;
   if (saved.run !== null && !(isValidRun(saved.run) && saved.seatRules)) return false;     // (run.js)
 
@@ -1264,7 +1309,7 @@ function runAction(p, name, args) {
 // could switch Hints on, look, undo, and still have played "without help".
 // (tools/stress.js notices if a field is missing here.)
 const TURN_FIELDS = ["drawPile", "discardPile", "hands", "known", "currentPlayer", "phase",
-                     "turns", "reshuffles", "charmsUsed", "peeking", "skipNext", "stakes", "pots", "lastDrawn", "status"];
+                     "turns", "reshuffles", "charmsUsed", "peeking", "skipNext", "stakes", "pots", "guarded", "lastDrawn", "status"];
 
 // Your moves in this round, the latest last. Each is
 //   { position,   the TURN_FIELDS as they were before the move

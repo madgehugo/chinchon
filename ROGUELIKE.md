@@ -130,6 +130,15 @@ charms, and La Alcaldesa at table 2.) The rules:
 | La Lotera | closing on exactly 7 scores 0 | `freeClosePoints: 7` |
 | El Maestro | 6 cards in a row are a Chinchón | `chinchonLength: 6` |
 | El Abuelo | never scores more than 20 points in one round | `maxRoundPoints: 20` |
+| Gilbert (`chihuahua`) | you cannot take his first two discards of a round | `guardedDiscards: 2` |
+| El Mapache | once per table, he swaps one of his cards for a random one of yours | `theftsPerTable: 1` |
+
+**Gilbert** (Gilberto in Spanish) guards his discards in every way: neither an ordinary draw nor The Switcheroo nor Rummage gets at them. The card turned up at the
+start of a round is not his, so it is free. In the code he is `chihuahua`, never his name, because his name and face may be replaced, and nobody should lose their record against him then.
+
+**El Mapache** steals in round 1, 2 or 3 of a table, at the start of the second turn that he plays in it, before he draws. If the round ends before that, or he sleeps through that turn, he
+does it at the next chance. He gives away the card that he misses least. The round and the card follow from the run's seed, and the round is not announced.
+Whoever learns the rule (La Abuela, or another rival at level 5) also steals once per table.
 
 By tables 4 and 5 you own three or four charms, so the tough rivals play by a stronger version of their rule there (`STRONGER` in `run.js`):
 
@@ -182,6 +191,21 @@ card costs what its holder's rules say. Each player's hand is split in the way t
 | Siesta + closing | A skipped turn counts as played, so the rival's first lap may pass while they sleep. |
 | Peephole + The Switcheroo, Sticky Fingers | The card you saw stays on top of the pile: use them in any order before you draw. |
 | Second Look, the last card | Not possible when the pile is empty after your draw: you would get the same card back. |
+| Guard Dog + The Switcheroo | Not possible while the top discard is guarded. The charm is not used up. |
+| Guard Dog + Rummage | The guarded cards stay where they are, the others within reach can be taken. |
+| Guard Dog + Siesta | He guards nothing from the moment you play it until his missed turn is over. Then he guards again what is still in the pile. A card you took meanwhile is a card like any other. |
+| Guard Dog + Peephole | Worth less: while the top discard is guarded you will draw the card you saw anyway, unless Rummage reaches another. |
+| Guard Dog + Second Look | Worth more, because you draw from the deck more often. |
+| Guard Dog + Sticky Fingers | They have nothing to do with each other: that charm takes from his hand, not from the pile. |
+| Guard Dog + The Pot | Playing on is riskier in those turns, with only the deck to improve from. |
+| Light Fingers + Siesta | The turn he sleeps through does not count, so the theft comes later. It is not cancelled. |
+| Light Fingers + Sticky Fingers | Separate. Either of you may steal a card back. |
+| Light Fingers + Peephole | He steals before he draws, so the pile stays as it is. |
+| Light Fingers + The Pot | The pot stays, but he may break up the hand you were waiting with. |
+| Light Fingers + Fresh Hand | You swap on your first turn and he steals on his second, so he always steals from the new hand. |
+| Light Fingers + Early Bird | You may close before he has had the chance. He then does it in the next round. |
+| Light Fingers + Órdago | He may still steal after you have doubled the round. |
+| Light Fingers + What's Yours Is Mine | A card from the discard pile that he steals no longer counts for this challenge, unless you take it from the pile again. |
 
 The order in which a round is scored (`scoreSteps`): the leftover cards; Light Figures; what a clean close or Lucky Seven makes of them, or the bill for
 who did not close; The Pot; Tip Jar for whoever closed, or Umbrella for the other; Órdago; El Abuelo's limit.
@@ -254,6 +278,39 @@ the same charms. This was measured before the groups, which were made from it, w
 | El Camarero | 80.4% | 72.7% | 70.6% | 70.4% | 68.1% | 68.1% | -3.7 | 0.5 |
 | La Alcaldesa | 84.4% | 68.5% | 67.5% | 71.0% | 69.8% | 68.8% | -3.9 | 0.6 |
 | *everybody* | 83.6% | 75.2% | 73.9% | 74.4% | 73.6% | 72.2% | - | - |
+
+**Gilbert and El Mapache**, measured with all the others and all 21 charms (480 deals per rival and table). The first two columns are with everybody's usual rule at every table
+(`--usual`), as in the table above; the last two with the stronger rules of the tough ones at tables 4 and 5:
+
+| Rival | Difference, tables 1 to 5 | se | The bot wins at table 4 | at table 5 |
+| --- | --- | --- | --- | --- |
+| El Primo, La Vecina | +3.9 | 0.2 | 80.0% | 74.6% |
+| El Cura | +3.1 | 0.3 | 80.0% | 73.5% |
+| El Maestro | +3.0 | 0.3 | 79.2% | 73.1% |
+| El Cartero | +2.4 | 0.3 | 78.5% | 72.9% |
+| La Bailaora | +1.1 | 0.6 | 74.8% | 74.0% |
+| La Pescadera | +1.0 | 0.3 | 76.5% | 70.4% |
+| **El Mapache** | **+0.3** | 0.6 | 74.4% | 72.9% |
+| La Panadera | +0.3 | 0.3 | 77.7% | 70.6% |
+| La Farmacéutica | -0.3 | 0.3 | 70.4% | 64.8% |
+| El Taxista | -0.9 | 0.5 | 74.6% | 70.2% |
+| La Lotera | -1.1 | 0.4 | 70.8% | 63.3% |
+| El Peluquero | -1.7 | 0.4 | 70.8% | 64.6% |
+| El Abuelo | -2.6 | 0.4 | 69.8% | 64.6% |
+| El Camarero | -3.0 | 0.4 | 65.4% | 63.1% |
+| La Alcaldesa | -3.3 | 0.6 | 64.4% | 65.6% |
+| **Gilbert** | **-6.1** | 0.7 | 69.8% | 64.6% |
+
+El Mapache gets to steal at 91 to 95% of his tables; the others are over before that.
+
+How many discards Gilbert guards, against El Primo on the same shuffles (700 deals at each of tables 1 to 5; how much less often the bot wins, in points). For comparison, in the table above
+the usual rules of the tough rivals come to 4 to 7 points, and their stronger ones to 10 to 13 at tables 4 and 5:
+
+| Guarded discards | Points |
+| --- | --- |
+| 1 | -4.4 |
+| 2 | -9.8 |
+| 3 | -12.9 |
 
 **The stronger rules** at tables 4 and 5, against El Primo there (700 deals at each table, random charms; how much less often the bot wins, in points):
 

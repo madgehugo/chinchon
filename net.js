@@ -456,6 +456,7 @@ function applyView(view) {
   state.rules = { ...DEFAULT_RULES, ...view.rules };
   state.seatRules = state.run = null;              // (a run is never online, and online everybody has the same rules)
   if (!view.pots) state.pots = Array(state.numPlayers).fill(0);     // (nor does an older server know of pots: The Pot is a charm)
+  if (!view.guarded) state.guarded = Array.from({ length: state.numPlayers }, () => []);       // (...or of guarded discards)
   state.uncounted = false;                         // (there is no Undo online, so an online game always counts)
   relinkCards();                                   // (game.js) cards that are the same card are the same object
 

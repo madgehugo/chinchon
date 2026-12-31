@@ -21,6 +21,8 @@
      --pot N,MAX     The Pot adds N points each time, up to MAX
      --wait FILE     with The Pot, the bot plays on instead of closing when that is better. It looks ahead for that
                      (thinksAhead in runbot.js), which is slow, and needs the file that `waiting.js prepare` writes
+     --usual         with --rivals: everybody by their usual rule, also at the tables where the tough ones play by the
+                     stronger version. Compare rivals like this to sort them into groups
      --you rule=value,...    change your rules at every table, e.g. scoreLimit=65 (see DEFAULT_RULES)
      --rival rule=value,...  the same for every rival
    All but the first four are for trying out changes to the design in ROGUELIKE.md without editing run.js.
@@ -58,7 +60,7 @@ const { playTable, seedAll, sample, thinksAhead } = require("./runbot");
 const fs = require("fs");
 
 // ---- Command line ----
-const args = parseArgs(process.argv.slice(2), ["--charms", "--rivals", "--pairs", "--grudge"]);
+const args = parseArgs(process.argv.slice(2), ["--charms", "--rivals", "--pairs", "--grudge", "--usual"]);
 const COUNT = Number(args.positional[0] ?? 400);
 const JOBS = Number(args.option("--jobs") ?? 1);
 const SEED = 97531 + 1e7 * Number(args.option("--seed") ?? 0);     // base seed of all the streams
@@ -70,6 +72,7 @@ const LEVEL = Number(args.option("--level") ?? 0);
 const START = Number(args.option("--start") ?? 0);
 const POOL = args.option("--pool") ?? "all";
 const GRUDGE = args.has("--grudge");
+const USUAL = args.has("--usual");
 const WAIT = args.option("--wait") && JSON.parse(fs.readFileSync(args.option("--wait"), "utf8"));
 const POT = args.option("--pot")?.split(",").map(Number);          // [points per turn, maximum]
 // "scoreLimit=65,closeBonus=-15" -> { scoreLimit: 65, closeBonus: -15 }  (JSON.parse also reads true and false)
@@ -172,6 +175,7 @@ function rivalsShard([k, n]) {
   const teachers = ids.filter(id => Object.keys(g.RIVALS[id]).length > 0);
   // cells["cura"][2]: 1 or 0 for every deal, for you against El Cura at table 3. In the last column, La Abuela with that rule.
   const cells = Object.fromEntries(ids.map(id => [id, g.TABLES.map(() => [])]));
+  const thefts = g.TABLES.map(() => ({ tables: 0, stolen: 0 }));     // the tables with a thief, and those where they got to it
   let unfinished = 0;
   for (let deal = k; deal < COUNT; deal += n) {
     const rng = g.makeSeededRandom(SEED + 3e6 + deal);
@@ -180,13 +184,14 @@ function rivalsShard([k, n]) {
       for (const id of table === last ? teachers : ids) {
         const learned = [id, sample(teachers.filter(other => other !== id), 1, rng)[0]];
         const who = { rivals: g.TABLES.map((_, i) => i === last - 1 ? g.BOSS : id), learned,
-                        mastered: learned.filter(from => from in g.STRONGER),       // (the tough ones are always strong when she meets them)
-                        strong: g.TABLES[table - 1].stronger && id in g.STRONGER ? [id] : [] };
+                        mastered: learned.filter(from => !USUAL && from in g.STRONGER),       // (the tough ones are always strong when she meets them)
+                        strong: !USUAL && g.TABLES[table - 1].stronger && id in g.STRONGER ? [id] : [] };
         cells[id][table - 1].push(winTable(g, { table, charms, seed, who }, () => unfinished++));
+        if (g.rulesFor(1).theftsPerTable) { thefts[table - 1].tables++; if (g.state.run.theft) thefts[table - 1].stolen++; }
       }
     }
   }
-  return { cells, unfinished };
+  return { cells, thefts, unfinished };
 }
 
 function charmsShard([k, n]) {
@@ -272,7 +277,7 @@ const percent = (x, digits = 1) => `${(100 * x).toFixed(digits)}%`;
 const sum = list => list.reduce((a, b) => a + b, 0);
 const setup = () => [`bot ${BOT}`, PREFER.length ? `prefers ${PREFER.join(", ")}` : "random charms",
   ...(POOL === "all" ? [] : [`pool ${POOL}`]), ...(GRUDGE ? ["with grudges"] : []), ...(POT ? [`pot ${POT.join(" up to ")}`] : []),
-  ...(WAIT ? ["waits when it pays"] : []),
+  ...(WAIT ? ["waits when it pays"] : []), ...(USUAL ? ["everybody by their usual rule"] : []),
   ...(LEVEL ? [`level ${LEVEL}`] : []), ...(START ? [`${START} to start with`] : []),
   ...[["you", YOU], ["rivals", RIVAL]].filter(([, r]) => Object.keys(r).length).map(([who, r]) => `${who}: ${JSON.stringify(r)}`)].join(", ");
 
@@ -338,6 +343,9 @@ function reportRivals(parts, seconds) {
   for (const { id, diffs, average, se: error } of rows) {
     row(id, [...diffs.map(d => d.length ? `${signed(mean(d))} (${(100 * se(d)).toFixed(1)})` : "-"), `${signed(average)} (${(100 * error).toFixed(1)})`]);
   }
+  const thefts = (t, field) => sum(parts.map(p => p.thefts[t][field]));
+  const stolen = Array.from({ length: tables }, (_, t) => thefts(t, "stolen") / Math.max(1, thefts(t, "tables")));
+  console.log(`\nTables at which a thief got to steal: ${stolen.map(x => percent(x)).join(", ")}`);
 }
 
 function reportCharms(parts, seconds) {

@@ -680,7 +680,7 @@ function renderRunRecords() {
   document.getElementById("run-record-reset").hidden = !played;
 
   // The gallery: everybody you can meet. Whom you have not beaten yet is a dark shape without a name.
-  const everyone = [...Object.keys(RIVALS), BOSS], beaten = everyone.filter(id => r.rivals[id]?.won);
+  const everyone = [...rivalIds(), BOSS], beaten = everyone.filter(id => r.rivals[id]?.won);
   document.getElementById("gallery-title").textContent = t("gallery.title", { n: beaten.length, total: everyone.length });
   document.getElementById("gallery").replaceChildren(...everyone.map(id => {
     const won = r.rivals[id]?.won ?? 0, item = makeElement("li", won ? "" : "unknown");

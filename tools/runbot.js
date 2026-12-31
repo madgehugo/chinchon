@@ -31,6 +31,7 @@ function beforeDraw(g, p) {
   // The average cost of a seven-card hand after one more draw, and the best cost with a certain eighth card
   const outlook = hand => g.expectedCostAfterDraw(hand, g.unseenCards(p, hand), rules);
   const costWith = card => g.bestAfterDiscard([...s.hands[p], card], rules).cost;
+  const costWithTop = () => g.mayTakeTop(p) ? costWith(g.topDiscard()) : Infinity;        // (a rival may be guarding it)
 
   while (may("newHand") && outlook(s.hands[p]) > BOT_MOVES.poorHand) use("newHand");
   if (may("siesta") && (turn >= 2 || g.pointsOf(s.hands[p], rules) <= BOT_MOVES.sleepAt)) use("siesta");
@@ -45,15 +46,21 @@ function beforeDraw(g, p) {
     use("steal", g.cardKey(s.hands[p][g.bestAfterDiscard(s.hands[p], rules).index]));
   }
   if (may("dig")) {
-    const cards = g.diggableCards().slice(0, -1), costs = cards.map(costWith), best = Math.min(...costs);
-    const otherwise = Math.min(costWith(g.topDiscard()), outlook(s.hands[p]));
+    const cards = g.cardsToDig(p), costs = cards.map(costWith), best = Math.min(...costs);
+    const otherwise = Math.min(costWithTop(), outlook(s.hands[p]));
     if (best < otherwise - gain) { use("dig", g.cardKey(cards[costs.indexOf(best)])); s.phase = "draw"; return "drawn"; }
   }
-  if (may("ordago") && Math.min(costWith(g.topDiscard()), outlook(s.hands[p])) < BOT_MOVES.goodHand) use("ordago");
+  if (may("ordago") && Math.min(costWithTop(), outlook(s.hands[p])) < BOT_MOVES.goodHand) use("ordago");
   if (may("peek") && turn >= BOT_MOVES.peekFrom) {
     use("peek");
-    return s.discardPile.length && costWith(g.topDiscard()) <= costWith(s.drawPile[s.drawPile.length - 1]) ? "discard" : "deck";
+    return g.mayTakeTop(p) && costWithTop() <= costWith(s.drawPile[s.drawPile.length - 1]) ? "discard" : "deck";
   }
+  return null;
+}
+
+// Before the rival draws: a thief may steal first, as in cpuTurn (game.js). They choose the pile themselves (null).
+function beforeRivalDraws(g, p) {
+  if (g.theftDue(p)) g.stealCard(p);
   return null;
 }
 
@@ -76,7 +83,7 @@ function maybeRedraw(g, p, source) {
 // The hooks that playTurns (harness.js) needs to play seat 0 like this. `waits(g)`: play on instead of closing now?
 // (Without it the bot closes as soon as it can, as the strategies do. For The Pot there is thinksAhead, below.)
 const hooks = (g, waits = () => false) => ({
-  beforeDraw: p => p === 0 ? beforeDraw(g, p) : null,
+  beforeDraw: p => p === 0 ? beforeDraw(g, p) : beforeRivalDraws(g, p),
   afterDraw: (p, source) => { if (p === 0) maybeRedraw(g, p, source); },
   closesNow: p => p !== 0 || !waits(g),
 });

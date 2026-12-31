@@ -924,6 +924,119 @@ function runTestsRunTable() {
     endRoundStalemate();
     check(scored() === "80,98", "...also when nobody closes");
 
+    // ---- Guard Dog: nobody else takes his first two discards of a round ----
+    const guards = (charms = [], turns = 1) => { table(charms, "chihuahua", mine, theirs, turns); state.phase = "draw"; };
+    // The rival, holding 7 cards, draws and throws this one of them
+    const throws = key => { clearTimeout(state.timer); state.currentPlayer = 1; drawCard(1, "deck"); state.phase = "discard"; playOn(1, held(1).indexOf(key)); clearTimeout(state.timer); };
+    const passes = () => { playHere("draw", ["deck"]); playHere("discard", [held(0)[0]]); clearTimeout(state.timer); };
+    guards(["switcheroo", "rummage", "peephole"], 0);
+    check(mayTakeTop(0), "Guard Dog: the card turned up at the start is free to take");
+    passes(); throws("c11");
+    was = JSON.stringify(snapshotGame());
+    playHere("draw", ["discard"]); playHere("swap", ["o1"]); playHere("dig", ["c11"]);
+    check(topOf(state.discardPile) === "c11" && JSON.stringify(snapshotGame()) === was && !mayTakeTop(0) && mayTakeTop(1), "...but not the first one he throws, not even with The Switcheroo");
+    check(["greedy", "smart", "finish", "planner"].every(name => STRATEGIES[name].chooseSource(0) === "deck"), "...and no strategy tries to");
+    setDecisionRandom(() => 0);                      // (always a mistake)
+    check(STRATEGIES.easy.chooseSource(0) === "deck", "...not even by mistake");
+    setDecisionRandom(Math.random);
+    const under = state.discardPile.slice(0, -1).map(cardKey);
+    check(cardsToDig(0).map(cardKey).join() === under.join() && mayPlayCharm(0, "dig"), "...Rummage still reaches the others");
+    passes(); throws("b12");
+    check(!cardsToDig(0).some(card => ["c11", "b12"].includes(cardKey(card))) && !mayTakeTop(0), "...the second one too");
+    playHere("dig", ["c11"]);
+    check(state.phase === "draw", "...and Rummage leaves it where it is");
+    passes(); throws("o10");
+    check(mayTakeTop(0) && state.guarded[1].join() === "c11,b12", "...and the third is free");
+    startRound(); clearTimeout(state.timer);
+    check(state.guarded.every(keys => keys.length === 0), "...a new round begins without guarded cards");
+
+    guards(["siesta"], 0); passes(); throws("c11");
+    playHere("siesta", []);
+    check(isAsleep(1) && mayTakeTop(0), "While he sleeps he guards nothing");
+    playHere("draw", ["discard"]);
+    check(held(0).includes("c11") && state.guarded[1].join() === "", "...so you may take it");
+    playHere("discard", ["c11"]); clearTimeout(state.timer);
+    check(guardOf(cards("c11")[0], 0) === null && !isAsleep(1), "...and once you throw it away it is a card like any other");
+    passes(); throws("b12");
+    check(!mayTakeTop(0), "...but his second discard is guarded again");
+    guards(["siesta"], 0); passes(); throws("c11");
+    playHere("siesta", []); passes();
+    check(guardOf(cards("c11")[0], 0) === 1, "...and so is the first, if you left it there and he is awake");
+    state.discardPile = [...state.discardPile, ...state.drawPile]; state.drawPile = [];
+    refillDrawPileIfEmpty();
+    check(guardOf(cards("c11")[0], 0) === null && state.guarded[1].length === 1, "a guarded card that is shuffled into the deck is free, but still one of the two");
+
+    // ---- Light Fingers: once per table he swaps a card of his for a random one of yours ----
+    const seedFor = (round, at = 1) => Array.from({ length: 200 }, (_, seed) => seed).find(seed => theftPlan({ seed, table: at }).round === round);
+    const thief = (round, charms = [], turns = 0) => {
+      state.run = { ...makeRun("test", seedFor(round), 0), rivals: ["mapache", "primo", "vecina", "cura", "maestro", BOSS], learned: ["mapache", "cura"], strong: [], mastered: [], phase: "playing" };
+      table(charms, "mapache", mine, theirs, turns);
+    };
+    // One turn of the rival, beat by beat: returns whether he stole first
+    const rivalPlays = () => {
+      clearTimeout(state.timer);
+      const had = state.run.theft;
+      cpuTurn(); clearTimeout(state.timer);
+      const stole = state.run.theft !== had;
+      if (stole) { check(state.phase === "draw" && state.status[0].key === "msg.theft" && state.hands.every(hand => hand.length === 7), "a theft is a beat of its own, before he draws"); cpuTurn(); clearTimeout(state.timer); }
+      if (state.phase === "discard") { playOn(1, 0); clearTimeout(state.timer); }              // (never closes here)
+      return stole;
+    };
+    const plans = Array.from({ length: 600 }, (_, seed) => theftPlan({ seed, table: 1 + seed % 6 }));
+    check([1, 2, 3].every(round => { const n = plans.filter(plan => plan.round === round).length; return n > 150 && n < 250; }), "he steals in round 1, 2 or 3, each as often");
+    thief(1); was = all();
+    passes();
+    check(!rivalPlays(), "not on his first turn");
+    passes();
+    const yours = held(0), his = held(1);
+    check(rivalPlays(), "...but on his second");
+    const { took, left } = state.run.theft;
+    check(yours.includes(cardKey(took)) && his.includes(cardKey(left)) && !held(0).includes(cardKey(took)) && held(0).at(-1) === cardKey(left) && all() === was, "...one card for the other, and none is lost");
+    check(state.known[0].some(card => card === state.hands[0].at(-1)) && state.hands[0].length === 7, "...and he knows which one he left you");
+    passes(); check(!rivalPlays(), "...and never again");
+    startRound(); clearTimeout(state.timer); state.currentPlayer = 0; state.phase = "draw";
+    passes(); rivalPlays(); passes();
+    check(!rivalPlays(), "...not in the next round either");
+
+    // A reload changes neither when nor what
+    thief(1); passes(); rivalPlays(); passes(); clearTimeout(state.timer);
+    const eve = JSON.stringify(snapshotGame());
+    const loot = [1, 2, 3].map(() => { check(restoreGame(JSON.parse(eve)), "a run with a thief is saved"); rivalPlays(); return cardKey(state.run.theft.took); });
+    check(new Set(loot).size === 1, "...and comes back with the same theft in store");
+    restoreGame(JSON.parse(eve)); state.hands[0].reverse(); rivalPlays();
+    check(cardKey(state.run.theft.took) === loot[0], "...however you arrange your cards");
+    restoreGame(JSON.parse(eve)); clearTimeout(state.timer); cpuTurn(); clearTimeout(state.timer);
+    const during = JSON.stringify(snapshotGame());
+    check(restoreGame(JSON.parse(during)) && !theftDue(1) && !rivalPlays() && cardKey(state.run.theft.took) === loot[0], "...and a reload while he shows it brings no second one");
+    const tampered = change => { const copy = JSON.parse(during); change(copy); return !restoreGame(copy); };
+    check(tampered(s => { s.run.theft = {}; }) && tampered(s => { s.run.theft.took = { suit: "x", value: 1 }; }) && tampered(s => { s.guarded = [[]]; }), "a damaged theft is not continued");
+
+    // If he does not get to it, he does it at the next chance
+    thief(1, ["siesta"]); playHere("siesta", []); passes();                 // (he sleeps through his first turn)
+    passes(); check(!rivalPlays(), "asleep on his first turn: the next one is his first");
+    passes(); check(rivalPlays(), "...and he steals on the one after that");
+    thief(1, ["siesta"]); passes(); rivalPlays(); playHere("siesta", []); passes();
+    check(state.run.theft === null && state.currentPlayer === 0, "asleep on his second turn: no theft yet");
+    passes(); check(rivalPlays(), "...but on his next");
+    thief(1); passes(); rivalPlays(); startRound(); clearTimeout(state.timer); state.currentPlayer = 0; state.startPlayer = 0;
+    check(state.run.theft === null, "a round that ends before his second turn");
+    passes(); rivalPlays(); passes(); check(rivalPlays() && state.run.theft.round === 2, "...and he does it in the next one");
+    thief(3); passes(); rivalPlays(); passes();
+    check(!rivalPlays() && state.run.theft === null, "a theft in round 3 does not come in round 1");
+    // A card you took from the pile and he steals is no longer one from the pile (the challenge What's Yours Is Mine)
+    thief(1); state.run.feats.round.taken = mine.split(" "); state.known[0] = [...state.hands[0]];
+    stealCard(1);
+    check(!state.known[0].includes(state.run.theft.took) && state.known[1].map(cardKey).includes(cardKey(state.run.theft.took)), "a stolen card no longer counts as yours from the pile");
+    // La Abuela, if she learned it: once at her table too
+    thief(1); state.run.table = 6; dealTable(); clearTimeout(state.timer);
+    check(currentRival().id === BOSS && rulesFor(1).theftsPerTable === 1 && state.run.theft === null, "La Abuela can learn to steal");
+    state.run.seed = seedFor(1, 6);
+    passes(); rivalPlays(); passes(); check(rivalPlays(), "...and does it once at her table");
+    passes(); check(!rivalPlays(), "...no more");
+    state.run = null;
+    table([], "mapache", mine, theirs, 3); state.currentPlayer = 1;
+    check(!theftDue(1), "without a run nobody steals");
+
     // Without its charm none of them does anything
     table([], "primo", mine, theirs, 0);
     was = JSON.stringify(snapshotGame());
@@ -1005,6 +1118,10 @@ function runTestsRun() {
     twelve.version = 12; delete twelve.run.mastered;
     check(restoreGame(twelve) && run().mastered.length === 0 && rivalAt(run(), 6).learned.every(({ from, rules }) => rules === RIVALS[from]), "in a version 12 run La Abuela keeps the usual rules");
     check(restoreGame(eleven) && run().strong.length === 0 && rivalAt(run(), 5).own === RIVALS[run().rivals[4]], "a version 11 run keeps the usual rules");
+    const fifteen = JSON.parse(save);                // (from before there was a rival who guards discards, and one who steals)
+    fifteen.version = 15; delete fifteen.guarded; delete fifteen.run.theft;
+    for (const rules of fifteen.seatRules) { delete rules.guardedDiscards; delete rules.theftsPerTable; }
+    check(restoreGame(fifteen) && run().theft === null && state.guarded.length === 2 && rulesFor(1).guardedDiscards === 0 && run().offer.join() === offer, "a version 15 run goes on as it was");
     restoreGame(JSON.parse(save));
 
     const taken = run().offer[1];
@@ -1028,9 +1145,9 @@ function runTestsRun() {
 
     // Who you meet: other people in every run, and always La Abuela at the end
     const drawn = Array.from({ length: 200 }, (_, seed) => drawRivals(seed));
-    check(Object.keys(RIVALS).length + 1 >= 15 && Object.keys(RIVALS).every(id => drawn.some(d => d.rivals.includes(id))), "at least 15 rivals, and each turns up");
-    const grouped = Object.values(RIVAL_GROUPS).flat();
-    check(grouped.length === Object.keys(RIVALS).length && Object.keys(RIVALS).every(id => grouped.includes(id)), "everybody is in one group");
+    check(Object.keys(RIVALS).length + 1 >= 15 && rivalIds().every(id => drawn.some(d => d.rivals.includes(id))), "at least 15 rivals, and each turns up");
+    const grouped = Object.values(RIVAL_GROUPS).flat(), newcomers = ["chihuahua", "mapache"];      // (these have no group yet, so nobody meets them)
+    check(new Set(grouped).size === grouped.length && Object.keys(RIVALS).every(id => grouped.includes(id) !== newcomers.includes(id)), "everybody is in one group");
     check(drawn.every(d => TABLES.slice(0, -1).every(({ group }, i) => RIVAL_GROUPS[group].includes(d.rivals[i]))), "the rivals get harder: each table has its group");
     const seenAt = i => new Set(drawn.map(d => d.rivals[i]));                        // everybody who ever sits at table i + 1
     check([0, 1].every(i => seenAt(i).size === RIVAL_GROUPS.gentle.length) && [3, 4].every(i => seenAt(i).size === RIVAL_GROUPS.tough.length),

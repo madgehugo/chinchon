@@ -42,7 +42,8 @@ function noteTaken(p, card) {
   if (state.run && p === 0) state.run.feats.round.taken.push(cardKey(card));
 }
 
-// Player p stole `card` from the rival (Sticky Fingers), so it no longer counts as one from the pile
+// Player p got `card` from the rival's hand (Sticky Fingers, or a rival who steals and leaves you one), so it no longer
+// counts as one from the pile
 function noteStolen(p, card) {
   if (!state.run || p !== 0) return;
   const { round } = state.run.feats;

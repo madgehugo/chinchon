@@ -460,6 +460,11 @@ the game also works from `file://`, where browsers block modules.
   `STRONGER` has the version of their rule that the tough ones play by at tables 4 and 5. `drawRivals(seed)` picks who turns up, from the group of each table, who is `strong`,
   and which two rules La Abuela has learned from them (`mastered`: those she has in the stronger version). All of it is kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.
   `runRecord.rivals` (`run_record.js`) counts the tables won and lost against each and how the last one ended: the gallery and the rivals' memory (`meeting` in `ui_run.js`) come from it.
+* **A rival who guards discards** (`guardedDiscards`, Gilbert the chihuahua). `playOn` notes his first discards of a round in `state.guarded`, and `guardOf(card, p)` in `game.js`
+  says who keeps player `p` from taking a card (null: nobody). Everything that takes a card from the discard pile, or thinks about it, asks that or `mayTakeTop(p)`:
+  your moves, the strategies in `ai.js`, the bot in `tools/runbot.js`.
+* **A rival who steals** (`theftsPerTable`, El Mapache). When and which card follows from the run's seed (`theftPlan` in `run.js`), so a reload changes neither, and
+  `state.run.theft` keeps what happened, so it happens once per table. `cpuTurn()` asks `theftDue(p)` before the rival draws; the pause to show it is `cpuPause("theft")`.
 * **Pairs and levels.** `PAIRS` in `run.js` holds the rule that two charms change together, and `LEVELS` the restriction that each level adds; `strictness(level)` adds them up.
   `runRules` puts your charms, their pairs and the level into your rules. `runRecord` knows which levels are open (`unlocked`) and which was chosen last (`level`).
 * **Portraits** (`portraits.js`). A rival is 24 rows of 24 letters, painted over a bust that everybody shares, with a face for each mood between the two. `portraitUrl(id, mood)` paints
@@ -583,6 +588,7 @@ node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # whole games: one A ag
 node tools/gamebench.js 1200 planner finish 40 2 --reshuffles 2 --layoff auto --jobs 8   # with the browser's default rules
 node tools/runbench.js 1500 --jobs 8            # runs of "Abuela Takes No Prisoners" played by a bot: share won per table and per run
 node tools/runbench.js 480 --rivals --jobs 8    # ...how often each rival is beaten at each table, on the same shuffles
+node tools/runbench.js 480 --rivals --usual --jobs 8   # ...with everybody's usual rule at every table: compare these to sort rivals into groups
 node tools/runbench.js 300 --charms --jobs 8    # ...and what each charm is worth, on the same shuffles with and without it
 node tools/runbench.js 160 --pairs --jobs 8     # ...what each pair of charms is worth
 node tools/runbench.js 1500 --level 3 --jobs 8  # ...and any of these at a stricter level (0 to 5)
@@ -593,7 +599,7 @@ node tools/bench.js 3200 finish smart 48 --reshuffles 2   # 48-card deck, at mos
 node tools/bench.js 6400 "hard:takeMargin=1.5" hard --players 2 --jobs 8   # a 1v1 table (default 4 players)
 npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
-npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs and the counting of their points, tutorial, offline, store app, online, feedback
+npm run test:browser              # title screen, drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs and the counting of their points, the rivals who guard and steal, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
 node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)

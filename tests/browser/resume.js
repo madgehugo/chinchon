@@ -104,7 +104,7 @@ const { makeChecker, noCpuClose, openTable, newGameFromTitle, reloadTable } = re
   // One that looks right but is damaged inside: every list of it in turn replaced by nothing
   const accepted = await page.evaluate(() => {
     const good = snapshotGame(), lists = Object.keys(good).filter(key => Array.isArray(good[key])
-      && !['charmsUsed', 'outRound', 'pots'].includes(key));       // (missing in older saves, so upgradeSave fills these in)
+      && !['charmsUsed', 'outRound', 'pots', 'guarded'].includes(key));       // (missing in older saves, so upgradeSave fills these in)
     const bad = [...lists.map(key => ({ ...good, [key]: null })), { ...good, known: [null, null] }, { ...good, run: { table: 'x' } },
                  { ...good, version: 9, redrawsUsed: undefined, charmsUsed: undefined, numPlayers: -1 }];
     return [checkedSave(good) ? '' : 'the good one was refused', ...bad.map((save, i) => checkedSave(save) ? `damage ${i} (${lists[i]})` : '')].filter(Boolean).join('; ');

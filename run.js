@@ -115,6 +115,8 @@ const RIVALS = {
   lotera:      { freeClosePoints: 7 },          // the lottery seller: 7 is the lucky number
   maestro:     { chinchonLength: 6 },           // the teacher rounds up: six in a row will do
   abuelo:      { maxRoundPoints: 20 },          // the grandfather has seen worse: no round costs more than this
+  chihuahua:   { guardedDiscards: 2 },          // the little dog guards his first discards of a round
+  mapache:     { theftsPerTable: 1 },           // the raccoon steals a card of yours, once (section 5)
 };
 
 // How hard their rules make them to beat, measured with `tools/runbench.js 480 --rivals` ("Balance" in ROGUELIKE.md).
@@ -125,6 +127,8 @@ const RIVAL_GROUPS = {
   tough:    ["farmaceutica", "lotera", "peluquero", "abuelo", "camarero", "alcaldesa"],
 };
 const groupOf = id => Object.values(RIVAL_GROUPS).find(ids => ids.includes(id));      // (the ids of the whole group)
+// Everybody you can meet before La Abuela
+const rivalIds = () => Object.keys(RIVALS).filter(groupOf);
 
 // By the last tables you have a few charms, so the tough rivals play by more of the same there: this takes the
 // place of their entry in RIVALS. La Abuela learns what she saw at the table, so from them the stronger version. (Others,
@@ -198,6 +202,7 @@ function runRules(charms, theirRules, level = 0) {
      grudges  how many grudges you hold (section 3 below), or null if this run is played without them
      rerolls  how many you have spent
      feats    what counts towards the challenges (challenges.js)
+     theft    null, or what a thief among the rivals took from you at this table (section 5)
 
      newRun -> "rival" -> startTable -> "playing" -> endGame (game.js) calls finishTable
                   ^                                       |            |            |
@@ -249,7 +254,7 @@ function drawRivals(seed, level = 0) {
 // (`{ pool = ..., grudge = ... } = {}` are named arguments with defaults, as in Python.)
 const makeRun = (id, seed, level, { pool = charmIds(), grudge = false, grudgeOpen = grudge } = {}) => ({
   id, seed, level, ...drawRivals(seed, level), table: 1, phase: "rival", charms: [], confiscated: null, offer: null, helped: false,
-  pool: [...pool], grudgeOpen, grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats() });
+  pool: [...pool], grudgeOpen, grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats(), theft: null });
 
 // Start a new run, at the first table. Whatever was in `state` is replaced, so save it first.
 // `seed` is only given by the tools and tests, to get the same rivals and offers again.
@@ -265,6 +270,7 @@ function newRun(seed = Math.floor(Math.random() * 2 ** 32), level = 0, options =
 // starts moving behind the rival's introduction.
 function dealTable() {
   state.run.feats.table = noTableFeats();
+  state.run.theft = null;
   setDeckSize(40);
   state.rules = { ...DEFAULT_RULES };
   state.seatRules = runRules(charmsInPlay(state.run), currentRival().rules, state.run.level);
@@ -331,13 +337,14 @@ const FIRST_CHARMS = charmIds().filter(id => id !== "pot");
 // same two, and there were no levels. Before version 12 nobody had a stronger rule, and before version 13 La Abuela
 // never learned one. Before version 15 every run could offer all the charms there were, nobody held a grudge, and
 // nothing counted towards a challenge. A run saved then goes on like that, but from now on its challenges count.
+// Before version 16 no rival was a thief.
 // (upgradeSave in game.js; null when there is no run)
 // (`total`: yours at the table in the save. The highest so far cannot be told any more, but it was at least this.)
 const upgradeRun = (run, total) => run && { ...run,
   rivals: run.rivals ?? ["primo", "vecina", "camarero", "cura", "alcaldesa", BOSS],
   strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"], mastered: run.mastered ?? [],
   level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null,
-  pool: run.pool ?? FIRST_CHARMS, grudgeOpen: run.grudgeOpen ?? false, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, feats: run.feats ?? { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
+  pool: run.pool ?? FIRST_CHARMS, grudgeOpen: run.grudgeOpen ?? false, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, theft: run.theft ?? null, feats: run.feats ?? { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
 function isValidRun(run) {
@@ -357,7 +364,7 @@ function isValidRun(run) {
          (run.phase === "charm" ? known(run.offer, CHARMS) && run.offer.length > 0 && run.offer.every(id => charmsLeft(run).includes(id)) : run.offer === null) &&
          typeof run.grudgeOpen === "boolean" && (run.grudgeOpen || run.grudges === null) &&
          (run.grudges === null || Number.isInteger(run.grudges) && run.grudges >= 0 && run.grudges <= MOST_GRUDGES) &&
-         Number.isInteger(run.rerolls) && run.rerolls >= 0 && areValidFeats(run.feats);
+         Number.isInteger(run.rerolls) && run.rerolls >= 0 && areValidFeats(run.feats) && isValidTheft(run.theft);
 }
 
 // Where a rule of player p comes from, when it is not the usual one, so that the results of a round can
@@ -440,6 +447,23 @@ const drawing = () => state.phase === "draw";
 const onFirstTurn = () => drawing() && state.turns < activePlayers().length;
 // The discards that Rummage can reach, the top one last
 const diggableCards = () => state.discardPile.slice(-DIG_DEPTH);
+// Those that player p may take with it: not the top one, and none that is guarded (guardOf in game.js)
+const cardsToDig = p => diggableCards().slice(0, -1).filter(card => guardOf(card, p) === null);
+
+// Player p swaps their card at position `index` for the one at position `at` in the hand of `victim`. Each goes to the
+// end of the other hand, and both players know where it is now. Returns { took, left }: the two cards, as p sees it.
+function tradeCards(p, index, victim, at) {
+  const handOver = (from, position, to) => {
+    const [card] = state.hands[from].splice(position, 1);
+    noteStolen(to, card);                                        // (challenges.js)
+    state.known[from] = state.known[from].filter(c => c !== card);
+    state.hands[to].push(card);
+    state.known[to].push(card);
+    return card;
+  };
+  const took = handOver(victim, at, p);                          // (it goes to the end of p's hand, so `index` still holds)
+  return { took, left: handOver(p, index, victim) };
+}
 
 const CHARM_MOVES = {
   // Second Look: put the deck card you just drew at the bottom of the pile and draw again. (Not when the
@@ -470,7 +494,7 @@ const CHARM_MOVES = {
   // The Switcheroo: give one of your cards for the top discard, and then play your turn as usual
   swap: {
     rule: "swaps",
-    ready: () => drawing() && state.discardPile.length > 0,
+    ready: p => drawing() && mayTakeTop(p),
     play(p, key) {
       const index = indexOfKey(p, key);
       if (index < 0) return false;
@@ -480,14 +504,15 @@ const CHARM_MOVES = {
     },
   },
 
-  // Rummage: take a discard from under the top one. (The top one itself is an ordinary draw.)
+  // Rummage: take a discard from under the top one. (The top one itself is an ordinary draw.) Not one that the rival guards.
   dig: {
     rule: "digs",
-    ready: () => drawing() && state.discardPile.length > 1,
+    ready: p => drawing() && cardsToDig(p).length > 0,
     play(p, key) {
-      const card = diggableCards().slice(0, -1).find(c => cardKey(c) === key);
+      const card = cardsToDig(p).find(c => cardKey(c) === key);
       if (!card) return false;
       state.discardPile.splice(state.discardPile.indexOf(card), 1);
+      stopGuarding(card);
       state.hands[p].push(card);
       state.known[p].push(card);                                 // everyone saw you take it
       noteTaken(p, card);                                        // (challenges.js)
@@ -504,16 +529,7 @@ const CHARM_MOVES = {
     play(p, key) {
       const index = indexOfKey(p, key), victim = nextActivePlayer(p);
       if (index < 0) return false;
-      // Move the card at position `at` from one hand to the other. Both players know where it is now.
-      const handOver = (from, at, to) => {
-        const [card] = state.hands[from].splice(at, 1);
-        noteStolen(to, card);                                      // (challenges.js)
-        state.known[from] = state.known[from].filter(c => c !== card);
-        state.hands[to].push(card);
-        state.known[to].push(card);
-      };
-      handOver(victim, Math.floor(decisionRandom() * state.hands[victim].length), p);     // (it goes to the end of your hand)
-      handOver(p, index, victim);
+      tradeCards(p, index, victim, Math.floor(decisionRandom() * state.hands[victim].length));
       return [];
     },
   },
@@ -569,4 +585,50 @@ function playCharm(p, name, key) {
   forgetMoves();                                // you may have seen another card, so Undo never goes back past this
   render();
   if (status.length) setStatus(...status);
+}
+
+/* ---------------------------------------------------------
+   5. A THIEF AMONG THE RIVALS
+   ---------------------------------------------------------
+   El Mapache (and whoever has learned it from him: the rule theftsPerTable) does once per table what Sticky Fingers lets
+   you do: he swaps one of his cards for a random one of yours. It is no move of yours, so it is not one of the
+   ACTIONS: cpuTurn (game.js) asks before he draws, and so do the benchmarks (tools/runbot.js).
+
+   He does it in round 1, 2 or 3, at the start of the second turn that he plays in it. If the round is over before that, he
+   does it in the next one. In which round, and which of your cards it will be, follows from the run's seed: nobody is told,
+   and closing the game and coming back changes neither. state.run.theft says that it has happened, so there is never a second one:
+     { round, turn   when it was: state.round and state.turns
+       took, left }  the card he took from you, and the one he left you
+   --------------------------------------------------------- */
+const THEFT_ROUNDS = 3;                         // he steals in one of the first so many rounds
+
+// What he has in mind for this table: { round, luck }. `luck`, from 0 to 1, says which of your cards it will be.
+// (The offers of charms use the numbers just above the seed, hence the 1000.)
+function theftPlan(run) {
+  const rng = makeSeededRandom(run.seed + 1000 * run.table);
+  return { round: 1 + Math.floor(rng() * THEFT_ROUNDS), luck: rng() };
+}
+
+// Is this the moment for player p to steal? (Asked at the start of their turn. rivalTurns is in challenges.js:
+// it leaves out the turns they slept through.)
+function theftDue(p) {
+  const { run } = state;
+  return Boolean(run) && rulesFor(p).theftsPerTable > 0 && run.theft === null && drawing() &&
+         state.round >= theftPlan(run).round && rivalTurns() >= 1;
+}
+
+// Player p steals: the card they miss least for one of the next player's. Returns { took, left }.
+function stealCard(p) {
+  const { run } = state, victim = nextActivePlayer(p), hand = state.hands[victim];
+  // (from your cards in a fixed order, so that it makes no difference how you have arranged them)
+  const inOrder = hand.map(cardKey).sort(), key = inOrder[Math.floor(theftPlan(run).luck * inOrder.length)];
+  const cards = tradeCards(p, bestAfterDiscard(state.hands[p], rulesFor(p)).index, victim, indexOfKey(victim, key));
+  run.theft = { round: state.round, turn: state.turns, ...cards };
+  return cards;
+}
+
+// Is this the `theft` of a run that this version can go on with? (isValidRun)
+function isValidTheft(theft) {
+  const isCard = card => SUITS.includes(card?.suit) && VALUES_40.includes(card.value);
+  return theft === null || Boolean(theft) && Number.isInteger(theft.round) && Number.isInteger(theft.turn) && isCard(theft.took) && isCard(theft.left);
 }
