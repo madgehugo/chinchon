@@ -187,6 +187,24 @@ cd server && npm test                        # online server: whole games, hidde
 * If you change the HTML ids that the browser tests use (`#close-btn`, `#results`, `#res-next`, `#lang`, ...), update them too.
 * Check the page at about 390px in both languages (`node tests/browser/language.js <dir>` saves screenshots).
 
+## Adversarial review
+
+A new agent that has not seen the work looks for what breaks in it, and tries it out. There are two moments for it:
+
+* **While building:** as soon as a high-risk part is built and its tests pass, before anything is built on top of it. This review covers that part only.
+* **Before the final push or merge to `main`** (which deploys at once): a complete review of everything that goes out, high risk or not, also the screens, texts,
+  tests and docs, and how the parts work together. It takes place when the work is finished and all tests pass, also if parts of it were reviewed before.
+  Its depth follows the change: for a small one with nothing high-risk in it, the agent only reads the diff and checks what looks suspicious. A large
+  change, or any with a high-risk part, gets the full treatment, with cases tried out.
+
+**High risk:** saves and `upgradeSave` / `upgradeRun`; the records, achievements and `challengesDone` (what is counted, unlocked or reset, two tabs,
+`?unlocks=`); rules, scoring and the end of a round, table or game; `ACTIONS`, Undo and grudges; the server, `viewFor` and hidden cards; `sw.js` and updates of the installed app.
+Other parts (screens, styles, texts, docs, tools) get the browser tests and a look at the page while building, and wait for the complete review.
+
+**How:** one agent each time. Tell it what to review, what that is meant to do and to read this file, but not what you think of the result. It changes nothing in the
+repo, and says for each finding whether it reproduced it. Check its findings yourself, fix the real ones, and give the fixes a test. A second round only if the first found
+a real bug in a high-risk part. Tell the owner what the complete review found before asking to push: it does not replace their OK.
+
 ## Conventions
 
 * Constants in UPPER_CASE near the top of a file; one-line comment on what each is.
@@ -196,7 +214,7 @@ cd server && npm test                        # online server: whole games, hidde
 
 ## Deploying
 
-GitHub Pages serves `main` at the repo root. Push to `main`; nothing else to do. The online server runs on Render
+GitHub Pages serves `main` at the repo root. Push to `main` (after the complete review, see "Adversarial review"); nothing else to do. The online server runs on Render
 (`wss://chinchon.onrender.com`, `SERVER_URL` in `net.js`) and redeploys on every push to `main`, which ends online
 games in progress (README "Online play"). `chinchon-single.html` is a
 build product and is git-ignored.
