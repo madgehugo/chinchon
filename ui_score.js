@@ -20,8 +20,9 @@
 
 "use strict";
 
-const STEP_MS = { normal: 350, fast: 150 };       // the time from one step to the next, by the Speed setting...
-const COUNT_MOST_MS = { normal: 2800, fast: 1200 };   // ...but a long list goes faster, so that it takes no longer than this
+// The time from one step to the next, by the Speed setting. Not less than a step takes to fade in (step-show in style.css, 220 ms)...
+const STEP_MS = { normal: 350, fast: 240 };
+const COUNT_MOST_MS = { normal: 2800, fast: 1920 };   // ...but a long list goes faster, so that it takes no longer than this
 
 // Which steps are on show. Like the animations this belongs to the screen, so it is not in `state`.
 //   round   the round that was counted last, or is being counted (roundKey)

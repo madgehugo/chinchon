@@ -266,7 +266,7 @@ const YOU = 4, RIVAL = 4;          // how many steps that makes: cards, Dance Fl
     setTimeout = real;
     return waits.join();
   });
-  check(waits === '150,350', `Fast counts faster (${waits})`);
+  check(waits === '240,350', `Fast counts faster (${waits})`);
   await speeds.evaluate(() => finishCounting());
   await speeds.evaluate(() => { state.showResults = false; render(); });
   await speeds.click('#settings-btn');
