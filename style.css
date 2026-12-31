@@ -1090,7 +1090,11 @@ textarea:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
 
 /* ---------- Sheets: panels that slide in from the right (from the bottom on a phone) ----------
    .sheet is added to an .overlay (see "Panels over the page" below for .overlay and .panel). */
-.overlay.sheet { justify-content: flex-end; align-items: stretch; padding: 12px; }
+.overlay.sheet {
+  justify-content: flex-end; align-items: stretch;
+  padding: max(12px, env(safe-area-inset-top, 0px))    max(12px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+}
 .sheet .panel {
   width: min(400px, 100%);
   max-height: none;
@@ -1273,6 +1277,19 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 #online-error, #feedback-error { margin: 12px 0 0; padding: 8px 12px; font-size: var(--fs-sm);
   background: var(--bad-soft); border-left: 3px solid var(--bad); border-radius: var(--r-sm); }
 
+/* The Scores sheet is long: its title, the close button and the tabs stay in view while the rest scrolls under
+   them (sticky). The margins take the strip out to the edges of the panel, over its padding. */
+#scores-top {
+  position: sticky; top: -16px; z-index: 1;            /* -16px: up over the panel's top padding */
+  margin: -16px -18px 0; padding: 16px 18px 10px;
+  background: var(--panel);                            /* solid, as under .panel-buttons */
+}
+#scores-top .sheet-head { margin: 0; }
+/* On the title screen: one tab for each mode, as wide as the sheet. They look like a setting's buttons */
+#records-tabs { display: flex; margin: 10px 0 0; }
+#records-tabs button { flex: 1 1 auto; }
+body.off-table :is(#record, #run-record) { margin-top: 0; border-top: 0; }     /* (nothing stands above it there but the tabs) */
+
 /* The scoreboard, inside the Scores sheet */
 /* The scoreboard and "Your record" under it share the table look */
 #scoreboard, :is(#record, #run-record) { font-size: var(--fs-sm); }
@@ -1288,7 +1305,9 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 :is(#record-body, #run-record-body) table { color: var(--text); }
 :is(#record-reset, #run-record-reset) { margin-top: 12px; }
 /* The gallery of the rivals of a run: a dark shape for whom you have not beaten yet */
-#run-record #gallery-title { margin-top: 18px; }
+#gallery-box { margin-top: 12px; padding: 10px 12px; background: var(--glass-soft); border-radius: var(--r-md); }
+#gallery-box summary { cursor: pointer; }
+#gallery-box h3 { display: inline; }                     /* (on the same line as the little triangle) */
 #gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px 6px; margin: 10px 0 0; padding: 0; list-style: none; }
 #gallery li { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.2; }
 #gallery .portrait { width: 60px; height: 60px; margin-bottom: 5px; }
@@ -1310,23 +1329,23 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 /* As many columns as fit, each at least 230px wide (one on a phone) */
 :is(#ach-list, #run-ach-list, #challenge-list) { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px;
             grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
-/* One achievement: the icon on the left; the name, what to do and the date (or progress) beside it */
+/* One achievement: the icon on the left, the name with the date (or progress) at the end of its line, and what to do under it */
 :is(#ach-list, #run-ach-list, #challenge-list) li {
-  display: grid; grid-template-columns: 34px 1fr; column-gap: 10px;
-  padding: 9px 12px;
+  display: grid; grid-template-columns: 28px 1fr auto; column-gap: 10px; align-content: center;
+  padding: 7px 12px; line-height: 1.3;
   background: var(--gold-soft);
   border: 1px solid var(--gold-line);
   border-radius: var(--r-md);
 }
 :is(#ach-list, #run-ach-list, #challenge-list) li.locked { background: var(--glass-soft); border-color: var(--glass-line); }
 :is(#ach-list, #run-ach-list, #challenge-list) li.locked .ach-icon { filter: grayscale(1); opacity: .45; }
-.ach-icon { grid-row: 1 / span 3; align-self: center; font-size: 26px; line-height: 1; text-align: center; }
-#challenge-list .ach-icon { grid-row: 1 / span 4; }      /* (a challenge has a line more: its reward) */
+.ach-icon { grid-row: 1 / span 2; align-self: center; font-size: 22px; line-height: 1; text-align: center; }
+#challenge-list .ach-icon { grid-row: 1 / span 3; }      /* (a challenge has a line more: its reward) */
 #run-challenges > p { margin: 8px 0 0; color: var(--text-dim); }
-.ach-reward { margin: 3px 0; }
+.ach-reward { grid-column: 2 / -1; margin-top: 2px; }         /* (-1: up to the last column) */
 .ach-name { font-weight: 700; }
-.ach-desc { color: var(--text-dim); }
-.ach-state { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.ach-desc { grid-column: 2 / -1; color: var(--text-dim); }
+.ach-state { grid-area: 1 / 3; align-self: center; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 :is(#ach-list, #run-ach-list, #challenge-list) li:not(.locked) .ach-state { color: var(--gold); }
 .unlocked {
   margin: 8px 2px; padding: 8px 12px;
@@ -1371,7 +1390,10 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  /* 10px around the panel, and more where the installed app lies under the phone's status bar, notch or
+     home bar (see body): .overlay covers the whole screen, so the padding of the page does not help here */
+  padding: max(10px, env(safe-area-inset-top, 0px))    max(10px, env(safe-area-inset-right, 0px))
+           max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
   background: rgba(3, 10, 6, .6);
   backdrop-filter: blur(3px);        /* blurs the table behind the panel */
   animation: fade-in .18s ease-out;
@@ -1380,7 +1402,7 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
    (@supports checks whether the browser understands a property) */
 .panel {
   width: min(760px, 100%);
-  max-height: 94vh;
+  max-height: min(94vh, 100%);       /* (100%: what the padding of .overlay leaves) */
   overflow-y: auto;
   padding: 16px 18px 12px;
   background: var(--panel);
@@ -1394,6 +1416,10 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
 }
 @keyframes fade-in  { from { opacity: 0; } }
 @keyframes panel-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+/* The results move while the points are counted (ui_score.js), and a phone would have to blur what is behind them
+   again for every picture. So this panel is solid. */
+#results { backdrop-filter: none; }
+#results .panel { background: var(--panel); backdrop-filter: none; }
 .panel h2 { margin: 0 0 12px; font-family: var(--font-serif); font-size: 1.3rem; font-weight: 700; }
 
 .res-row {
@@ -1412,7 +1438,10 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
 .res-steps li { display: flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: var(--r-pill); color: var(--text-dim); }
 .res-steps .acts { color: var(--gold); font-weight: 600; }
 .res-steps .to-come, .res-total.to-come { visibility: hidden; }     /* it has its place already, so that nothing moves */
-.res-steps .now { background: var(--gold-soft); outline: 1px solid var(--gold-line); }
+/* Each step fades in, and its light fades out while the next one comes (the transition), so that the count flows */
+.res-steps li { outline: 1px solid transparent; transition: background-color .3s, outline-color .3s; }
+.res-steps .now { background-color: var(--gold-soft); outline-color: var(--gold-line); animation: step-show .22s ease-out; }
+@keyframes step-show { from { opacity: 0; transform: translateY(5px); } }
 .res-steps .now .step-icon { animation: step-in .3s var(--ease); }
 @keyframes step-in { from { transform: scale(1.8); } }
 .step-icon { flex: none; width: 22px; text-align: center; }
@@ -1560,7 +1589,7 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
   transform: translateX(-50%);
   width: min(600px, calc(100% - 24px));
 }
-body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px); }
+body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 10px + max(10px, env(safe-area-inset-bottom, 0px))); }
 /* A move the tutorial does not want: the coach gives a little shake */
 #coach.nudge { animation: coach-nudge .4s ease-in-out; }
 @keyframes coach-nudge {
@@ -1673,8 +1702,8 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   .tools { gap: 4px; }
   .tools button.icon { min-width: 40px; min-height: 40px; padding: 6px; }
   /* bottom sheet: full width, rounded only at the top, rising from the bottom edge */
-  .overlay.sheet { align-items: flex-end; padding: 0; }
-  .sheet .panel { width: 100%; max-height: 88vh; border-radius: var(--r-lg) var(--r-lg) 0 0; animation-name: sheet-in-up; }
+  .overlay.sheet { align-items: flex-end; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  .sheet .panel { width: 100%; max-height: min(88vh, 100%); border-radius: var(--r-lg) var(--r-lg) 0 0; animation-name: sheet-in-up; }
   @keyframes sheet-in-up { from { transform: translateY(40px); opacity: 0; } }
   #table {
     grid-template-columns: 58px 1fr 58px;
@@ -1720,6 +1749,8 @@ body.coach-floating .overlay { padding-bottom: calc(var(--coach-h, 160px) + 20px
   /* The status column repeats what the seat labels and the greyed-out rows already show */
   #scoreboard .col-status { display: none; }
   .panel { padding: 12px 12px 8px; }
+  .sheet .panel { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }      /* (its end stays clear of the home bar) */
+  #scores-top { top: -12px; margin: -12px -12px 0; padding: 12px 12px 8px; }
   .panel-buttons { bottom: -8px; margin: 0 -12px -8px; padding: 10px 12px; }
 }
 

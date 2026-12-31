@@ -243,7 +243,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
 
 * **English and Spanish**, with a language choice in the Settings sheet. The first visit follows the browser's language (Spanish if it starts with `es`, else English); after that the choice is remembered in `localStorage`. All text lives in `i18n.js`.
 * **The title screen** is where the game opens: Continue (when a game is unfinished), New game, Play with friends, Records and
-  achievements, Settings and Help. New game asks which of the two modes; Classic has its settings in one line ("1 CPU · Medium · 40 cards") that Change
+  achievements (a tab for each mode), Settings and Help. New game asks which of the two modes; Classic has its settings in one line ("1 CPU · Medium · 40 cards") that Change
   unfolds; it says so if it would replace an unfinished game. Nothing is dealt or played behind this screen. **Title screen** in
   the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
   after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.

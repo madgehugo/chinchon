@@ -339,14 +339,15 @@ const FIRST_CHARMS = charmIds().filter(id => id !== "pot");
 // same two, and there were no levels. Before version 12 nobody had a stronger rule, and before version 13 La Abuela
 // never learned one. Before version 15 every run could offer all the charms there were, nobody held a grudge, and
 // nothing counted towards a challenge. A run saved then goes on like that, but from now on its challenges count.
-// Before version 16 no rival was a thief.
+// Before version 16 no rival was a thief. Before version 17 your closes with a group of four were not counted.
 // (upgradeSave in game.js; null when there is no run)
 // (`total`: yours at the table in the save. The highest so far cannot be told any more, but it was at least this.)
 const upgradeRun = (run, total) => run && { ...run,
   rivals: run.rivals ?? ["primo", "vecina", "camarero", "cura", "alcaldesa", BOSS],
   strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"], mastered: run.mastered ?? [],
   level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null,
-  pool: run.pool ?? FIRST_CHARMS, grudgeOpen: run.grudgeOpen ?? false, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, theft: run.theft ?? null, feats: run.feats ?? { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
+  pool: run.pool ?? FIRST_CHARMS, grudgeOpen: run.grudgeOpen ?? false, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, theft: run.theft ?? null,
+  feats: run.feats ? { ...run.feats, table: { ...run.feats.table, fours: run.feats.table?.fours ?? 0 } } : { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
 function isValidRun(run) {

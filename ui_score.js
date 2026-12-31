@@ -12,6 +12,7 @@
    While the counting goes on, nothing gives away how it ends: the new totals, the rival's face, the banner
    of a table that is over, its sound, and the achievements all wait for it (countingPoints). A tap ends it
    at once, and so do Enter and putting the results away. With reduced motion the finished list is there at once.
+   What only comes at the end (the banner of a table that is over, say) opens slowly, so that the panel does not jump.
 
    Classic and online games never come here: they have no steps.
    Loads after effects.js, whose REDUCED_MOTION it uses.
@@ -93,8 +94,23 @@ function finishCounting() {
   settleCount();
   scoreCount.endedAt = performance.now();
   if (state.gameOver && state.winner === 0) playSound("win");                // (effects.js left it to us)
+  const late = LATE_PARTS.map(id => document.getElementById(id)).filter(el => el.hidden);
   render();
+  late.filter(el => !el.hidden).forEach(openSlowly);
   if (state.gameOver) document.querySelector("#results .panel").scrollTop = 0;       // (the banner is at the top)
+}
+
+// The parts of the results that wait for the end of the counting. They stand above the points, so each would push
+// them down in one go.
+const LATE_PARTS = ["results-banner", "results-achievements", "results-challenges"];
+const OPEN_MS = 280;                              // how long they take to open (less than JUST_COUNTED_MS, so that no tap leaves the table meanwhile)
+
+// Let an element that has just appeared grow from nothing to its height. (animate: see the top of effects.js. The
+// last keyframe is left out: the browser then goes to what the style sheet says. Not so for the height, which
+// must be a number, because "auto" cannot be animated.)
+function openSlowly(el) {
+  const height = `${el.offsetHeight}px`, nothing = { height: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0, opacity: 0 };
+  el.animate([{ ...nothing, overflow: "hidden" }, { height, overflow: "hidden" }], { duration: OPEN_MS, easing: "ease-out" });
 }
 
 // A tap anywhere on the results ends the counting. On one of the buttons it does what the button says too:
@@ -124,7 +140,12 @@ function showSteps() {
   const rows = document.querySelectorAll("#results-body .res-row");
   state.roundDetail.filter(Boolean).forEach((d, i) => {
     const points = pointsSoFar(d), box = rows[i].querySelector(".res-pts");
-    box.textContent = points === null ? "\u00a0" : pointsText(points);      // (\u00a0, a space, keeps the row as high as it will be)
+    const text = points === null ? "\u00a0" : pointsText(points);           // (\u00a0, a space, keeps the row as high as it will be)
+    // A new number swells for a moment, so that it does not just change under your eyes. (Not when the panel was drawn anew: then
+    // the box still holds the points of the whole round.)
+    if (points !== null && text !== box.textContent && box.dataset.counting) box.animate([{ transform: "scale(1.25)" }, { transform: "none" }], { duration: 220, easing: "ease-out" });
+    box.dataset.counting = "yes";
+    box.textContent = text;
     box.classList.toggle("good", points < 0);
   });
 }

@@ -9,6 +9,25 @@ const { OUT, makeChecker, cpu1Closes, openTable } = require('./helpers');
   page.on('pageerror', e => errors.push(e.message));
   await openTable(page);
   await page.evaluate(() => newGame(3));   // a full table, as these checks expect (the page starts with 1 CPU)
+  // --- 0: on a phone with a notch no panel lies under the status bar or the home bar (62 and 34px, as on an iPhone) ---
+  {
+    const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true });
+    const phone = await context.newPage(), devtools = await context.newCDPSession(phone);
+    phone.on('pageerror', e => errors.push(e.message));
+    await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom: 34, left: 0, right: 0 } });
+    await openTable(phone);
+    const place = id => phone.evaluate(id => { const r = document.querySelector(`#${id} .panel`).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; }, id);
+    await phone.evaluate(() => { state.showHelp = true; render(); document.querySelectorAll('#help details').forEach(d => { d.open = true; }); });
+    const help = await place('help');
+    check(help.top >= 62 && help.bottom <= 840 && help.height > 700, '0 a long panel (the help) fills the screen between the two bars');
+    await phone.evaluate(() => { state.showHelp = false; newGame(3); });
+    await cpu1Closes(phone);
+    await phone.evaluate(() => { state.gameOver = true; state.winner = 0; render(); });
+    const results = await place('results');
+    check(results.top >= 62 && results.bottom <= 840, '0 ...and so do the results at the end of a game');
+    await context.close();
+  }
+
   const vis = (id) => page.locator(id).isVisible();
   const read = (fn) => page.evaluate(fn);
 

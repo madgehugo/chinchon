@@ -601,14 +601,19 @@
 <!-- Scores: the scoreboard table, in a sheet opened by the scores button in the top bar -->
 <div id="scores" class="overlay sheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="scores-title">
-    <div class="sheet-head">
-      <h2 id="scores-title">Scores</h2>
-      <button id="scores-close" class="secondary icon" data-i18n-aria="btn.closeHelp" data-i18n-title="btn.closeHelp" aria-label="Close" title="Close"><svg class="ui-icon" aria-hidden="true"><use href="#ico-close"/></svg></button>
+    <div id="scores-top">
+      <div class="sheet-head">
+        <h2 id="scores-title">Scores</h2>
+        <button id="scores-close" class="secondary icon" data-i18n-aria="btn.closeHelp" data-i18n-title="btn.closeHelp" aria-label="Close" title="Close"><svg class="ui-icon" aria-hidden="true"><use href="#ico-close"/></svg></button>
+      </div>
+      <!-- On the title screen: the records of which mode? (renderRunRecords in ui_run.js) -->
+      <div id="records-tabs" class="segments" role="group" data-i18n-aria="home.records" hidden>
+        <button type="button" data-mode="classic" data-i18n="mode.classic">Classic</button>
+        <button type="button" data-mode="run" data-i18n="mode.run">Abuela Takes No Prisoners</button>
+      </div>
     </div>
     <div id="scoreboard"></div>
     <!-- Your record over many games on this device, by CPU level (renderRecord in ui.js) -->
-    <!-- (the mode headings only show when both modes do: on the title screen; see ui_run.js) -->
-    <h3 id="records-classic" class="records-mode" data-i18n="mode.classic" hidden>Classic</h3>
     <section id="record" aria-labelledby="record-title">
       <h3 id="record-title" data-i18n="stats.title">Your record</h3>
       <p id="record-uncounted" data-i18n="stats.uncounted" hidden></p>
@@ -633,13 +638,14 @@
     </section>
     <!-- The same two for "Abuela Takes No Prisoners" (renderRunRecords in ui_run.js) -->
     <div id="run-records" hidden>
-      <h3 class="records-mode" data-i18n="mode.run">Abuela Takes No Prisoners</h3>
       <section id="run-record" aria-labelledby="run-record-title">
         <h3 id="run-record-title" data-i18n="stats.title">Your record</h3>
         <div id="run-record-body"></div>
-        <!-- The rivals you have beaten -->
-        <h3 id="gallery-title"></h3>
-        <ul id="gallery" aria-labelledby="gallery-title"></ul>
+        <!-- The rivals you have beaten: many faces, so they are folded up until you tap the line -->
+        <details id="gallery-box">
+          <summary><h3 id="gallery-title"></h3></summary>
+          <ul id="gallery" aria-labelledby="gallery-title"></ul>
+        </details>
         <div id="run-record-confirm" hidden>
           <span data-i18n="stats.resetAsk">Clear your record on this device?</span>
           <button id="run-record-yes" data-i18n="stats.resetYes">Clear</button>

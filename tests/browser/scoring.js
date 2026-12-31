@@ -87,6 +87,21 @@ const YOU = 4, RIVAL = 4;          // how many steps that makes: cards, Dance Fl
   await page.mouse.up();
   check(!(await page.evaluate(() => countingPoints())), 'a click ends the counting, also if a step comes while the button is down');
 
+  // ---- The end of a table: the banner opens little by little, and does not push the points down in one go ----
+  await page.evaluate(closeWithCharms);
+  const opening = await page.evaluate(() => {
+    state.round = 5; state.totals = [-60, 95]; state.phase = 'draw'; endRoundStalemate();
+    finishCounting();
+    const banner = document.getElementById('results-banner'), [move] = banner.getAnimations();
+    if (!move) return null;
+    move.pause();
+    const at = ms => { move.currentTime = ms; return banner.offsetHeight; };
+    const heights = [at(0), at(OPEN_MS / 2)];
+    move.finish();
+    return [...heights, banner.offsetHeight];
+  });
+  check(opening && opening[0] <= 2 && opening[1] > 20 && opening[2] > opening[1] + 5, `the banner of a table that is over grows to its height (${opening})`);
+
   // ---- Scrolling yourself, on a small screen ----
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(closeWithCharms);

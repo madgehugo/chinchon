@@ -25,8 +25,11 @@
 const LOW_CLOSE = 3;                  // "a close with few loose points" has at most this many (Tip Jar)
 const BIG_ROUND = 20;                 // a round that costs you this much hurts: it also earns a grudge (run.js)
 
+const NAP_POINTS = 40;                // a rival who scores this much when you close early was caught napping (Siesta)
+
 const noTableFeats = () => ({
   clean: 0,                           // how often you closed with no loose cards
+  fours: 0,                           // how often you closed with a group of four
   low: 0,                             // how often you closed with LOW_CLOSE loose points or fewer
   worst: 0,                           // the most points that a round has cost you
   highest: 0,                         // the highest that your total has been after a round
@@ -63,20 +66,20 @@ function notePassedUp(options) {
      count, goal:  done once count(x) reaches the goal
      when:         a function that says whether it is done
    Both get `x`, the news of the round that has just ended (roundNews below).
-   A Chinchón is a close like any other here.
+   A Chinchón is a close like any other here, except for Siesta: the rival scores nothing then.
    --------------------------------------------------------- */
 const CHALLENGES = {
   pot:            { when: x => x.closed && x.round.passed !== null && x.fewest < x.round.passed },    // wait, and do better than any close you passed up
   grudge:         { when: x => x.tableWon && x.table.worst >= BIG_ROUND },                           // win a table in spite of a terrible round
   lightFigures:   { when: x => x.closed && x.hand.filter(card => card.value >= 10).length >= 6 },
   cleanSweep:     { count: x => x.table.clean, goal: 2 },
-  handsOff:       { when: x => x.closed && x.hasMeld("group", 4) },
+  handsOff:       { count: x => x.table.fours, goal: 2 },
   littleChinchon: { when: x => x.closed && x.hasMeld("run", 5) },
   roundTrip:      { when: x => x.closed && [1, 12].every(value => x.melded.some(card => card.value === value)) },
   ordago:         { when: x => x.tableWon && x.table.highest >= 40 },                                // win a table by a whisker
   tipJar:         { count: x => x.table.low, goal: 3 },
   stickyFingers:  { when: x => x.closed && x.melded.filter(x.wasTaken).length >= 3 },
-  siesta:         { when: x => x.closed && rivalTurns() <= 1 },
+  siesta:         { when: x => x.closed && rivalTurns() <= 1 && !state.roundResult.chinchon && state.roundPoints[1] >= NAP_POINTS },   // (nobody scores a round won with a Chinchón)
   headStart:      { when: x => state.round === 1 && state.totals[0] <= -10 },
 };
 
@@ -118,6 +121,7 @@ function noteRound() {
   table.worst = Math.max(table.worst, points);
   table.highest = Math.max(table.highest, state.totals[0]);
   if (news.closed && news.loose === 0) table.clean++;
+  if (news.closed && news.hasMeld("group", 4)) table.fours++;
   if (news.closed && news.loose <= LOW_CLOSE) table.low++;
   if (points >= BIG_ROUND) earnGrudge();                         // (run.js)
   for (const [id, { count, goal, when }] of Object.entries(CHALLENGES)) {

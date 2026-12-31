@@ -114,6 +114,7 @@ const { OUT, makeChecker, GAME_URL } = require('./helpers');
   // ---- Neither Reset locks anything ----
   const before = JSON.stringify(await kept(page));
   await page.evaluate(() => { openHome(); setScoresOpen(true); });
+  await page.click('#records-tabs [data-mode="run"]');
   await page.click('#run-record-reset'); await page.click('#run-record-yes');
   await page.evaluate(() => { document.getElementById('run-ach-reset').hidden = false; });
   await page.click('#run-ach-reset');
@@ -125,7 +126,7 @@ const { OUT, makeChecker, GAME_URL } = require('./helpers');
 
   // ---- The list in the Scores sheet ----
   for (const lang of ['en', 'es']) {
-    await page.evaluate(lang => { setLanguage(lang); setScoresOpen(true); }, lang);
+    await page.evaluate(lang => { setLanguage(lang); recordsTab = 'run'; setScoresOpen(true); }, lang);
     check(await page.locator('#challenge-list li').count() === 12 && await page.locator('#challenge-list li:not(.locked)').count() === 2, `twelve challenges are listed, two of them done (${lang})`);
     check(await page.evaluate(() => { const p = document.querySelector('#scores .panel'); return p.scrollWidth <= p.clientWidth && !/\{\w+\}|undefined/.test(p.textContent); }), `...they fit, and no number is missing (${lang})`);
     await page.locator('#run-challenges').screenshot({ path: `${OUT}/challenges-list-${lang}.png` });

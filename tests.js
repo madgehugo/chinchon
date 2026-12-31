@@ -462,6 +462,10 @@ function runTestsChallenges() {
     check(restoreGame(old) && run().charms.length === 1 && run().pool.length === 20 && !run().pool.includes("pot") && run().grudges === null && !run().grudgeOpen && state.pots.join() === "0,0" && rulesFor(0).potStep === 0,
           "a version 14 run keeps its charms, goes on with the 20 of then, and has no grudges");
     check(feats().table.highest === 42, "...and the total you had counts for Órdago's challenge");
+    const sixteen = JSON.parse(good);
+    sixteen.version = 16; delete sixteen.run.feats.table.fours; sixteen.run.feats.table.low = 2; sixteen.run.feats.done = ["siesta"];
+    check(restoreGame(sixteen) && feats().table.fours === 0 && feats().table.low === 2 && feats().done.join() === "siesta", "a version 16 run goes on, and keeps what it had counted and done");
+    restoreGame(JSON.parse(JSON.stringify(old)));
     state.totals = [-200, 200]; endRoundStalemate();
     check(run().offer.length === 3 && !run().offer.includes("pot"), "...and is never offered the Pot");
 
@@ -487,7 +491,17 @@ function runTestsChallenges() {
     check(isDone("siesta"), "...and a turn they slept through is none");
     table("o1 o2 o3 c5 c6 c7 e2 b12", undefined, { turns: 4, charms: ["siesta"] }); state.charmsUsed[0].siesta = 1; state.skipNext = true; close();
     check(!isDone("siesta"), "...unless they have not slept yet");
-    check(closing("o5 c5 e5 b5 o1 o2 o3 b12") === "handsOff,headStart" && closing("o5 c5 e5 o1 o2 o3 e2 b12") === "", "Hands Off: a group of four");
+    const napping = theirs => { table("o1 o2 o3 c5 c6 c7 e2 b12", theirs, { turns: 2 }); close(); return [state.roundPoints[1], isDone("siesta")].join(); };
+    check(napping("o10 c11 e10 b3 c2 e1 b4") === "40,true" && napping("o10 c11 e10 b2 c3 e1 e3") === "39,false", "...and the rival has to score 40 or more");
+    table("o5 c5 e5 b5 o1 o2 o3 b12"); state.totals = [0, -200]; close();          // (the rival's total is low, so that the table goes on)
+    check(sorted(feats().done) === "headStart" && feats().table.fours === 1, "Hands Off: one group of four is not enough");
+    const again = yours => { nextRound(); clearTimeout(state.timer); hands(yours, "o10 c11 e10 b3 c2 e6 b7"); close(); };
+    again("o5 c5 e5 o1 o2 o3 e2 b12");
+    check(!isDone("handsOff") && feats().table.fours === 1, "...a group of three does not count");
+    again("o5 c5 e5 b5 o1 o2 o3 b12");
+    check(isDone("handsOff"), "...the second one at the table does it");
+    table("o1 o2 o3 o4 o5 o6 o7 b12", "o10 c11 e10 b3 c2 e5 b7", { turns: 2 }); close();
+    check(state.roundResult.chinchon && rivalTurns() <= 1 && !isDone("siesta"), "Siesta: not with a Chinchón, when the rival scores nothing");
     check(closing("o1 o2 o3 o4 o5 c2 e1 b12") === "littleChinchon" && closing("o1 o2 o3 o4 c5 c6 c7 b12") === "headStart", "Little Chinchón: five in a row, not four");
     check(closing("o4 o5 o6 o7 o10 c4 e4 b12").includes("littleChinchon"), "...however the game splits them");
     check(closing("o1 o2 o3 c12 e12 b12 c4 b7") === "roundTrip" && closing("o1 c5 c6 c7 e12 b12 o12 b7") === "", "Round Trip: a 1 and a 12 that both belong to something");

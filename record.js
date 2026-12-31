@@ -40,12 +40,16 @@ const seenOnce = (round, game) => ({ rounds: round ? [round] : [], games: game ?
 
 // A Reset button asks first, with a bar in the Scores sheet (no browser pop-ups; see #deck-confirm).
 // `name` is the start of the ids of the button, the bar and its two answers.
+const resetBars = [];                                   // the bars of all of them
 function wireReset(name, reset) {
   const bar = document.getElementById(`${name}-confirm`);
+  resetBars.push(bar);
   document.getElementById(`${name}-reset`).addEventListener("click", () => { bar.hidden = false; });
   document.getElementById(`${name}-no`).addEventListener("click", () => { bar.hidden = true; });
   document.getElementById(`${name}-yes`).addEventListener("click", () => { bar.hidden = true; reset(); render(); });
 }
+// An unanswered "Clear your record?" goes away when the sheet closes or shows another tab
+function dropResetQuestions() { for (const bar of resetBars) bar.hidden = true; }
 
 /* ---------------------------------------------------------
    YOUR RECORD: your results over many games, by CPU level, kept on this device

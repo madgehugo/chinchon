@@ -535,14 +535,19 @@ Early Bird and Fresh Hand. The others and Grudge are rewards. A challenge counts
 | Grudge | Win a table after scoring 20 or more points in one of its rounds | I'll Remember That / Esta Me la Guardo | 36% |
 | Light Figures | Close with six or more 10s, 11s and 12s among your seven cards | Good Company / En Buena Compañía | 3.3% |
 | Clean Sweep | Two closes with no loose cards at one table | Spick and Span / Como los Chorros del Oro | 1.8% (hard on purpose) |
-| Hands Off | Close with a group of four | All Present / No Falta Nadie | 69% |
+| Hands Off | Close twice at one table with a group of four | All Present / No Falta Nadie | 19% |
 | Little Chinchón | Close with a sequence of five or more, however the game splits it | Five in a Row / Cinco Seguidas | 31% |
 | Round Trip | Close with a 1 and a 12 that are both part of a group or sequence | End to End / De Punta a Punta | 9% |
 | Órdago | Win a table after your total reached 40 or more | By a Whisker / Por los Pelos | 38% |
 | Tip Jar | Close three times at one table with 3 or fewer loose points each time | Keep the Change / Calderilla | 28% |
 | Sticky Fingers | Close with at least three cards from the discard pile in your groups and sequences | What's Yours Is Mine / Lo Tuyo Es Mío | 10% |
-| Siesta | Close a round before your rival has had a second turn | Caught Napping / Pillado en la Siesta | 55% |
+| Siesta | Close a round before your rival has had a second turn, and they score 40 or more in it (so not with a Chinchón, when nobody scores) | Caught Napping / Pillado en la Siesta | 16% |
 | Head Start | Have -10 points or fewer after the first round of a table | Flying Start / Empezar con Buen Pie | 9% |
+
+Hands Off and Siesta were made harder after a player had done five challenges in a first run: one group of four at a close (69%) and any close before
+the rival's second turn (55%) were the easiest of all. In 1200 first runs of the bot, the average went from 3.1 challenges to 2.2, the runs with five
+or more from 28% to 13%, and the runs with none from 15% to 26%. Also measured for Hands Off: at most 3 loose points beside the group 34%, none 17%. For Siesta: the rival scores
+30 or more 36%, 35 or more 26%, 45 or more 7%; twice at one table 9%.
 
 **On the screen.** The Pot stands beside its icon under your name, as "6", or as "6→9" while you could close, and the status line then says "Discard (+3 in the pot) or
 close." The switch for Grudge explains itself the first time; after that the panel about your charms does. The results of a round say when it earned you a grudge, and a button

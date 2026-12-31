@@ -1274,7 +1274,7 @@ function setSettingsOpen(open) {
 function setScoresOpen(open) {
   if (open) finishCounting();                                // (ui_score.js) they tell how the round ended
   state.showScores = open;
-  document.getElementById("record-confirm").hidden = true;   // an unanswered "Clear your record?" goes away
+  settleRecordsTab();                                        // (ui_run.js) which records it shows on the title screen
   render();
 }
 // Wire one panel: its top-bar button toggles it, its close button and its background close it

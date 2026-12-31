@@ -432,7 +432,7 @@ const rewardText = id => id === "grudge" ? t("grudge.text", { n: BIG_ROUND }) : 
 const rewardList = ids => ids.map(id => `${rewardIcon(id)}\u00a0${rewardName(id)}`).join(" · ");
 const challengeName = id => t(`challenge.${id}.name`);
 // What to do for it, with the numbers that challenges.js goes by
-const challengeText = id => t(`challenge.${id}.desc`, { goal: CHALLENGES[id].goal, big: BIG_ROUND, low: LOW_CLOSE });
+const challengeText = id => t(`challenge.${id}.desc`, { goal: CHALLENGES[id].goal, big: BIG_ROUND, low: LOW_CLOSE, nap: NAP_POINTS });
 
 // These have just been done: a pop-up for each (achievements.js)
 function popChallenges(ids) {
@@ -687,18 +687,38 @@ const leaveResultsText = () => t({ charm: "run.choose", won: "run.seeProud" }[st
 /* ---------------------------------------------------------
    The record and the achievements, in the Scores sheet
    ---------------------------------------------------------
-   At a table the sheet shows those of the mode you are playing; on the title screen, both.
+   At a table the sheet shows those of the mode you are playing; on the title screen, those of the mode whose tab is open.
    --------------------------------------------------------- */
 // What the last table unlocked, as "🍷 Regular" (runJustUnlocked: run_record.js)
 const runUnlockedLabels = () =>
   RUN_ACHIEVEMENTS.filter(a => runJustUnlocked.includes(a.id)).map(a => achLabel(a, "runAch"));
 
+// At a table the sheet shows the records of its own mode. The title screen has a tab for each mode; `recordsTab` is the
+// one you chose, until the page is closed (null: none yet). Then it is the mode that you have played, `usualTab`: worked out
+// when the sheet opens and not on every render, or Reset record would switch to the other tab under your eyes.
+let recordsTab = null, usualTab = "classic";
+const recordsMode = () => home.open ? recordsTab ?? usualTab : state.run ? "run" : "classic";
+// Called when the sheet opens or closes (setScoresOpen in ui.js)
+function settleRecordsTab() {
+  usualTab = runRecord.furthest > 0 && Object.keys(stats.levels).length === 0 ? "run" : "classic";
+  dropResetQuestions();
+}
+document.getElementById("records-tabs").addEventListener("click", (e) => {
+  const tab = e.target.closest("button");
+  if (!tab) return;
+  recordsTab = tab.dataset.mode;
+  dropResetQuestions();
+  render();
+  document.querySelector("#scores .panel").scrollTop = 0;
+});
+
 function renderRunRecords() {
-  const both = home.open;
-  document.getElementById("records-classic").hidden = !both;                 // (the heading: only needed with both)
-  for (const id of ["record", "achievements"]) document.getElementById(id).hidden = Boolean(state.run);
-  document.getElementById("run-records").hidden = !(both || state.run);
-  if (!state.showScores || !(both || state.run)) return;
+  const mode = recordsMode();
+  document.getElementById("records-tabs").hidden = !home.open;
+  document.querySelectorAll("#records-tabs button").forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.mode === mode)));
+  for (const id of ["record", "achievements"]) document.getElementById(id).hidden = mode !== "classic";
+  document.getElementById("run-records").hidden = mode !== "run";
+  if (!state.showScores || mode !== "run") return;
 
   const r = runRecord, played = r.furthest > 0, levels = r.unlocked > 0;       // (the column for levels comes with the first of them)
   document.getElementById("run-record-body").innerHTML = !played ? t("runRecord.none") :
