@@ -412,7 +412,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
-| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `waiting.js` (when it pays to wait with the charm The Pot), `runbot.js` (the bot that plays your seat in those two), `stress.js` (random-game bug hunt), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
+| `tools/` | Node scripts: `harness.js` (runs the engine without a browser, plus what the benchmarks share), `bench.js` (CPU benchmark over single rounds), `gamebench.js` (CPU benchmark over whole games), `runbench.js` (how hard the mode of `run.js` is, and what each charm is worth), `waiting.js` (when it pays to wait with the charm The Pot), `runbot.js` (the bot that plays your seat in those two), `stress.js` (random-game bug hunt), `properties.js` (what must be true of every hand, tried on random ones), `make_icons.js` (draws the app icons, and the store apps' icons and launch screens), `make_social.js` (draws the link-preview picture and the Google Play banner), `make_store.js` (takes the store screenshots). `tools/train/` holds the programs that make `hand_values.js` (C and Python, with their own README). |
 | `tests/browser/` | Playwright browser tests (the title screen, drag, touch, results panel, laying off and the striped Hints bar, Suggest a move, 1-3 CPU layouts, nothing overlapping at 11 screen sizes (`layout.js`), phone layout, animations, language switch, toasts, pop-ups, Chinchón fireworks and sound, saving and resuming, Undo and Practice mode, a run, its record and its screens, your record, the tutorial, installing and offline play, the store app's back button and pause save, two people playing online, the feedback sheet); `helpers.js` holds what they share. |
 | `build_single.py` | Optional: bundles everything into one `chinchon-single.html` for emailing or hosting as one file (it plays the same, but cannot be installed as an app). |
 | `privacy.html` | The privacy policy page the app stores ask for (English and Spanish). Not part of the game. |
@@ -582,6 +582,8 @@ You need [Node.js](https://nodejs.org) for the tools. Run these from the repo ro
 
 ```bash
 node tools/stress.js 20           # play random games on both decks, check no card is lost; ~seconds
+node tools/stress.js 20 --seed 7  # ...the same games every time: a failure prints the seed that repeats it
+node tools/properties.js          # what must be true of every hand, tried on thousands of random ones (needs: npm install); ~seconds
 node tools/bench.js 1600 smart greedy             # compare two CPU settings
 node tools/bench.js 3200 smart "smart:takeMargin=-1"   # try a SMART override against the default
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # whole games: one A against three B, on 8 CPU cores
@@ -630,6 +632,11 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
   still knock a B out for the other). Each deal is played with A in every seat, so a fair share is exactly 1/players
   (25% with 4 players); `--control` gives the noise level (about 0.7 percentage points at 4,000 games, 0.3-0.4 paired).
   4,000 games take about 5 minutes with `--jobs 8`.
+* `stress.js` takes everything that is left to chance from one seed, a new one every time, so that it keeps finding new games. It prints it: with `--seed` and the same
+  number of games, the same games are played again. That holds only for the same code: after a change the same seed gives other games, so a bug that was found this way also gets a test in `tests.js`.
+* `properties.js` compares `rules.js` with a plain, slow way to work out the same answers (melds, points, Chinchón, closing, laying off, the points of a round), on random hands and random rules. The library
+  fast-check (like Hypothesis in Python) makes the hands, and reduces one that fails to about the smallest that still does. It is a development dependency: the game does not use it. A new rule that changes
+  melds, points or closing belongs in `someRules` there, and in the slow way.
 * `stress.js` plays every other game with several human seats (as online), whose players sometimes go away and come
   back, and tries moves that are not allowed (which must change nothing). Each person presses Next round in a random
   order, and the round must not start before the last one has.

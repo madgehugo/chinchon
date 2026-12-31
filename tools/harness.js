@@ -24,9 +24,11 @@ const FILES = ["rules.js", "i18n.js", "hand_values.js", "ai.js", "game.js", "run
 //   setTimeout / clearTimeout  the timers the engine uses for CPU turns
 //   render()                   called whenever state changed (instead of redrawing a page)
 //   status(messages)           called after setStatus() has stored the messages in state.status
+//   Date                       (optional) another clock than the real one
 // Each call gives a separate game with its own `state` (the online server runs one per room).
 function loadEngine(hooks) {
   const sandbox = { console, setTimeout: hooks.setTimeout, clearTimeout: hooks.clearTimeout, __hooks: hooks };
+  if (hooks.Date) sandbox.Date = hooks.Date;
 
   // The game's files, then stand-ins for the two functions game.js expects from
   // ui.js, then an object exposing what the tools need (top-level `const`s are
@@ -45,6 +47,7 @@ globalThis.__game = {
   mayPlayCharm, CHARM_MOVES, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,
   CHARMS, PAIRS, LEVELS, strictness, makeRun, RIVALS, STRONGER, TABLES, BOSS, charmIds, runRules, drawRivals, currentRival, newRun, dealTable, startTable, chooseCharm, runIsOver, scoreSteps,
   STARTING_CHARMS, unlockedCharms, maySpendGrudge, spendGrudge, otherCharms, CHALLENGES, BIG_ROUND, evaluateHand, closingScore,
+  evalSummary, chinchonRun, getCloseInfo, findBestClose, bestLayoff,
   playHere, undoStep, goBack, thisMoment,
 };`;
   vm.runInNewContext(source, sandbox, { filename: "game-bundle.js" });
@@ -53,14 +56,17 @@ globalThis.__game = {
 
 // The engine for the tools: nothing to draw, and fake timers. setTimeout just queues
 // the callback and drain() runs the queue, so a whole game (CPU turns included) plays
-// out instantly.
+// out instantly. The clock is fake too: it goes on by a millisecond each time somebody looks at it, so
+// that nothing depends on how fast the computer is, and a seed always gives the same games (stress.js).
 function loadGame() {
   const queue = [];                                  // pending fake timers
+  let now = 0;
   const g = loadEngine({
     setTimeout: (fn) => { queue.push(fn); return queue.length; },
     clearTimeout: () => { queue.length = 0; },
     render: () => {},
     status: () => {},
+    Date: { now: () => ++now },
   });
   g.clearQueue = () => { queue.length = 0; };
   g.queued = () => queue.length;                     // how many timers are pending

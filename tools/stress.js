@@ -3,7 +3,9 @@
 /* =========================================================
    tools/stress.js: play many random games and look for bugs
    ---------------------------------------------------------
-   Usage:  node tools/stress.js [games per deck size]     (default 40)
+   Usage:  node tools/stress.js [games per deck size] [--seed N]     (default 40)
+   Everything that is left to chance follows from one seed. It is a new one every time, and it is printed: to play
+   exactly the same games again, for instance after a failure, give the same number of games and that seed.
    The human seats make random moves through runAction (draws, rearranges,
    discards, closes, re-enters, and now and then a move that is not allowed,
    which must change nothing); the CPUs play normally. Every other game has
@@ -24,10 +26,18 @@
    app is closed and opened again) and keeps playing from the restored copy.
    Exits with a non-zero code if anything failed.
    ========================================================= */
-const { loadGame } = require("./harness");
+const { loadGame, parseArgs } = require("./harness");
 
-const GAMES = Number(process.argv[2] || 40);
+const args = parseArgs(process.argv.slice(2));
+const GAMES = Number(args.positional[0] ?? 40);
+const SEED = Number(args.option("--seed") ?? Math.floor(Math.random() * 2 ** 31));      // (the only use of Math.random here)
+if (!Number.isInteger(GAMES) || !Number.isInteger(SEED)) { console.error("Usage: node tools/stress.js [games per deck size] [--seed N]"); process.exit(1); }
 const g = loadGame();
+// Three sources of chance, each with its own numbers: what this test does, the shuffles, and what the CPUs do by chance
+const chance = g.makeSeededRandom(SEED);
+g.setRandom(g.makeSeededRandom(SEED + 1));
+g.setDecisionRandom(g.makeSeededRandom(SEED + 2));
+console.log(`seed ${SEED}`);
 const state = g.state;
 let totalErrors = 0;
 
@@ -38,7 +48,8 @@ for (const size of [40, 48]) {
   g.setDeckSize(size);
   console.log("--- deck", size);
   const stats = { games: 0, charmGames: 0, charmMoves: {}, penalties: 0, pots: 0, potsScored: 0, grudgesSpent: 0, challenges: {}, rounds: 0, chinchon: 0, humanOut: 0, endlessRound: 0, stuck: 0, errors: 0, stalemates: 0, tieBreaks: 0, layoffs: 0, winners: [0, 0, 0, 0], maxRoundTurns: 0, restores: 0, thefts: 0, guarded: 0, multiHuman: 0, aways: 0, refused: 0, undos: 0, practiceUndos: 0, skips: 0, runs: 0, runsWon: 0, charmsChosen: 0 };
-  const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error("FAIL", m, ...a); };
+  let playing = "";                                   // which game this is, for the messages
+  const fail = (m, ...a) => { stats.errors++; if (stats.errors < 10) console.error(`FAIL (deck ${size}, ${playing})`, m, ...a); };
   const audit = (label) => {
     const all = [...state.drawPile, ...state.discardPile, ...state.hands.flat()];
     const keys = new Set(all.map(c => c.suit + c.value));
@@ -121,7 +132,7 @@ for (const size of [40, 48]) {
     if (points[closer] !== Math.min(score * state.stakes, rules.maxRoundPoints ?? Infinity)) fail("closer's score", closer, points[closer]);
   };
 
-  const pick = list => list[Math.floor(Math.random() * list.length)];
+  const pick = list => list[Math.floor(chance() * list.length)];
   const human = p => state.seats[p] === "human";
   // Nobody ever takes a card that somebody else guards. (A CPU's choice is checked here, a person's where it is made.)
   const isFree = p => p === state.currentPlayer && g.mayTakeTop(p);
@@ -143,7 +154,7 @@ for (const size of [40, 48]) {
   };
   // Player p draws from either pile, at random. A guarded card stays where it is.
   const drawAny = (p, draw) => {
-    const source = Math.random() < 0.5 ? "deck" : "discard", refused = source === "discard" && !isFree(p), was = refused && JSON.stringify(g.snapshotGame());
+    const source = chance() < 0.5 ? "deck" : "discard", refused = source === "discard" && !isFree(p), was = refused && JSON.stringify(g.snapshotGame());
     draw(source);
     if (refused && JSON.stringify(g.snapshotGame()) !== was) fail("took a guarded card", p, state.guarded);
     if (refused) draw("deck");
@@ -156,7 +167,7 @@ for (const size of [40, 48]) {
     const theirs = state.discardPile.filter(card => g.guardOf(card, p) !== null);
     const args = { swap: () => [g.cardKey(pick(state.hands[p]))], steal: () => [g.cardKey(pick(state.hands[p]))],
                    // (half the time a guarded card, if there is one: that must be refused)
-                   dig: () => [state.discardPile.length ? g.cardKey(pick(theirs.length && Math.random() < 0.5 ? theirs : state.discardPile)) : "o1"] }[name];
+                   dig: () => [state.discardPile.length ? g.cardKey(pick(theirs.length && chance() < 0.5 ? theirs : state.discardPile)) : "o1"] }[name];
     g.runAction(p, name, args ? args() : []);
     if (JSON.stringify(g.snapshotGame()) === before) {
       if (allowed && name !== "dig") fail("a charm did nothing", name);       // (a discard out of reach is refused)
@@ -176,7 +187,7 @@ for (const size of [40, 48]) {
   const discardAny = (p, discard) => {
     const { potStep, potMax } = g.rulesFor(p), grows = g.closeOptions(p).length > 0 && potStep > 0, was = [...state.pots], deal = state.deals;
     const drew = state.turns;
-    const sensible = potStep > 0 && Math.random() < 0.8;
+    const sensible = potStep > 0 && chance() < 0.8;
     discard(g.cardKey(sensible ? state.hands[p][g.STRATEGIES.smart.chooseDiscard(p)] : pick(state.hands[p])));
     if (state.deals !== deal || state.turns === drew) return;
     if (grows) stats.pots++;
@@ -197,7 +208,7 @@ for (const size of [40, 48]) {
     stats.refused++;
   };
   // Away players come back now and then (the CPU played for them meanwhile)
-  const maybeBack = () => state.seats.forEach((x, p) => { if (x === "away" && Math.random() < 0.3) g.seatBack(p); });
+  const maybeBack = () => state.seats.forEach((x, p) => { if (x === "away" && chance() < 0.3) g.seatBack(p); });
 
   // The game as text, to compare two moments. Without `uncounted` (Undo sets it) and with your hand
   // sorted (Undo leaves the order of your cards alone); everything else must match.
@@ -217,7 +228,7 @@ for (const size of [40, 48]) {
   // Undo now, if there is anything to undo: the game must be as it was, with no CPU about to move.
   // Returns true if it did.
   const tryUndo = (label) => {
-    const practice = Math.random() < 0.5;
+    const practice = chance() < 0.5;
     const step = n1 ? g.undoStep(practice) : null;
     if (!step) return false;
     const counted = !state.uncounted;
@@ -247,8 +258,9 @@ for (const size of [40, 48]) {
     for (let n = 0; n < count; n++) {
       before = new Map();
       // (every level in turn, and a random part of the challenges done before)
-      const pool = g.unlockedCharms(Object.keys(g.CHALLENGES).filter(() => Math.random() < 0.5));
-      g.newRun(undefined, n % (g.LEVELS.length + 1), { pool, grudge: n % 2 === 0 });
+      const pool = g.unlockedCharms(Object.keys(g.CHALLENGES).filter(() => chance() < 0.5));
+      playing = `run ${n + 1}`;
+      g.newRun(Math.floor(chance() * 2 ** 32), n % (g.LEVELS.length + 1), { pool, grudge: n % 2 === 0 });
       stats.runs++;
       // The one who guards discards and the one who steals are in every run: otherwise these would hardly turn up. (La Abuela learns from them.)
       // Whoever sits at that table goes, or changes places with them if they are in this run already: nobody can be in it twice.
@@ -286,10 +298,10 @@ for (const size of [40, 48]) {
           audit("a new table");
           if (run.charms.length !== run.table - 1) fail("charms and tables do not agree", run);
           refuses("before sitting down", () => { g.spendGrudge(); g.playHere("draw", ["deck"]); g.chooseCharm("openDoor"); });
-          if (Math.random() < 0.3) roundTrip("the rival");
+          if (chance() < 0.3) roundTrip("the rival");
           g.startTable();
           // (one point more and the rival is out; but a thief needs a few rounds)
-          if (Math.random() < 0.9) state.totals = [-2000, g.rulesFor(1).theftsPerTable ? -40 : g.rulesFor(1).scoreLimit];
+          if (chance() < 0.9) state.totals = [-2000, g.rulesFor(1).theftsPerTable ? -40 : g.rulesFor(1).scoreLimit];
         } else if (run.phase === "charm") {
           const { offer, charms } = run;
           if (state.winner !== 0) fail("a charm for a table you lost");
@@ -300,7 +312,7 @@ for (const size of [40, 48]) {
           if (state.run.offer.join() !== offer.join()) fail("the offer changed after a restore");
           refuses("at the charms", () => { g.playHere("next", []); g.startTable(); g.chooseCharm("nonsense"); });
           // Spend a grudge or two: other charms, unless there are too few, or no grudge
-          while (Math.random() < 0.5) {
+          while (chance() < 0.5) {
             const shown = [...state.run.offer], left = run.pool.length - charms.length - size, may = state.run.grudges > 0 && left >= size;
             if (g.maySpendGrudge(state.run) !== may) fail("a grudge may be spent when it should not, or not", state.run);
             if (!may) { refuses("a grudge you do not have", () => g.spendGrudge()); break; }
@@ -319,17 +331,17 @@ for (const size of [40, 48]) {
           if (state.totals.some((t, p) => t > g.rulesFor(p).scoreLimit)) fail("the table went on over the limit", state.totals);
           g.playHere("next", []);
         } else if (state.currentPlayer !== 0) {
-          if (Math.random() < 0.05) roundTrip("the rival plays");
+          if (chance() < 0.05) roundTrip("the rival plays");
           if (!settle()) break;
         } else {
-          while (Math.random() < 0.7) tryCharm(0);
+          while (chance() < 0.7) tryCharm(0);
           if (state.phase === "draw") drawAny(0, source => g.playHere("draw", [source]));
-          if (Math.random() < 0.3) tryCharm(0);
-          if (Math.random() < 0.05) roundTrip("your turn");
+          if (chance() < 0.3) tryCharm(0);
+          if (chance() < 0.05) roundTrip("your turn");
           if (g.undoStep(false) || g.undoStep(true)) fail("Undo in a run");
           if (state.phase === "discard") {
             const options = g.closeOptions(0);
-            if (options.length && Math.random() < 0.6) g.playHere("close", [g.cardKey(state.hands[0][pick(options).index])]);
+            if (options.length && chance() < 0.6) g.playHere("close", [g.cardKey(state.hands[0][pick(options).index])]);
             else discardAny(0, key => g.playHere("discard", [key]));
           }
           audit("a turn in a run");
@@ -345,6 +357,7 @@ for (const size of [40, 48]) {
   };
 
   for (let n = 0; n < GAMES; n++) {
+    playing = `game ${n + 1}`;
     n1 = n % 2 === 0;
     before = new Map();
     state.cpuLevels = [...g.CPU_MODES[["easy", "medium", "hard", "mixed"][n % 4]]];
@@ -357,12 +370,12 @@ for (const size of [40, 48]) {
     // Rules per seat: everybody gets some of the charms and the special rule of a rival, at random (null: one set of rules for all)
     const specials = [...Object.values(g.RIVALS), ...Object.values(g.STRONGER)];
     state.seatRules = n % 5 === 2
-      ? Array.from({ length: cpus + 1 }, () => ({ ...g.runRules(g.charmIds().filter(() => Math.random() < 0.5), {})[0], ...pick(specials),
-                                                    ...(Math.random() < 0.5 ? { guardedDiscards: 2 } : {}) })) : null;
+      ? Array.from({ length: cpus + 1 }, () => ({ ...g.runRules(g.charmIds().filter(() => chance() < 0.5), {})[0], ...pick(specials),
+                                                    ...(chance() < 0.5 ? { guardedDiscards: 2 } : {}) })) : null;
     if (state.seatRules) stats.charmGames++;
     if (n % 2) {
       // Several people at the table (an online game): seat 0 and at least one more seat are human
-      const seats = Array.from({ length: cpus + 1 }, (_, p) => p === 0 || p === 1 || Math.random() < 0.5 ? "human" : "cpu");
+      const seats = Array.from({ length: cpus + 1 }, (_, p) => p === 0 || p === 1 || chance() < 0.5 ? "human" : "cpu");
       g.newGame(cpus, { seats, names: seats.map((x, p) => x === "human" ? `P${p}` : null) });
       stats.multiHuman++;
     } else {
@@ -378,34 +391,34 @@ for (const size of [40, 48]) {
         // CPUs advance through the fake-timer queue; the humans play at random
         const p = state.currentPlayer;
         if (!human(p)) {
-          if (Math.random() < 0.05 && tryUndo("before the CPU draws")) continue;
-          if (Math.random() < 0.05) { g.drain(1); if (state.phase !== "roundOver" && tryUndo("between a CPU's beats")) continue; }
-          if (Math.random() < 0.05) { g.drain(1); roundTrip("cpu turn"); }   // part-way through CPU turns
+          if (chance() < 0.05 && tryUndo("before the CPU draws")) continue;
+          if (chance() < 0.05) { g.drain(1); if (state.phase !== "roundOver" && tryUndo("between a CPU's beats")) continue; }
+          if (chance() < 0.05) { g.drain(1); roundTrip("cpu turn"); }   // part-way through CPU turns
           ok = settle(); if (!ok) break;
           if (state.phase !== "roundOver" && !human(state.currentPlayer)) { stats.stuck++; ok = false; break; }
           maybeBack();
           continue;
         }
-        if (Math.random() < 0.03) tryRefused("before draw");
+        if (chance() < 0.03) tryRefused("before draw");
         // Now and then a person (not seat 0, which stands for this device) loses their connection
-        if (p !== 0 && Math.random() < 0.05) { g.seatAway(p); stats.aways++; continue; }
-        if (Math.random() < 0.05 && tryUndo("your turn")) continue;
+        if (p !== 0 && chance() < 0.05) { g.seatAway(p); stats.aways++; continue; }
+        if (chance() < 0.05 && tryUndo("your turn")) continue;
         // (an undo may bring you back to the second half of your turn: then there is nothing to draw)
-        while (Math.random() < 0.5) tryCharm(p);
+        while (chance() < 0.5) tryCharm(p);
         if (state.phase === "draw") drawAny(p, source => play(p, "draw", [source]));
         audit("draw");
-        if (Math.random() < 0.05 && tryUndo("after your draw")) continue;
-        while (Math.random() < 0.5) tryCharm(p);
-        if (Math.random() < 0.05) { roundTrip("your discard"); audit("restore"); }
+        if (chance() < 0.05 && tryUndo("after your draw")) continue;
+        while (chance() < 0.5) tryCharm(p);
+        if (chance() < 0.05) { roundTrip("your discard"); audit("restore"); }
         if (state.phase === "discard" && state.currentPlayer === p) {
-          if (Math.random() < 0.3) {
+          if (chance() < 0.3) {
             g.runAction(p, "order", [state.hands[p].map(g.cardKey).reverse()]);
             g.runAction(p, "order", [g.sortedHand(state.hands[p], pick(["number", "suit"])).map(g.cardKey)]);
           }
-          if (Math.random() < 0.03) tryRefused("before discard");
-          if (p !== 0 && Math.random() < 0.03) { g.seatAway(p); stats.aways++; continue; }   // gone after drawing
+          if (chance() < 0.03) tryRefused("before discard");
+          if (p !== 0 && chance() < 0.03) { g.seatAway(p); stats.aways++; continue; }   // gone after drawing
           const options = g.closeOptions(p);
-          if (options.length && Math.random() < 0.9) g.runAction(p, "close", [g.cardKey(state.hands[p][pick(options).index])]);
+          if (options.length && chance() < 0.9) g.runAction(p, "close", [g.cardKey(state.hands[p][pick(options).index])]);
           else discardAny(p, key => play(p, "discard", [key]));
         }
         audit("turn");
@@ -415,8 +428,8 @@ for (const size of [40, 48]) {
       for (let guard = 0; ok && state.layoff && guard < 10; guard++) {
         const p = state.layoff.order[state.layoff.next];
         if (!g.awaitingLayoff(p)) { fail("lay-offs stopped at a player who is not asked", p); break; }
-        if (Math.random() < 0.1) roundTrip("your lay-off");
-        if (p !== 0 && Math.random() < 0.1) { g.seatAway(p); stats.aways++; continue; }
+        if (chance() < 0.1) roundTrip("your lay-off");
+        if (p !== 0 && chance() < 0.1) { g.seatAway(p); stats.aways++; continue; }
         for (let k = 0; k < 20 && g.awaitingLayoff(p); k++) {
           const left = state.roundDetail[p].unmatched;
           const targets = g.layoffTargets(p);
@@ -424,7 +437,7 @@ for (const size of [40, 48]) {
           const tg = pick(targets);
           g.runAction(p, "layOff", [g.cardKey(pick(left)), tg.owner, tg.index]);
           const meld = state.roundDetail[tg.owner].melds[tg.index];
-          if (meld.laid.length && Math.random() < 0.2) g.runAction(p, "takeBack", [tg.owner, tg.index, meld.laid.length - 1]);
+          if (meld.laid.length && chance() < 0.2) g.runAction(p, "takeBack", [tg.owner, tg.index, meld.laid.length - 1]);
         }
         g.runAction(p, "layoffDone", []);
       }
@@ -442,7 +455,7 @@ for (const size of [40, 48]) {
       if (!ok) break;
       if (state.phase !== "roundOver") { stats.stuck++; break; }
       state.hands.forEach((h, p) => { if (h.length !== 0 && h.length !== 7) fail("hand size", p, h.length); });
-      if (Math.random() < 0.1) roundTrip("round over");
+      if (chance() < 0.1) roundTrip("round over");
       if (state.gameOver) break;
       for (const p of state.reentryPending) {
         if (state.maxReentries !== null && state.reentries[p] >= state.maxReentries) fail("asked to re-enter with none left", p);
@@ -452,15 +465,15 @@ for (const size of [40, 48]) {
       while (state.reentryPending.length) {
         const p = pick(state.reentryPending);
         stats.humanOut++;
-        if (p !== 0 && Math.random() < 0.1) { g.seatAway(p); stats.aways++; }
-        else g.runAction(p, "reenter", [Math.random() < 0.5]);
+        if (p !== 0 && chance() < 0.1) { g.seatAway(p); stats.aways++; }
+        else g.runAction(p, "reenter", [chance() < 0.5]);
       }
       if (state.gameOver) break;
       // Out of a game against the CPUs: now and then, skip to the end instead of watching
-      if (state.seats.filter(x => x !== "cpu").length === 1 && !state.inGame[0] && Math.random() < 0.5) {
+      if (state.seats.filter(x => x !== "cpu").length === 1 && !state.inGame[0] && chance() < 0.5) {
         const comeBacks = state.reentries[0];
         for (let k = 0; k < 100000 && !state.gameOver; k++) {
-          g.playAhead(1);
+          g.playAhead(2);                             // (one move: on the clock of loadGame, 2 milliseconds are over after two looks)
           audit("skip");
           if (!state.gameOver && state.phase === "roundOver") fail("skipping stopped between two rounds");
         }
@@ -471,7 +484,7 @@ for (const size of [40, 48]) {
       }
       maybeBack();
       // Every person presses Next round, in any order; the round starts only after the last one
-      const people = state.seats.map((x, q) => q).filter(human).sort(() => Math.random() - 0.5);
+      const people = state.seats.map((x, q) => q).filter(human).sort(() => chance() - 0.5);
       people.forEach((p, i) => {
         if (i > 0 && state.phase !== "roundOver") fail("the next round started before everyone pressed Next round");
         g.runAction(p, "next", []);
@@ -496,5 +509,5 @@ for (const size of [40, 48]) {
   console.log(stats);
   totalErrors += stats.errors + stats.stuck + stats.endlessRound;
 }
-console.log(totalErrors ? `PROBLEMS FOUND: ${totalErrors}` : "stress test passed");
+console.log(totalErrors ? `PROBLEMS FOUND: ${totalErrors}\nThe same games again: node tools/stress.js ${GAMES} --seed ${SEED}` : "stress test passed");
 process.exit(totalErrors ? 1 : 0);

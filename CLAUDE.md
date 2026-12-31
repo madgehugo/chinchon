@@ -167,7 +167,8 @@ A against a field of B's), since `bench.js` plays single rounds with all totals 
 ## How to check your work
 
 ```bash
-node tools/stress.js 20                      # engine: random games on both decks, card audit (must print "stress test passed")
+node tools/stress.js 20                      # engine: random games on both decks, card audit (must print "stress test passed"); a failure prints the seed: repeat it with --seed N
+node tools/properties.js                     # rules.js on random hands, against a slow way to the same answers (fast-check; needs npm install)
 node tools/bench.js 1600 smart greedy        # CPU strength
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # CPU strength over whole games (~5 min)
 node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --rivals: each rival at each table; --charms, --pairs: what each charm or pair is worth; --pool starting: a new player's ten charms; --level N; --last: strategies as La Abuela
