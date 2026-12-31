@@ -5,7 +5,8 @@ The owner is an experienced Python/R programmer who is new to web languages and 
 clean, readable and well commented so they can learn from it. Keep comments explanatory, and explain
 JS/CSS idioms briefly where they are not obvious to a Python/R programmer.
 
-See `README.md` for the file map, the rules as implemented and how the pieces connect. Do not duplicate it here.
+See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `docs/RULES.md` for the rules as implemented. Do not duplicate them here.
+`README.md` is for visitors: keep it short, and put details in `docs/`.
 
 ## Hard constraints
 
@@ -192,7 +193,7 @@ cd server && npm test                        # online server: whole games, hidde
 A new agent that has not seen the work looks for what breaks in it, and tries it out. There are two moments for it:
 
 * **While building:** as soon as a high-risk part is built and its tests pass, before anything is built on top of it. This review covers that part only.
-* **Before the final push or merge to `main`** (which deploys at once): a complete review of everything that goes out, high risk or not, also the screens, texts,
+* **Before the final push or merge to `main`** (which deploys as soon as the tests pass): a complete review of everything that goes out, high risk or not, also the screens, texts,
   tests and docs, and how the parts work together. It takes place when the work is finished and all tests pass, also if parts of it were reviewed before.
   Its depth follows the change: for a small one with nothing high-risk in it, the agent only reads the diff and checks what looks suspicious. A large
   change, or any with a high-risk part, gets the full treatment, with cases tried out.
@@ -210,11 +211,12 @@ a real bug in a high-risk part. Tell the owner what the complete review found be
 * Constants in UPPER_CASE near the top of a file; one-line comment on what each is.
 * Each section of a file starts with a banner comment saying what the section is for.
 * Mobile first matters: hand cards use `touch-action: none` and pointer events, with an 8px tap-versus-drag threshold.
-* After a change, update `README.md` if the rules, files or commands changed.
+* After a change, update the files in `docs/` (and `README.md`, if a visitor would notice) if the rules, features, files or commands changed.
 
 ## Deploying
 
-GitHub Pages serves `main` at the repo root. Push to `main` (after the complete review, see "Adversarial review"); nothing else to do. The online server runs on Render
+Push to `main` (after the complete review, see "Adversarial review"); nothing else to do. Once the tests have passed on GitHub, the `deploy` job in
+`.github/workflows/test.yml` publishes the files that `tools/make_site.js` collects on GitHub Pages. The online server runs on Render
 (`wss://chinchon.onrender.com`, `SERVER_URL` in `net.js`) and redeploys on every push to `main`, which ends online
-games in progress (README "Online play"). `chinchon-single.html` is a
+games in progress (`docs/ONLINE.md`). `chinchon-single.html` is a
 build product and is git-ignored.

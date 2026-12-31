@@ -11,7 +11,7 @@
    that what you see is about the smallest hand that goes wrong. The seed that is printed gives the same cases again.
 
    Most properties compare a function of rules.js with a plain, slow way to work out the same thing (section 2).
-   That one is written from the rules in README.md and shares no code with rules.js, so they do not share mistakes.
+   That one is written from the rules in docs/RULES.md and shares no code with rules.js, so they do not share mistakes.
 
    fast-check is for this file only: the game itself uses no libraries.
    ========================================================= */

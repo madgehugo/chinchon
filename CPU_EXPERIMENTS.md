@@ -11,7 +11,7 @@ up to commit `e8550f9` (look for `AWARE`, `RISK`, `MC`, `denialRisk` and the `cl
 
 How to read the tables: lower points are better. "A - B" is A's average points per round minus
 B's, so **negative = A is better**. "se" is the standard error of the difference; a difference
-under about two standard errors is noise. See README.md, "Testing", for how the benchmarks work.
+under about two standard errors is noise. See `docs/TESTING.md` for how the benchmarks work.
 
 ## What worked: `planner`
 

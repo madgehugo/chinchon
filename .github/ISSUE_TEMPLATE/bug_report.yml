@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in the game does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! You can write in English or Spanish. This page is public: please leave out personal details.
+        (To send a report privately, use **Report a bug or send an idea** in the game's Settings.)
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where in the game?
+      options: [Classic, Abuela Takes No Prisoners, Online with friends, Somewhere else]
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 15, Safari

@@ -4,9 +4,15 @@ package-lock.json
 chinchon-single.html
 tools/train/data/
 .DS_Store*
-# ...except the store app's and the server's, which pin exact builds (see "Phone app" and "Online play" in README.md)
+# ...except the store app's and the server's, which pin exact builds (see docs/APPS.md and docs/ONLINE.md)
 !app/package-lock.json
 !server/package-lock.json
 
 # What tools/waiting.js prepares for itself
 waiting.json
+
+# The files of the public site, collected by tools/make_site.js
+_site/
+
+# Drafts and pictures from Claude, not part of the project
+Claude outputs/
