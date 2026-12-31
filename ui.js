@@ -247,13 +247,15 @@ function renderHand(playerIndex) {
       el.classList.add("in-meld", fits.length > 1 ? "meld-shared" : fits[0] % 2 ? "meld-b" : "meld-a");
     }
     let onTap = null;                                        // what a plain tap or click does
+    let onDrop = null;                                       // what dropping it on the discard pile does. Returns
+                                                             // false if the move was not allowed (act in net.js)
     if (closable) {
       if (closable.has(index)) {
         const info = closable.get(index);
         el.classList.add("clickable", "close-option");
         el.title += info.chinchon ? t("card.closeChinchon")
                                   : t("card.closeScore", { n: info.closerScore });
-        onTap = () => { discardFrom = el.getBoundingClientRect(); act("close", cardKey(card)); };
+        onDrop = from => { discardFrom = from; return act("close", cardKey(card)); };
       } else {
         el.classList.add("dimmed");                          // this discard is not a legal close
       }
@@ -262,9 +264,10 @@ function renderHand(playerIndex) {
       onTap = () => { discardFrom = el.getBoundingClientRect(); giveCard(card); };
     } else if (canDiscard) {
       el.classList.add("clickable");                         // CSS highlights it
-      onTap = () => { discardFrom = el.getBoundingClientRect(); act("discard", cardKey(card)); };
+      onDrop = from => { discardFrom = from; return act("discard", cardKey(card)); };
     }
-    if (playerIndex === 0) makeInteractive(el, index, onTap);   // tap = act, drag = rearrange
+    if (onDrop) onTap = () => onDrop(el.getBoundingClientRect());                // (the card flies from where it was)
+    if (playerIndex === 0) makeInteractive(el, index, onTap, onDrop);
     container.appendChild(el);
   });
   if (newMeld && meldOf.size > 0) glowMelds(container, meldOf);
@@ -297,24 +300,26 @@ function glowMelds(container, meldOf) {
 
 /* ---------------------------------------------------------
    Pressing one of your cards: a tap acts (discard / close), a drag
-   rearranges. Pointer events cover mouse, touch and pen with ONE code path
+   rearranges, or does the same as a tap when you drop the card on the discard pile. Pointer events cover mouse, touch and pen with ONE code path
    (the older HTML5 drag-and-drop API does not work on most phones).
    The ORDER of state.hands[0] is the order you see, so moving a card just
    means asking for a new order (the "order" action, setHandOrder in game.js).
    --------------------------------------------------------- */
 const DRAG_THRESHOLD = 8;   // pixels the pointer must travel before a press counts as a drag
+const DROP_MARGIN = 12;     // how many pixels beside the discard pile still count as on it
 let dragFrom = null;        // index of the card being pressed or dragged (null = idle);
                             // render() leaves your hand alone while this is set
 let drag = null;            // details of the gesture in progress
 
-function makeInteractive(el, index, onTap) {
+function makeInteractive(el, index, onTap, onDrop) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());   // no long-press menu on touch
 
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;       // left button only
+    if (drag && !e.isPrimary) return;                              // a second finger, while the first holds a card
     dragFrom = index;
-    drag = { index, el, onTap, shown: state.hands[0].map(cardKey), id: e.pointerId, startX: e.clientX, startY: e.clientY,
-             active: false, ghost: null, target: index, offX: 0, offY: 0 };
+    drag = { index, el, onTap, onDrop, shown: state.hands[0].map(cardKey), id: e.pointerId, startX: e.clientX, startY: e.clientY,
+             active: false, ghost: null, target: index, overPile: false, centres: [], offX: 0, offY: 0 };
     // Capture: keep receiving this pointer's events even when it leaves the card
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* e.g. synthetic events */ }
   });
@@ -333,17 +338,21 @@ function makeInteractive(el, index, onTap) {
   el.addEventListener("pointercancel", (e) => endGesture(e, false));
 }
 
-// The press became a drag: fade the original card and float a copy under the pointer
+// The press became a drag: hide the original card and float a copy under the pointer
 function startDrag() {
   const rect = drag.el.getBoundingClientRect();
   const style = getComputedStyle(drag.el);
   drag.active = true;
   drag.offX = drag.startX - rect.left;          // where on the card it was grabbed
   drag.offY = drag.startY - rect.top;
+  // The places in your hand, across the screen. (offsetLeft is where a card belongs, whatever its transform: it may
+  // still be flying in from the draw pile, and it moves aside while you drag)
+  drag.centres = handCards().map(card => card.offsetParent.getBoundingClientRect().left + card.offsetParent.clientLeft + card.offsetLeft + card.offsetWidth / 2);
   drag.el.classList.add("dragging");
+  if (drag.onDrop) document.getElementById("discard-slot").classList.add("may-drop");
 
   const ghost = drag.el.cloneNode(true);
-  ghost.classList.remove("dragging", "clickable", "close-option", "dimmed", "drop-target");
+  ghost.classList.remove("dragging", "clickable", "close-option", "dimmed");
   ghost.classList.add("ghost");
   // The copy lives in <body>, outside your hand, so give it the hand's card size
   ghost.style.setProperty("--card-w", style.getPropertyValue("--card-w"));
@@ -352,20 +361,41 @@ function startDrag() {
   drag.ghost = ghost;
 }
 
+const handCards = () => [...document.querySelectorAll("#hand-0 .card")];
+
 function dragTo(x, y) {
   drag.ghost.style.left = (x - drag.offX) + "px";
   drag.ghost.style.top  = (y - drag.offY) + "px";
 
-  // Drop position: the card in your hand whose centre is nearest to the pointer
-  const cards = [...document.querySelectorAll("#hand-0 .card")];
-  let best = drag.index, bestDist = Infinity;
-  cards.forEach((c, i) => {
-    const r = c.getBoundingClientRect();
-    const dist = Math.abs(x - (r.left + r.width / 2));
-    if (dist < bestDist) { bestDist = dist; best = i; }
-  });
+  drag.overPile = drag.onDrop !== null && isOverDiscard(x, y);
+  document.getElementById("discard-slot").classList.toggle("drop-here", drag.overPile);
+
+  // Drop position: the place in your hand whose centre is nearest to the pointer (over the pile: where it came from)
+  const { centres, index } = drag;
+  let best = index;
+  if (!drag.overPile) centres.forEach((centre, i) => { if (Math.abs(x - centre) < Math.abs(x - centres[best])) best = i; });
   drag.target = best;
-  cards.forEach((c, i) => c.classList.toggle("drop-target", i === best && i !== drag.index));
+
+  // The cards between its old place and its new one move over by one place, towards the old one
+  const place = centres.length > 1 ? centres[1] - centres[0] : 0;           // how far apart two neighbours are
+  handCards().forEach((card, i) => {
+    const by = i === index ? best - index
+             : i > index && i <= best ? -1
+             : i < index && i >= best ? 1 : 0;
+    card.style.transform = by ? `translateX(${by * place}px)` : "";           // (style.css lets it glide there)
+  });
+}
+
+// Is the card you hold over the discard pile? The finger counts, but not while it is still among your cards. The
+// middle of the card counts too, because you may have picked it up by its lower edge, once the finger is well above your
+// hand: on a phone held sideways the pile is so close to it that you would discard a card while you rearrange.
+function isOverDiscard(x, y) {
+  const above = document.getElementById("hand-0").getBoundingClientRect().top - y;       // how far the finger is above your hand
+  if (above <= 0) return false;
+  const pile = document.getElementById("discard-slot").getBoundingClientRect(), card = drag.ghost.getBoundingClientRect();
+  const inside = (px, py) => px > pile.left - DROP_MARGIN && px < pile.right + DROP_MARGIN &&
+                             py > pile.top - DROP_MARGIN && py < pile.bottom + DROP_MARGIN;
+  return inside(x, y) || (above > drag.el.offsetHeight / 2 && inside(card.left + card.width / 2, card.top + card.height / 2));
 }
 
 // Finger or button released (completed = true) or the gesture was cancelled
@@ -375,16 +405,27 @@ function endGesture(e, completed) {
   drag = null;
   dragFrom = null;                              // render() may touch your hand again
   try { g.el.releasePointerCapture(g.id); } catch (err) { /* already released */ }
+  const from = g.ghost && g.ghost.getBoundingClientRect();       // where you let go of the card
   if (g.ghost) g.ghost.remove();
+  document.getElementById("discard-slot").classList.remove("may-drop", "drop-here");
 
   if (g.active) {
+    // Thrown on the discard pile. (Online the hand keeps its gap until the server's answer, which draws it again.)
+    if (completed && g.overPile) { if (g.onDrop(from) === false) render(); return; }        // (false: not allowed, so back in the hand)
     if (completed && g.target !== g.index) moveCard(g.shown, g.index, g.target);   // re-renders (or the server's answer will)
     else render();                                                        // dropped in place
+    landCard(g.shown[g.index], from);
   } else if (completed && g.onTap) {
     g.onTap();                                  // a plain tap: discard / close
   } else {
     render();                                   // nothing to do; catch up on skipped redraws
   }
+}
+
+// The card you dropped in your hand slides from where you let go of it to its place
+function landCard(key, from) {
+  const el = handCards()[state.hands[0].findIndex(card => cardKey(card) === key)];
+  if (el && !REDUCED_MOTION.matches) slideFrom(el, from, false);              // (effects.js)
 }
 
 // Move the card at position `from` in your hand so that it ends up at position `to`. `shown`: the keys of your cards
@@ -608,8 +649,8 @@ function renderTurnIndicator() {
     // own suit), the name with the CPU level under it, the running total in a badge,
     // and OUT if eliminated. The whole chip is also read out as one line by screen
     // readers (aria-label), since the separate pieces would not make a sentence.
-    // (in a run the table keeps to itself how the round ended until its points have been counted: ui_score.js)
-    const isOut = !state.inGame[p] && !countingPoints(), total = totalOnShow(p);
+    // (the table keeps to itself how the round ended until the results are open and counted: effects.js, ui_score.js)
+    const isOut = isOutOnShow(p), total = totalOnShow(p);
     seat.classList.toggle("out", isOut);
     const label = seat.querySelector(".seat-name");
     // Under the name: a CPU's level, "away" for an online player whose seat the CPU is playing
@@ -644,6 +685,7 @@ function render() {
   const offTable = home.open || runScreenOpen();
   document.body.classList.toggle("off-table", offTable);
   if (!home.open) recordRun();        // (run_record.js) count what just happened in a run, and save it
+  if (!offTable) startReveal();       // (effects.js) a round that has just ended: first a look at everybody's cards
   if (!offTable) startCounting();     // (ui_score.js) the points of a round of a run, before the table shows its totals
   const rebuilt = offTable ? null : renderTable();
   renderRecord();
@@ -659,6 +701,7 @@ function render() {
   renderUnlockPop();                  // (achievements.js)
   syncSegments();                     // after everything that sets or locks a dropdown
   if (rebuilt) animateChanges(rebuilt);   // last, because it needs the new cards to be in the page
+  syncBackEntries();                  // what the browser's Back button has to close now
 }
 
 // The table and everything around it. Returns which hands were redrawn this time (the animations need it).
@@ -752,9 +795,12 @@ function renderScoreboard() {
              : state.round > state.roundLimit ? "tieBreak"
              :                                  "roundOf";
   const heading = t(`board.${kind}`, vars);
-  document.getElementById("round-chip").textContent =
-    state.run ? t("top.run", { table: state.run.table, n: state.round }) + (state.stakes > 1 ? ` · ×${state.stakes}` : "")
-              : t(`top.${kind}`, vars);
+  // The first part of "Table 2 · Round 3 · ×2" and "Round 12 · tie-break" is left out on a phone if the rest is `long` (style.css)
+  const chip = document.getElementById("round-chip"), doubled = Boolean(state.run) && state.stakes > 1;
+  const first = state.run ? t("top.run", { table: state.run.table }) : kind === "tieBreak" ? t("top.round", vars) : "";
+  chip.classList.toggle("long", doubled || kind === "tieBreak");
+  chip.innerHTML = (first ? `<span class="chip-first">${first} · </span>` : "") +
+                   t(state.run ? "top.round" : `top.${kind}`, vars) + (doubled ? ` · ×${state.stakes}` : "");
   document.getElementById("scoreboard").innerHTML =
     `<b>${heading}</b>` +
     `<table><tr><th>${t("board.player")}</th><th>${t("board.total")}</th>` +
@@ -777,7 +823,8 @@ function renderControls() {
   const roundOver = state.phase === "roundOver";
   const tableOver = Boolean(state.run) && state.gameOver;      // a run does not end here: on to the next table
   // Once you are out, Skip to the end takes the place of the buttons for playing.
-  const skip = skipOffered();
+  // (a round that has just ended may have put you out: that comes with the results, see revealing in effects.js)
+  const skip = revealing() ? undoOffered() && isOutOnShow(0) : skipOffered();
   document.getElementById("skip-btn").hidden = !skip;
   document.getElementById("sort-btn").hidden = skip;
   document.getElementById("close-btn").hidden = roundOver || skip;
@@ -787,8 +834,8 @@ function renderControls() {
   document.getElementById("close-btn").disabled = !closeAllowed;
   document.getElementById("close-btn").textContent = closeButtonText(closeAllowed);
   document.getElementById("sort-btn").disabled = state.hands[0].length === 0;
-  document.getElementById("next-btn").disabled = !(roundCanAdvance() && !state.ready[0]) && !tableOver;
-  document.getElementById("next-btn").textContent = tableOver && !countingPoints() ? leaveResultsText() : t("btn.next");   // (ui_run.js)
+  document.getElementById("next-btn").disabled = !(roundCanAdvance() && !state.ready[0]) && !tableOver && !revealing();
+  document.getElementById("next-btn").textContent = tableOver && !outcomeHidden() ? leaveResultsText() : t("btn.next");   // (ui_run.js)
   document.getElementById("results-btn").disabled = !(roundOver && state.roundDetail);
 
   // Undo keeps its place all through the round, greyed out while there is nothing to undo, so
@@ -1040,7 +1087,7 @@ function renderResults() {
   const overlay = document.getElementById("results");
   const detail = state.roundDetail;
   const show = state.phase === "roundOver" && state.showResults && detail;
-  overlay.hidden = !show;
+  overlay.hidden = !show || revealing();         // (effects.js: first a moment to see everybody's cards)
   if (!awaitingLayoff(0)) layoffPick = null;     // a pick only lasts while you are laying off
   if (!show) return;
 
@@ -1191,6 +1238,7 @@ function renderStatus() {
   if (state.closing) shown = [msg("msg.closing")];
   if (givingFor()) shown = [msg("charm.giveAsk")];                 // (ui_run.js)
   if (countingPoints()) shown = state.summary.slice(0, 1);         // (ui_score.js) who closed, but not yet what it came to
+  if (revealing()) shown = [roundHeadline()];                      // (effects.js, game.js) the same, before the results open
   document.getElementById("status").textContent = shown.map(statusText).join(" ");
 }
 
@@ -1220,6 +1268,7 @@ document.getElementById("discard-pile").addEventListener("click", takeDiscard);
 document.getElementById("close-btn").addEventListener("click", toggleClosing);
 // On after a round: to the next one or, when a table of a run is over, to the run screen (ui_run.js)
 function goOn() {
+  if (revealing()) { endReveal(); return; }      // (effects.js: pressed with a key, before the results are open: open them)
   const counting = countingPoints();             // (ui_score.js; only in a run)
   finishCounting();
   if (!state.run || !state.gameOver) act("next");
@@ -1245,25 +1294,93 @@ function setHelpOpen(open) {
   state.showHelp = open;
   render();
 }
-// Escape (and Android's back button in the phone app): close the panel on top, or go back a step on the title screen.
-// Returns false if none was open.
+// Everything that can be open and closed again, the one on top first: [is it open?, close it].
+const PANELS = [
+  [() => feedbackOpen,       () => setFeedbackOpen(false)],      // (ui_feedback.js)
+  [() => state.showHelp,     () => setHelpOpen(false)],          // the help opens on top of the others
+  [() => state.showOnline,   () => setOnlineOpen(false)],
+  [() => state.showSettings, () => setSettingsOpen(false)],
+  [() => state.showScores,   () => setScoresOpen(false)],
+  [() => runView.infoOpen,   () => setRunInfoOpen(false)],       // (ui_run.js)
+  [() => runView.digging,    () => setDigOpen(false)],
+];
+// ...and what belongs to the table, so it only counts while the table is on the page
+const TABLE_PANELS = [
+  [() => state.showResults,  () => { if (revealing()) endReveal(); else setResultsOpen(false); }],     // (effects.js; on their way: open them)
+  [() => leaveAsked,         () => askToLeave(false)],           // (ui_home.js)
+  [undoQuestionOpen,         () => answerUndo(false)],
+  [() => givingFor(),        () => pressCharm(givingFor())],     // (no card to give away after all)
+];
+const openPanels = () => {
+  const onTable = !home.open && !runScreenOpen();                // (nothing to close on the run screen; the results are behind it)
+  return [...PANELS, ...(onTable ? TABLE_PANELS : [])].filter(([isOpen]) => isOpen());
+};
+
+// Escape: close the panel on top, or go back a step on the title screen. Returns false if none was open.
 function closeTopPanel() {
-  if (feedbackOpen) setFeedbackOpen(false);           // (ui_feedback.js)
-  else if (state.showHelp) setHelpOpen(false);        // the help opens on top of the others
-  else if (state.showOnline) setOnlineOpen(false);
-  else if (state.showSettings) setSettingsOpen(false);
-  else if (state.showScores) setScoresOpen(false);
-  else if (runView.infoOpen) setRunInfoOpen(false);   // (ui_run.js)
-  else if (runView.digging) setDigOpen(false);
-  else if (home.open) return homeBack();              // (ui_home.js)
-  else if (runScreenOpen()) return false;             // (nothing to close there; the results are behind it)
-  else if (state.showResults) setResultsOpen(false);
-  else if (leaveAsked) askToLeave(false);             // (ui_home.js)
-  else if (undoQuestionOpen()) answerUndo(false);
-  else if (givingFor()) pressCharm(givingFor());      // (no card to give away after all)
-  else return false;
+  const [top] = openPanels();
+  if (top) { top[1](); return true; }
+  return home.open && homeBack();                                // (ui_home.js)
+}
+
+// Android's back button: the same, and with nothing open from the table to the title screen. Returns false on
+// the title screen itself, where there is nothing left to go back from but the game.
+function goBackOne() {
+  if (closeTopPanel()) return true;
+  if (home.open) return false;
+  leaveTable();                                                  // (ui_home.js; it saves the game)
   return true;
 }
+
+/* ---------------------------------------------------------
+   Android's back button in the browser, and in the game installed from it. (The store app gets
+   the button from Capacitor: start.js. An iPhone has none; there a swipe from the left edge would go
+   back, right where your first card is, so nothing is done for it.)
+   A page cannot catch that button. The browser goes back in its history: to the page before this one, so
+   out of the game. But a page may add entries of its own to the history (pushState), and going back to
+   one of those stays on the page and only sends a "popstate" event. So while there is anything to go back
+   from, we keep a few such entries in stock. Each press of Back takes one, and we go back one step (goBackOne).
+   They may only be added after a tap: Chrome skips the entries that a page adds by itself, all of them, and would
+   leave the game. That is why there is a stock, and not one entry for each open panel: a panel can also open
+   by itself (the results), or because of Back (the question whether you want to leave an online game).
+   --------------------------------------------------------- */
+const USES_BROWSER_BACK = /Android/.test(navigator.userAgent) && !window.Capacitor;
+const BACK_STOCK = 5;                                   // how many times you can press Back without a tap in between
+const entryNow = () => history.state?.entry ?? 0;       // which of our entries the browser is at (0: the page itself)
+let backEntries = entryNow();                           // the same, as we last knew it (after a reload they are still there)
+let droppingEntries = false;                            // did we ask the browser to go back ourselves? Its popstate comes later
+let tappedSinceBack = false;                            // may entries be added?
+
+// Is there anything to go back from? Only not on the title screen itself
+const canGoBack = () => !home.open || openPanels().length > 0 || Boolean(HOME_STEPS[home.step]);       // (ui_home.js)
+
+// Called at the end of render(), and at every tap: fill up the stock, or drop it on the title screen
+function syncBackEntries() {
+  if (!USES_BROWSER_BACK || droppingEntries) return;
+  if (canGoBack()) {
+    while (tappedSinceBack && backEntries < BACK_STOCK) history.pushState({ entry: ++backEntries }, "");
+  } else if (backEntries > 0) {
+    droppingEntries = true;
+    history.go(-backEntries);
+  }
+}
+if (USES_BROWSER_BACK) {
+  // (`capture`: also if something on the page keeps the event to itself. Escape is no tap for the browser, nor is the
+  // Back button of a mouse, which has a number of its own: 0 is the left button or a finger)
+  for (const type of ["pointerup", "click", "keydown"]) window.addEventListener(type, (e) => {
+    if (!e.isTrusted || e.key === "Escape" || e.button > 0) return;
+    tappedSinceBack = true;
+    syncBackEntries();
+  }, { capture: true });
+  window.addEventListener("popstate", () => {
+    const pressed = droppingEntries ? 0 : backEntries - entryNow();      // how many steps you went back (0: we did it)
+    droppingEntries = tappedSinceBack = false;
+    backEntries = entryNow();
+    for (let i = 0; i < pressed; i++) goBackOne();
+    syncBackEntries();
+  });
+}
+
 // Closing Settings with a "start a new game?" question still open counts as "no"
 // (closeConfirm puts the dropdowns back to what the game is using)
 function setSettingsOpen(open) {
@@ -1674,6 +1791,7 @@ document.getElementById("res-newgame").addEventListener("click", () => {
 // (and fold or unfold the Hints panel on its title line, a <summary>).
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closeTopPanel(); return; }
+  if (e.key === "Enter" && revealing()) { e.preventDefault(); endReveal(); return; }      // (effects.js)
   if (e.ctrlKey || e.metaKey || e.altKey || dragFrom !== null) return;
   if (["SELECT", "INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
 

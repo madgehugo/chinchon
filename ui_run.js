@@ -82,7 +82,7 @@ const rivalRulesText = rival => rivalRules(rival).join("\n") || t("run.noRule");
 // The face of the rival at the table (a mood of FACES in portraits.js). La Abuela does not let you see
 // that she is glad when you beat her: that comes on the run screen (celebrateRun).
 function rivalMood() {
-  if (!state.gameOver || countingPoints()) return "calm";        // (ui_score.js: not before the points have been counted)
+  if (!state.gameOver || outcomeHidden()) return "calm";         // (effects.js: not before the points have been counted)
   if (state.winner !== 0) return "happy";
   return currentRival().id === BOSS ? "calm" : "sad";
 }

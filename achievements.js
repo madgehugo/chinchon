@@ -194,7 +194,7 @@ function countFinish(f) {
    ---------------------------------------------------------
    A note at the top of the window, over whatever is open, that goes away by itself; taps go through it.
    One at a time: several unlocked together follow each other. In a run it waits until the points of the
-   round have been counted (countingPoints in ui_score.js), or it would give away how the round ended.
+   round have been counted (countingPoints in ui_score.js) and its results are open (revealing in effects.js), or it would give away how the round ended.
    A line in the results (or on the run screen) is there as well, for whoever looked away; for Undo, it is in the next ones.
    --------------------------------------------------------- */
 const UNLOCK_POP_MS = 4000;
@@ -219,7 +219,7 @@ function clearUnlockPops(group) {
 
 // Called by render()
 function renderUnlockPop() {
-  if (unlockPopTimer === null && unlockPops.length > 0 && !countingPoints()) {
+  if (unlockPopTimer === null && unlockPops.length > 0 && !countingPoints() && !revealing()) {
     unlockPopTimer = setTimeout(() => {
       unlockPops.shift();
       unlockPopTimer = null;

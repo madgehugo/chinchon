@@ -118,6 +118,8 @@ const { GAME_URL, OUT, makeChecker, newGameFromTitle } = require('./helpers');
   await page.click('#home-continue');
   await page.evaluate(() => { clearTimeout(state.timer); state.totals = state.totals.map((_, p) => p === 0 ? 0 : 300); state.maxReentries = 0; endRoundStalemate(); });
   check(await page.evaluate(() => state.gameOver), '(the game is over)');
+  await page.keyboard.press('Escape');                       // (opens the results, which wait a moment; the next one hides them)
+  check(await seen('results'), 'Escape does not skip the results of a round that has just ended');
   await page.keyboard.press('Escape');
   await page.click('#home-btn');
   check(!(await seen('home-continue')) && !(await seen('results')), 'a finished game is not one to continue, and its results stay behind');

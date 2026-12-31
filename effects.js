@@ -20,7 +20,7 @@
    --------------------------------------------------------- */
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");  // live: .matches follows the OS setting
 let animSeen = { deals: 0, drawLen: 0, discardLen: 0, handLen: [],      // what the previous render looked like
-                 phase: null, current: null, gameOver: false, charms: {}, pot: 0, theft: false };
+                 phase: null, current: null, gameOver: false, charms: {}, pot: 0, theft: false, totals: [], inGame: [] };
 let discardFrom = null;       // where the card you just tapped was (set by the tap, used once)
 
 // Take the table as it is now for what was on it all along: the next render() slides no cards,
@@ -30,8 +30,10 @@ function settleTable() {
   animSeen = { deals: state.deals, drawLen: state.drawPile.length, discardLen: state.discardPile.length,
                handLen: state.hands.map(hand => hand.length),
                phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] }, pot: state.pots[0],
-               theft: Boolean(theftOnShow()) };       // (run.js)
+               theft: Boolean(theftOnShow()), totals: [...state.totals], inGame: [...state.inGame] };       // (run.js)
   discardFrom = null;
+  clearTimeout(reveal.timer);                         // (a round that was over already keeps nobody waiting: see below)
+  reveal.timer = null;
   meldsSeen = { deals: null, count: 0 };              // (ui.js: as after a new deal, which never glows)
 }
 
@@ -60,6 +62,77 @@ function slideToDiscard(el, from, matchSize) {
   slideFrom(el, from, matchSize);
 }
 
+/* ---------------------------------------------------------
+   The end of a round: before the results cover the table there is a moment in which the last card flies to the
+   pile and the others turn their cards over. A tap anywhere (or Enter) opens the results at once. There is no
+   such moment with reduced motion, nor for a round that was over already (a saved game, Skip to the end), nor while
+   a panel covers the table. Like the animations it belongs to the screen: state.showResults is true all along.
+   Meanwhile the table shows who closed, but not yet what it came to: the totals and who is out are those from before.
+   --------------------------------------------------------- */
+const REVEAL_MS = { normal: 950, fast: 550 };     // how long it lasts, by the Speed setting
+const FLIP_MS = 200;                              // one card turning over
+const FLIP_STAGGER_MS = { normal: 35, fast: 15 }; // from one card of a hand to the next
+// timer: ends it (null: there is none). deals: the deal it is about. totals, inGame: those of every player before the round ended
+const reveal = { timer: null, deals: null, totals: [], inGame: [] };
+
+const revealing = () => reveal.timer !== null && reveal.deals === state.deals && state.phase === "roundOver" && state.showResults;
+
+// Must the page still keep to itself how the round ended? Until the results are open and, in a run, their points counted (ui_score.js)
+const outcomeHidden = () => revealing() || countingPoints();
+const isOutOnShow = p => revealing() ? !reveal.inGame[p] : !state.inGame[p] && !countingPoints();
+
+// Called by render() before it draws anything: has a round ended since the last time?
+function startReveal() {
+  if (state.phase !== "roundOver" || !state.showResults || REDUCED_MOTION.matches) return;
+  if (animSeen.phase === null || animSeen.phase === "roundOver" || animSeen.deals !== state.deals) return;
+  if (PANELS.some(([isOpen]) => isOpen())) return;                                         // (ui.js)
+  clearTimeout(reveal.timer);
+  Object.assign(reveal, { deals: state.deals, totals: animSeen.totals, inGame: animSeen.inGame });
+  reveal.timer = setTimeout(endReveal, REVEAL_MS[playingFast() ? "fast" : "normal"]);      // (game.js)
+}
+
+function endReveal() {
+  const wasOn = revealing();
+  clearTimeout(reveal.timer);
+  reveal.timer = null;
+  if (!wasOn) return;                               // (you went to the title screen meanwhile)
+  restartCounting();                                // (ui_score.js)
+  if (state.gameOver && state.winner === 0 && !countingPoints()) playSound("win");         // (animateChanges left it to us)
+  render();
+}
+
+// (`capture`: before anything on the page hears of the press, so that it does nothing else. The click that belongs to
+// it comes after the results have opened, and those ignore a click that did not begin on them: see pressedOnResults in ui.js)
+document.addEventListener("pointerdown", (e) => {
+  if (!revealing()) return;
+  e.stopPropagation();
+  endReveal();
+}, { capture: true });
+
+// The last card flies from `from` (null: from the hand of whoever closed), and the others' cards turn over
+function animateReveal(from) {
+  if (!revealing()) return;
+  const { closer } = state.roundResult;
+  const top = document.querySelector("#discard-slot .card");
+  // (it flies already if the table was drawn only once, as with a view from the server)
+  if (top && closer !== null && top.getAnimations().length === 0) slideToDiscard(top, from ?? rectOf(`hand-${closer}`), from !== null);
+  const stagger = FLIP_STAGGER_MS[playingFast() ? "fast" : "normal"];
+  for (let p = 1; p < state.numPlayers; p++) {
+    document.querySelectorAll(`#hand-${p} .card`).forEach((card, i) => turnOver(card, MOVE_MS / 2 + i * stagger));
+  }
+}
+
+// Turn a card that is face up already: for the first half it looks like a back and gets narrower, for the second
+// half it shows its face and gets wider again
+function turnOver(card, delay) {
+  card.classList.add("back");
+  const half = { duration: FLIP_MS / 2, easing: "ease-in" };
+  card.animate([{ transform: "none" }, { transform: "scaleX(0)" }], { ...half, delay }).onfinish = () => {
+    card.classList.remove("back");
+    card.animate([{ transform: "scaleX(0)" }, { transform: "none" }], { ...half, easing: "ease-out" });
+  };
+}
+
 const rectOf = id => document.getElementById(id).getBoundingClientRect();
 
 // The cards of a new round fly out of the draw pile one at a time, round the table
@@ -81,7 +154,7 @@ function animateChanges(rebuilt) {
   const now = { deals: state.deals, drawLen: state.drawPile.length,
                 discardLen: state.discardPile.length, handLen: prev.handLen.slice(),
                 phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] }, pot: state.pots[0],
-                theft: Boolean(theftOnShow()) };
+                theft: Boolean(theftOnShow()), totals: [...state.totals], inGame: [...state.inGame] };
   // Did you just make this move, which a charm of a run allows? (CHARM_MOVES in run.js)
   const justPlayed = name => (now.charms[name] ?? 0) > (prev.charms[name] ?? 0);
   state.hands.forEach((hand, p) => { if (rebuilt[p]) now.handLen[p] = hand.length; });
@@ -134,12 +207,16 @@ function animateChanges(rebuilt) {
   // The round just ended (a close or a stalemate), the game just ended with your win,
   // or your turn just began
   if (now.phase === "roundOver" && prev.phase !== "roundOver") {
+    // (the end of a round draws the table more than once, and each time makes new cards. So the cards move only when
+    // all that is done: queueMicrotask runs a function as soon as the script that is running now has finished)
+    const from = discardFrom;
+    if (revealing()) queueMicrotask(() => animateReveal(from));
     const chinchon = Boolean(state.roundResult && state.roundResult.chinchon);
     playSound(chinchon ? "chinchon" : "close");
     if (chinchon) launchFireworks();                   // the easter egg (not with reduced motion)
   }
-  // (in a run the points are still being counted: then it waits for that, in finishCounting in ui_score.js)
-  if (now.gameOver && !prev.gameOver && state.winner === 0 && !countingPoints()) playSound("win");
+  // (not before the page tells it: then endReveal plays it or, in a run, finishCounting in ui_score.js)
+  if (now.gameOver && !prev.gameOver && state.winner === 0 && !outcomeHidden()) playSound("win");
   if (now.phase === "draw" && now.current === 0 && now.deals === prev.deals &&
       (prev.current !== 0 || prev.phase !== "draw")) {
     playSound("turn");

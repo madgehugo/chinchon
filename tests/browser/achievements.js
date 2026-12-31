@@ -173,6 +173,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFi
   await page.evaluate(() => { setScoresOpen(false); newGame(3); });
   await clear();
   await endGameWon();
+  await page.waitForSelector('#results:not([hidden])', { timeout: 3000 });      // (first a moment to see everybody's cards)
   check(await page.isVisible('#results-achievements'), 'several at once are announced together');
   await page.waitForTimeout(600);                             // (the panel fades in)
   await page.screenshot({ path: `${OUT}/achievements-results-es-390.png` });

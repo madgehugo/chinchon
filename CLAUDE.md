@@ -62,6 +62,9 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   The record keeps which levels are open (`runRecord.unlocked`), also after a reset.
 * **A run** is `state.run` (null in every other game, and whatever sets up another table must set it to null). It is saved in its own
   place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
+* **Before the results open** (`revealing()` in `effects.js`) `state.showResults` is true already: anything new on the page that tells how the round
+  ended, in any mode, must wait for `outcomeHidden()` (that and `countingPoints()`), and totals and OUT come from `totalOnShow` and `isOutOnShow`. Browser tests that need the panel right after a close wait for `#results`, or use reduced motion.
+* **A new panel** needs an entry in `PANELS` or `TABLE_PANELS` (`ui.js`), or Escape and Android's back button do not know it. Test that button with the browser's own Back (`phone.js`): `history.back()` does not skip entries, and `page.evaluate` counts as a tap.
 * **The three records** (`record.js`, `achievements.js`, `run_record.js`) read, save and remember what they counted through the
   functions at the top of `record.js`. Two tabs share them: call the `refresh...()` of a record before adding to it.
   `newRun`, `startTable`, `chooseCharm`, `switchGrudge` and `spendGrudge` are not actions: the server must never run them.
@@ -128,6 +131,8 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   bars like `#deck-confirm`.
 
 * Store apps are upright-only on phones; tablets turn. Sideways phones are supported in the browser only.
+* On a phone held upright the felt runs to both edges, with wood only above and below, so that your cards can be bigger. No text under 12px
+  (one exception: three charms on a small phone on its side).
 * The status line stays short: one line in normal play. The table has no pile names and no stitching.
 * Card faces, card back and app icon stay as they are.
 * Settings with few choices are `<select class="segmented">`: buttons are drawn beside it (`makeSegments` in `ui.js`), but

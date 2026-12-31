@@ -28,7 +28,7 @@
 | `tutorial.js` | The tutorial: the fixed deal, the scripted CPU (`STRATEGIES.tutorial`), the coach's steps, which moves are allowed, and the first-visit offer. Screen only, like `ui.js`. |
 | `ui.js` | Drawing the table (`render()`), clicks, touch and mouse dragging, the panels, toasts, saving settings and the game. |
 | `record.js` | Your record (the results of your Classic games, by CPU level), and what the three records share: reading and saving a store, remembering what was counted already, the Reset buttons that ask first. |
-| `effects.js` | Card animations, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
+| `effects.js` | Card animations, the moment before the results open, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
 | `ui_score.js` | The points of a round in a run, counted step by step in the results panel. It only shows the steps that `scoreSteps` (`rules.js`) worked out. |
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
@@ -184,8 +184,14 @@ Benchmark (`node tools/bench.js 3200 <A> <B>`, 2 CPUs of each level, seats and s
 | hard vs medium | 15.14 | 19.97 | -4.82 |
 | medium vs easy | 16.80 | 21.25 | -4.45 |
 
-* A **tap** on one of your cards discards it (or closes, in closing mode); a **drag** rearranges the hand. Both use pointer
-  events, so mouse, touch and pen share one code path.
+* A **tap** on one of your cards discards it (or closes, in closing mode); a **drag** rearranges the hand, or does the same
+  as a tap if you drop the card on the discard pile. Both use pointer events, so mouse, touch and pen share one code path.
+* **The end of a round:** `state.showResults` is true at once, but the panel waits about a second (`revealing()` in `effects.js`) while the
+  last card lands and the others' cards turn over. Until then the table shows the totals from before (`outcomeHidden()`). A press anywhere, Enter or Back ends the wait. In a run the points are only counted after it.
+  There is no wait with reduced motion, nor for a round that was over already (a saved game, Skip to the end: `settleTable()`).
+* **Going back:** `openPanels()` in `ui.js` lists everything that is open, the one on top first. Escape closes that one (`closeTopPanel`), and Android's
+  back button also goes from the table to the title screen (`goBackOne`). In a browser that button moves through the page's history,
+  so on Android `syncBackEntries()` keeps a stock of five entries there, filled up at every tap (Chrome skips entries added without one). A new panel needs an entry in `PANELS` or `TABLE_PANELS`.
 
 ## Changing things
 

@@ -35,7 +35,7 @@ until Capacitor moves to a newer one.)
 **After changing the game:** `cd app && npm run sync` (copies the files into both native projects), then build:
 `npm run ios` opens Xcode (choose a simulator or your phone, press Run); `npm run android` opens Android Studio (Run).
 After changing `icon.svg`, `node tools/make_icons.js` also redraws the native icons and launch screens.
-Inside the app `start.js` sees `window.Capacitor` (`NATIVE_APP`): it skips the service worker, saves on the native `pause` event (Android's web view does not always report going to the background) and handles the back button.
+Inside the app `start.js` sees `window.Capacitor` (`NATIVE_APP`): it skips the service worker, saves on the native `pause` event (Android's web view does not always report going to the background) and handles the back button (in a browser `ui.js` does that, through the page's history).
 
 **Upright on phones:** the apps lock phones to portrait and let tablets turn. iOS does it in `Info.plist` (the iPhone list
 of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's

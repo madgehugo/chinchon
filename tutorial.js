@@ -203,10 +203,11 @@ function renderTutorial() {
   const box = document.getElementById("coach");
   document.getElementById("tutorial-start").hidden = Boolean(online.code);
   document.getElementById("tutorial-offer").hidden = !tutorialOffered || tutorial.active || Boolean(online.code);
-  box.hidden = !tutorial.active;
-  document.getElementById("status").hidden = tutorial.active;          // the coach takes its place
-  // The last step floats at the bottom of the screen, over the results (style.css)
+  // The last step floats at the bottom of the screen, over the results (style.css), and comes with them
   const floating = tutorial.active && Boolean(tutorialStep().last);
+  const waiting = floating && revealing();                             // (effects.js)
+  box.hidden = !tutorial.active || waiting;
+  document.getElementById("status").hidden = tutorial.active && !waiting;          // the coach takes its place
   box.classList.toggle("floating", floating);
   // The table is a layer of its own (will-change in style.css), so nothing inside it can be drawn
   // over the results panel: while the box floats, it is moved out of the table to the page itself.
