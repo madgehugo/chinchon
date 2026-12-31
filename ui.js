@@ -443,10 +443,10 @@ let undoQuestion = null;        // the moment (thisMoment) the question is about
 const undoQuestionOpen = () => undoOffered() && undoQuestion === thisMoment();
 
 function undoWasAsked() {
-  try { return localStorage.getItem(UNDO_ASKED_KEY) !== null; } catch (err) { return false; }
+  try { return shelf().getItem(shelfKey(UNDO_ASKED_KEY)) !== null; } catch (err) { return false; }
 }
 function askUndo() {
-  try { localStorage.setItem(UNDO_ASKED_KEY, "asked"); } catch (err) { /* it will ask again; fine */ }
+  try { shelf().setItem(shelfKey(UNDO_ASKED_KEY), "asked"); } catch (err) { /* it will ask again; fine */ }
   clearTimeout(state.timer);
   undoQuestion = thisMoment();
   render();
@@ -1409,16 +1409,27 @@ function optionToLimit(value) { return value === "none" ? null : Number(value); 
    --------------------------------------------------------- */
 const keptHere = {};      // key -> text: only what localStorage would not take
 function keep(key, text) {
-  try { localStorage.setItem(key, text); delete keptHere[key]; } catch (err) { keptHere[key] = text; }
+  try { shelf().setItem(shelfKey(key), text); delete keptHere[key]; } catch (err) { keptHere[key] = text; }
 }
 // What was kept under `key`, as an object, or null if there is nothing (or it is damaged)
 function kept(key) {
-  try { return JSON.parse(keptHere[key] ?? localStorage.getItem(key)); } catch (err) { return null; }
+  try { return JSON.parse(keptHere[key] ?? shelf().getItem(shelfKey(key))); } catch (err) { return null; }
 }
 function forget(key) {
   delete keptHere[key];
-  try { localStorage.removeItem(key); } catch (err) { /* nothing is stored there then */ }
+  try { shelf().removeItem(shelfKey(key)); } catch (err) { /* nothing is stored there then */ }
 }
+
+// For trying things out while developing: with ?unlocks=none or ?unlocks=all in the address, the game starts with no
+// challenge done, or with all of them (run_record.js). Your own games, records and settings must not notice, so
+// everything above then goes into sessionStorage: a store of this browser tab only, which survives a reload and is
+// gone when the tab is closed. Only on the developer's computer, never on the public page, and not in the store
+// app (window.Capacitor, see start.js), which calls itself localhost too.
+const ON_THIS_COMPUTER = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+const TRYING = ON_THIS_COMPUTER && !window.Capacitor
+  ? ["none", "all"].find(value => value === new URLSearchParams(location.search).get("unlocks")) : undefined;      // (undefined: a normal visit)
+const shelf = () => TRYING ? sessionStorage : localStorage;
+const shelfKey = key => TRYING ? `trying-${TRYING}-${key}` : key;      // (so that the two do not mix in one tab either)
 
 const SETTINGS_STORAGE_KEY = "chinchon-settings";   // localStorage key for the settings object
 

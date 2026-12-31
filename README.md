@@ -253,7 +253,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   with them ended: whoever won gloats, and whoever lost sulks. Between tables a screen shows the next rival and their special rule, the
   choice of a charm (with who is next), or how far you got. Beat La Abuela and she shows how proud she is.
   Some charms are pairs: own both and one of them gets stronger. Winning a run opens the first of five levels, each with one more restriction, and New game then asks for the level. At the table your charms are small icons under your name and the rival's rule is
-  under theirs; a tap on either explains them. Eight of the 21 charms are moves you make yourself, such as looking at the next card. Each has a button where Undo is in
+  under theirs; a tap on either explains them. Everybody starts with ten charms; the other eleven, and the rule Grudge, are earned with twelve challenges, which are listed in the Scores sheet and suggested, two at a time, before the first table. Eight of the 21 charms are moves you make yourself, such as looking at the next card. Each has a button where Undo is in
   Classic (three or more show as emojis only), greyed out when it cannot be used; `R` is Second Look. A run has no Undo,
   Practice mode, Suggest a move or game settings, and a record, a gallery of the rivals you have beaten, and achievements of its own.
 * A slim top bar holds the title, the current round and round icon buttons for Scores, Hints, Help, Sound (on/off) and Settings,
@@ -394,7 +394,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `game.js` | The game state (`state`), turns, rounds, scoring, elimination and re-entry, saving and restoring, players leaving and coming back (online), `ACTIONS`, the list of moves a player can make, and Undo. |
 | `run.js` | The mode "Abuela Takes No Prisoners": its rivals and charms, the rules they give each seat, the run from table to table (`state.run`), and the moves that some charms allow (`CHARM_MOVES`). |
 | `challenges.js` | The challenges of that mode, which unlock charms: the list, and the facts about a round and a table that count towards them (`state.run.feats`). |
-| `run_record.js` | The record and the achievements of that mode, apart from the Classic ones. |
+| `run_record.js` | The record, the achievements and the finished challenges of that mode, apart from the Classic ones. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
 | `tests.js` | Unit tests for the rules and CPU logic; they run on page load while developing (from disk, localhost or with `?test`) and report in the console (F12). |
@@ -452,7 +452,10 @@ the game also works from `file://`, where browsers block modules.
 * **The Pot** (`potStep`, `potMax`). What is in each player's pot is `state.pots`. `playOn(p, index)` in `game.js` is the one way to discard without closing, for
   people and CPUs alike, and fills it; `scoreSteps` counts it. `potIfPlayedOn(p)` says what would be in it, for `playOn` as well as for the screen.
 * **Challenges** (`challenges.js`). The id of a challenge is that of its reward. `noteTaken`, `notePassedUp` and `noteRound` are called by the engine and
-  only do something in a run. A challenge done is in `state.run.feats.done`; what it unlocks is a matter for the next run.
+  only do something in a run. A challenge done is in `state.run.feats.done`; what it unlocks is a matter for the next run. `recordRun()` copies it to a store of its own at once
+  (`challengesDone` in `run_record.js`, `chinchon-challenges` in localStorage), which neither Reset touches, and `startRun()` (`ui_run.js`) gives the next run its `pool` from there.
+  To try the mode with nothing or everything unlocked, open the game on your own computer with `?unlocks=none` or `?unlocks=all`. It then keeps everything apart, in `sessionStorage`
+  (`TRYING` in `ui.js`), so your own games and records stay as they are; closing the tab ends it. It does nothing on the public page or in the store apps.
 * **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `RIVAL_GROUPS` sorts them by how hard they are to beat, and
   `STRONGER` has the version of their rule that the tough ones play by at tables 4 and 5. `drawRivals(seed)` picks who turns up, from the group of each table, who is `strong`,
   and which two rules La Abuela has learned from them (`mastered`: those she has in the stronger version). All of it is kept in `state.run`, so that a saved run never changes, and `rivalAt(run, table)` puts them together.

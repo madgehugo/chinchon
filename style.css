@@ -282,6 +282,13 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #grudge-choice { display: grid; gap: 8px; }
 #grudge-text { margin: 0; text-align: center; font-size: var(--fs-sm); line-height: 1.4; }
 #grudge-spend { font-size: var(--fs-sm); }
+/* Challenges to try, before the first rival: the icon of the reward, and beside it what to do */
+#run-tips-list { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.4; }
+#run-tips-list li { display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; }
+.tip-icon { font-size: 20px; line-height: 1.2; text-align: center; }
+.tip-reward { color: var(--gold); }
+#run .unlocked { margin: 0; }
+#run-earned { font-size: var(--fs-sm); }
 /* How strict is La Abuela? One button per level (they look like a setting's, see .segments), and what holds at the chosen one */
 #home-run-levels { display: grid; gap: 10px; justify-items: center; }
 #home-run-levels h3 { margin: 0; font-size: 1rem; text-align: center; }
@@ -384,6 +391,9 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #run.tight #run-rule { padding: 5px 10px; font-size: .78rem; line-height: 1.3; }
 #run.tight[data-phase="charm"] #run-rule-short { display: block; font-size: .78rem; font-weight: 400; line-height: 1.3; }
 #run.tight #run-offer { gap: 7px; }
+#run.tight #run-tips h3 { margin-bottom: 4px; }
+#run.tight #run-tips-list { gap: 5px; font-size: .78rem; line-height: 1.3; }
+#run.tight :is(#run-earned, #run-rewards) { padding: 5px 10px; font-size: .78rem; line-height: 1.3; }
 #run.tight #run-offer .charm { padding: 6px 10px; }
 #run.tight #run-offer :is(.charm-text, .charm-pair) { font-size: .75rem; line-height: 1.25; }
 #run.tight[data-phase="charm"] .home-buttons button { padding-inline: 8px; font-size: var(--fs-sm); }     /* (side by side, also in Spanish) */
@@ -392,8 +402,13 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 @media (max-height: 400px) {
   #run.tight { margin: 2px 0; padding-block: 6px; }
   #home-run.tight { gap: 4px; }
-  #home-run.tight #grudge-choice { grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }     /* (its explanation beside it) */
-  #home-run.tight #grudge-text { text-align: left; }
+  :is(#home-run, #run).tight #grudge-choice { grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }     /* (its explanation beside it) */
+  :is(#home-run, #run).tight #grudge-text { text-align: left; font-size: .72rem; line-height: 1.25; }
+  #run.tight :is(#run-tips-list, #run-earned) { font-size: .72rem; line-height: 1.25; }
+  #run.tight #run-tips-list li { grid-template-columns: 20px 1fr; column-gap: 6px; }
+  #run.tight .tip-icon { font-size: 16px; }
+  #run.tight #run-tips h3 { display: none; }              /* (what they are is clear from their rewards) */
+  #run.tight #grudge-choice .opt { min-height: 0; padding-block: 1px; }
   #home-run.tight #level-rules, #home-run.tight #grudge-text, #home-run.tight .home-note { font-size: .72rem; line-height: 1.25; }
   #run.tight #run-box { gap: 4px; }
   #run.tight #grudge-spend { min-height: 26px; }
@@ -407,7 +422,7 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 /* Wide enough for the charms side by side */
 @media (min-width: 600px) {
   #run[data-phase="charm"] #run-box { width: min(860px, 100%); }
-  #run-offer { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  #run-offer, #run-tips-list { grid-auto-flow: column; grid-auto-columns: 1fr; }
 }
 /* Low windows: La Abuela's picture at the end of a run won stands beside the words. (`display: contents`
    makes #run-head itself disappear, so that what is in it takes part in the grid.) */
@@ -907,6 +922,7 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 body:has(#unlock-pop .toast) #feedback-toast { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 64px); }     /* (both at once: under it) */
 #unlock-pop .pop-icon { font-size: 1.6rem; line-height: 1; }
 #unlock-pop .pop-label { display: block; font-size: var(--fs-xs); color: var(--gold); }
+#unlock-pop .pop-joins { display: block; font-size: var(--fs-xs); font-weight: 400; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 /* A seat's round score, floating up from its name (the movement is in ui.js) */
 .score-pop {
@@ -1263,27 +1279,30 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 :is(#record-confirm, #run-record-confirm) button, :is(#ach-confirm, #run-ach-confirm) button { margin: 0; white-space: nowrap; }
 
 /* ---------- Achievements (achievements.js): the list in the Scores sheet, and the line in the results ---------- */
-:is(#achievements, #run-achievements) { margin-top: 22px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: var(--fs-sm); }
-:is(#achievements, #run-achievements) h3 { margin: 0; font-size: var(--fs-sm); }
+:is(#achievements, #run-achievements, #run-challenges) { margin-top: 22px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: var(--fs-sm); }
+:is(#achievements, #run-achievements, #run-challenges) h3 { margin: 0; font-size: var(--fs-sm); }
 :is(#ach-reset, #run-ach-reset) { margin-top: 12px; }
 /* As many columns as fit, each at least 230px wide (one on a phone) */
-:is(#ach-list, #run-ach-list) { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px;
+:is(#ach-list, #run-ach-list, #challenge-list) { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px;
             grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 /* One achievement: the icon on the left; the name, what to do and the date (or progress) beside it */
-:is(#ach-list, #run-ach-list) li {
+:is(#ach-list, #run-ach-list, #challenge-list) li {
   display: grid; grid-template-columns: 34px 1fr; column-gap: 10px;
   padding: 9px 12px;
   background: var(--gold-soft);
   border: 1px solid var(--gold-line);
   border-radius: var(--r-md);
 }
-:is(#ach-list, #run-ach-list) li.locked { background: var(--glass-soft); border-color: var(--glass-line); }
-:is(#ach-list, #run-ach-list) li.locked .ach-icon { filter: grayscale(1); opacity: .45; }
+:is(#ach-list, #run-ach-list, #challenge-list) li.locked { background: var(--glass-soft); border-color: var(--glass-line); }
+:is(#ach-list, #run-ach-list, #challenge-list) li.locked .ach-icon { filter: grayscale(1); opacity: .45; }
 .ach-icon { grid-row: 1 / span 3; align-self: center; font-size: 26px; line-height: 1; text-align: center; }
+#challenge-list .ach-icon { grid-row: 1 / span 4; }      /* (a challenge has a line more: its reward) */
+#run-challenges > p { margin: 8px 0 0; color: var(--text-dim); }
+.ach-reward { margin: 3px 0; }
 .ach-name { font-weight: 700; }
 .ach-desc { color: var(--text-dim); }
 .ach-state { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-:is(#ach-list, #run-ach-list) li:not(.locked) .ach-state { color: var(--gold); }
+:is(#ach-list, #run-ach-list, #challenge-list) li:not(.locked) .ach-state { color: var(--gold); }
 .unlocked {
   margin: 8px 2px; padding: 8px 12px;
   font-size: var(--fs-sm); font-weight: 600;

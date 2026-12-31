@@ -198,7 +198,9 @@ function countFinish(f) {
    A line in the results (or on the run screen) is there as well, for whoever looked away; for Undo, it is in the next ones.
    --------------------------------------------------------- */
 const UNLOCK_POP_MS = 4000;
-let unlockPops = [];             // those to show, as { group, icon, title, name }: the last two are keys of i18n.js. The first is on show, if...
+// Those to show, as { group, icon, title, name }: the last two are keys of i18n.js. A challenge (popChallenges in ui_run.js) also has
+// `reward`, the id of what it unlocks. The first is on show, if...
+let unlockPops = [];
 let unlockPopTimer = null;       // ...this timer is running, which takes it away
 
 // `group`: as in achName below
@@ -223,10 +225,12 @@ function renderUnlockPop() {
       unlockPopTimer = null;
       renderUnlockPop();
     }, UNLOCK_POP_MS);
+    if (unlockPops[0].reward) noteChallengeTold(unlockPops[0].reward);          // (run_record.js)
   }
   const box = document.getElementById("unlock-pop"), pop = unlockPopTimer === null ? null : unlockPops[0];
   // Only made anew when it is about something else: that starts its animation, and is read out by a screen reader
-  const text = pop ? `${t(pop.title)}: ${t(pop.name)}` : "";
+  const joins = pop?.reward ? t("challenge.joins", { reward: rewardName(pop.reward) }) : "";      // (ui_run.js)
+  const text = pop ? `${t(pop.title)}: ${t(pop.name)}. ${joins}` : "";
   if (box.dataset.shows === text) return;
   box.dataset.shows = text;
   box.replaceChildren();
@@ -234,6 +238,7 @@ function renderUnlockPop() {
   const toast = makeElement("div", "toast"), words = makeElement("span", ""), icon = makeElement("span", "pop-icon", pop.icon);     // (ui_run.js)
   icon.setAttribute("aria-hidden", "true");
   words.append(makeElement("span", "pop-label", t(pop.title)), makeElement("span", "", t(pop.name)));
+  if (joins) words.append(makeElement("span", "pop-joins", joins));
   toast.append(icon, words);
   box.append(toast);
 }
@@ -258,6 +263,8 @@ function renderAchievements() {
   if (state.run && state.gameOver) labels.push(...runUnlockedLabels());      // (ui_run.js)
   line.textContent = unlockedText(labels);
   line.hidden = labels.length === 0 || countingPoints();                     // (ui_score.js: first the points, in a run)
+
+  renderChallengeLine();                                                     // (ui_run.js) the same for a challenge
 
   // In the Scores sheet: all of them, the locked ones greyed out with how far you are
   if (!state.showScores) return;

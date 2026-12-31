@@ -7,7 +7,8 @@
        choice of a charm (and what a grudge does to it), or the end of the run (with La Abuela proud of you, if you beat her);
      - at the table: the charms you own and the rival's special rule, under the two names, and the
        panel that explains them (#run-info); a button for each charm that is a move of yours;
-     - the record and the achievements of this mode, in the Scores sheet.
+     - the challenges, and what they unlock: suggested on the introduction of the first rival, said in the
+       results and at the end of the run, and listed with the record and the achievements in the Scores sheet.
    The title screen's part (Continue, New game) is in ui_home.js.
 
    A table that is won or lost shows its round results first, as in Classic. Their button leads on to
@@ -109,22 +110,26 @@ function showRunScreen() {
   document.getElementById("run-heading").focus();
 }
 
-// Have you unlocked Grudge? (Everything is open until the challenges have their screens: stage D in ROGUELIKE.md)
-const grudgeUnlocked = () => true;
+// Have you unlocked Grudge? (run_record.js)
+const grudgeUnlocked = () => isChallengeDone("grudge");
 
 // A new run, from the title screen or from the end of the last one
 function startRun(level = runRecord.level) {
   // With the switch on the screen, the run is played as it says. The functions below read the record again, and another tab
   // may have changed it, so ask first. With no switch here, the last choice counts, wherever it was made.
-  if (grudgePlace() !== "home-grudge") refreshRunRecord();         // (run_record.js)
-  const grudgeOpen = grudgeUnlocked(), grudge = grudgeOpen && runRecord.grudge;
-  if (grudgePlace() === "home-grudge") noteGrudgeKnown();          // (run_record.js)
+  const seesSwitch = grudgePlace() === "home-grudge";
+  if (!seesSwitch) refreshRunRecord();            // (run_record.js)
+  const wanted = runRecord.grudge;
+  if (seesSwitch) noteGrudgeKnown();              // (run_record.js)
   const old = runToContinue();                    // (ui_home.js)
   if (old) giveUpRun(old.run);                    // (run_record.js; the title screen has asked)
+  // What the challenges have unlocked by now, also those of the run just given up and of another tab
+  refreshChallengesDone();                        // (run_record.js)
+  const pool = unlockedCharms(Object.keys(challengesDone.done)), grudgeOpen = grudgeUnlocked();      // (run.js)
   if (home.open) closeHome();
   tutorialOffered = false;
   runView.movedOn = false;
-  newRun(undefined, level, { grudgeOpen, grudge });       // (run.js; undefined: any seed)
+  newRun(undefined, level, { pool, grudgeOpen, grudge: grudgeOpen && wanted });       // (run.js; undefined: any seed)
   showRunScreen();
 }
 
@@ -156,6 +161,7 @@ function runGo() {
   const phase = state.run.phase;
   if (phase === "rival") {
     if (grudgePlace()) noteGrudgeKnown();         // (run_record.js)
+    if (tellsEarned()) noteEarnedTold();
     // The table was set behind this screen. Forget that, so that the cards are dealt before your eyes.
     animSeen.deals = null;                        // (effects.js)
     document.activeElement.blur();                // (so that Enter does not press this button again)
@@ -248,6 +254,7 @@ function renderRun() {
   const fresh = phase === "charm" ? "" : unlockedText(runUnlockedLabels());          // (its results said it already)
   unlocked.hidden = !fresh;
   unlocked.textContent = fresh;
+  renderChallengeTips(run);
 
   document.getElementById("run-charms").hidden = run.charms.length === 0;
   document.getElementById("run-chips").replaceChildren(...run.charms.map(charmChip));
@@ -404,6 +411,78 @@ document.getElementById("run").addEventListener("click", (e) => {
 function grudgeNote() {
   if (!state.run || state.run.grudges === null || state.run.table === TABLES.length || runIsOver(state.run) || yourRoundPoints() < BIG_ROUND) return "";
   return `${GRUDGE_ICON} ${t("grudge.earned", { n: state.run.grudges, max: MOST_GRUDGES })}`;
+}
+
+/* ---------------------------------------------------------
+   The challenges (challenges.js), and what they unlock (run_record.js)
+   ---------------------------------------------------------
+   The id of a challenge is that of its reward: a charm, or "grudge".
+   --------------------------------------------------------- */
+const rewardName = id => id === "grudge" ? t("grudge.name") : charmName(id);
+const rewardIcon = id => id === "grudge" ? GRUDGE_ICON : CHARM_ICONS[id];
+const rewardText = id => id === "grudge" ? t("grudge.text", { n: BIG_ROUND }) : charmText(id);
+// "🏺 The Pot · 😤 Grudge" (\u00a0 keeps an icon and its name on one line)
+const rewardList = ids => ids.map(id => `${rewardIcon(id)}\u00a0${rewardName(id)}`).join(" · ");
+const challengeName = id => t(`challenge.${id}.name`);
+// What to do for it, with the numbers that challenges.js goes by
+const challengeText = id => t(`challenge.${id}.desc`, { goal: CHALLENGES[id].goal, big: BIG_ROUND, low: LOW_CLOSE });
+
+// These have just been done: a pop-up for each (achievements.js)
+function popChallenges(ids) {
+  unlockPops.push(...ids.map(id => ({ group: "challenge", icon: rewardIcon(id), title: "challenge.pop", name: `challenge.${id}.name`, reward: id })));
+}
+
+// The line in the results of the round that did it, for whoever missed the pop-up. Not before its points have been counted.
+function renderChallengeLine() {
+  const line = document.getElementById("results-challenges"), { round, ids } = challengesJustDone;       // (run_record.js)
+  line.hidden = ids.length === 0 || round !== roundKey() || countingPoints();                            // (ui_score.js)
+  line.textContent = line.hidden ? "" :
+    `${plural("challenge.done", ids.length, { what: ids.map(challengeName).join(" · ") })} ${t("challenge.nextRun", { what: rewardList(ids) })}`;
+}
+
+// On the introduction of the first rival: a few challenges to try in this run. They follow from its seed, so they stay the same.
+const TIPS = 2;
+const atFirstRival = () => runScreenOpen() && state.run.phase === "rival" && state.run.table === 1;
+const challengeTips = run => shuffle(challengesLeft(), makeSeededRandom(run.seed)).slice(0, TIPS);
+// Whoever played before is told once that charms are earned now. (Not in a run from then, which goes on with all of its charms.)
+const tellsEarned = () => atFirstRival() && challengesDone.tellEarned &&
+  state.run.pool.every(id => STARTING_CHARMS.includes(id) || isChallengeDone(id));
+
+function renderChallengeTips(run) {
+  document.getElementById("run-earned").hidden = !tellsEarned();
+  document.getElementById("run-earned").textContent = t("challenge.earned", { n: STARTING_CHARMS.length });
+
+  const tips = atFirstRival() ? challengeTips(run) : [];
+  document.getElementById("run-tips").hidden = tips.length === 0;
+  document.getElementById("run-tips-list").replaceChildren(...tips.map(id => {
+    const item = makeElement("li", ""), icon = makeElement("span", "tip-icon", rewardIcon(id)), words = makeElement("span", "");
+    icon.setAttribute("aria-hidden", "true");
+    words.append(makeElement("b", "", `${challengeName(id)}: `), challengeText(id), makeElement("span", "tip-reward", ` ${t("challenge.reward", { reward: rewardName(id) })}`));
+    item.append(icon, words);
+    return item;
+  }));
+
+  // At the end: what the next run has more than this one
+  const next = document.getElementById("run-rewards"), rewards = runIsOver(run) ? rewardsToCome(run) : [];
+  next.hidden = rewards.length === 0;
+  next.textContent = rewards.length ? t("challenge.nextRun", { what: rewardList(rewards) }) : "";
+}
+
+// All of them, in the Scores sheet: what to do, how far you are, and what it brings
+function renderChallengeList() {
+  const ids = Object.keys(CHALLENGES), left = challengesLeft().length;
+  document.getElementById("challenges-title").textContent = t("challenge.title", { n: ids.length - left, total: ids.length });
+  document.getElementById("challenge-list").replaceChildren(...ids.map(id => {
+    const when = challengesDone.done[id], { count, goal } = CHALLENGES[id], item = makeElement("li", when ? "" : "locked");
+    const icon = makeElement("span", "ach-icon", rewardIcon(id));
+    icon.setAttribute("aria-hidden", "true");
+    // (those with a number to reach are about one table, so how far you are only means something while you are at it)
+    const soFar = count && state.run?.phase === "playing" ? t("ach.progress", { n: count({ table: state.run.feats.table }), goal }) : t("ach.locked");
+    item.append(icon, makeElement("span", "ach-name", challengeName(id)), makeElement("span", "ach-desc", challengeText(id)),
+                makeElement("span", "ach-reward", `${t("challenge.reward", { reward: rewardName(id) })} ${rewardText(id)}`),
+                makeElement("span", "ach-state", when ? achDate(when) : soFar));                          // (achievements.js)
+    return item;
+  }));
 }
 
 /* ---------------------------------------------------------
@@ -610,6 +689,8 @@ function renderRunRecords() {
       (won ? `<span class="gallery-count">${plural("gallery.beaten", won)}</span>` : "");
     return item;
   }));
+
+  renderChallengeList();
 
   const a = runAchievements, done = RUN_ACHIEVEMENTS.filter(x => x.id in a.unlocked).length;
   document.getElementById("run-ach-title").textContent = t("ach.title", { n: done, total: RUN_ACHIEVEMENTS.length });

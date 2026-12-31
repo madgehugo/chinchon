@@ -11,6 +11,11 @@ const { makeChecker, noCpuClose, GAME_URL } = require('./helpers');
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(GAME_URL);
+  // Before Grudge is unlocked, nothing asks about it (what unlocks it: challenges.js, the test)
+  await page.click('#home-new'); await page.click('#mode-run');
+  check(await page.isHidden('#grudge-choice') && await page.evaluate(() => state.run.grudges === null && !state.run.grudgeOpen), 'Grudge is locked: no switch, and a run without it');
+  await page.evaluate(() => { giveUpRun(state.run); localStorage.clear(); localStorage.setItem(CHALLENGES_KEY, JSON.stringify({ version: 1, done: { grudge: new Date().toISOString() } })); state.run = null; openHome(); });
+  await page.reload();
   await noCpuClose(page);
 
   const run = () => page.evaluate(() => state.run);

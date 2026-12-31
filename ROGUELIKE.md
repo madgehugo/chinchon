@@ -436,7 +436,7 @@ one rival at a table.
 
 ## The next version: the Pot, Grudge and challenges
 
-Agreed, and being built in four stages. **A is released, B and C are built** (on their branch), and are not released before D is ready.
+Agreed, and built in four stages. **A is released; B, C and D are built** (on their branch), and are released together.
 
 * **A.** The points of a round step by step, the Speed setting, and a pop-up for achievements (in every mode).
 * **B.** The Pot, Grudge and the challenges in the engine, with their balance measured, and no screens.
@@ -485,7 +485,11 @@ Early Bird and Fresh Hand. The others and Grudge are rewards. A challenge counts
 close." The switch for Grudge explains itself the first time; after that the panel about your charms does. The results of a round say when it earned you a grudge, and a button
 under the charms on offer spends one, at once and for good.
 
-The offers stay random. Neither Reset locks a charm again. A run in progress keeps its charms and the 20 it draws from, and has no Grudge.
+A challenge done pops up at the top of the screen, once the points of the round have been counted, and the results say so too. The introduction of the first rival suggests up to
+two unfinished challenges, any two, and the end of a run says what the next one adds. All twelve are in the Scores sheet, above the achievements, with their rewards.
+
+The offers stay random. Neither Reset locks a charm again. A run in progress keeps its charms and the 20 it draws from, and has no Grudge; what is done in it counts. Whoever played
+before starts with the ten charms too, keeps record, levels, gallery and achievements (also Collector, which now takes all 21), and is told once, before their first new run.
 
 ## Stages
 

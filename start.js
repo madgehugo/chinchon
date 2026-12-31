@@ -13,12 +13,12 @@
    --------------------------------------------------------- */
 // The self-tests (tests.js) run only while developing: opened from disk (as the browser
 // tests do), from this computer, or with ?test in the address. Players are spared the work.
-const DEVELOPING = location.protocol === "file:" ||
-                   ["localhost", "127.0.0.1"].includes(location.hostname) ||
-                   new URLSearchParams(location.search).has("test");
+const DEVELOPING = ON_THIS_COMPUTER || new URLSearchParams(location.search).has("test");       // (ui.js)
 if (DEVELOPING && typeof runSelfTests === "function") runSelfTests();   // results in the console (F12)
+if (TRYING) console.info(`?unlocks=${TRYING}: only for trying things out. Nothing here touches your own games and records.`);
 // The dropdowns with few choices are drawn as buttons (ui.js); by now ui_online.js has made its copies too
 document.querySelectorAll("select.segmented").forEach(makeSegments);
+popChallenges(challengesDone.untold);      // (ui_run.js) challenges done just before the page was closed last time
 openHome();                // (ui_home.js) the title screen, with last visit's settings (or the defaults written in index.html)
 
 // The Hints panel (a <details>, see renderAnalysis) starts unfolded where there is room for it

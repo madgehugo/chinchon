@@ -205,11 +205,19 @@ function measureHome(step) {
       };
       await look('rival', 'runScreen', () => { state.run.phase = 'rival'; });
       // (the first rival, with the switch for Grudge and its explanation; a rule of two rivals takes the most room)
+      // Under it the two challenges to try with the longest texts.
       await look('first', 'runScreen', () => {
         runRecord.grudgeKnown = false;
+        challengesDone.done = Object.fromEntries(Object.keys(CHALLENGES).filter(id => !['pot', 'stickyFingers'].includes(id)).map(id => [id, '2026-12-31']));
         Object.assign(state.run, { table: 1, grudgeOpen: true, grudges: 0, second: ['cura', 'cura', 'cura', 'cura', 'cura'], charmsWere: state.run.charms, charms: [] });
       });
-      await page.evaluate(() => { Object.assign(state.run, { table: 6, grudges: null, second: null, charms: state.run.charmsWere }); delete state.run.charmsWere; });
+      // (the same for whoever played before charms had to be earned: a note about that, and no Grudge yet)
+      await look('returning', 'runScreen', () => { challengesDone.tellEarned = true; Object.assign(state.run, { grudgeOpen: false, grudges: null, poolWas: state.run.pool, pool: STARTING_CHARMS }); });
+      if (!(await page.isVisible('#run-earned')) || await page.locator('#run-tips-list li').count() !== 2) problems.push('no note, or no challenges to try');
+      await page.evaluate(() => {
+        challengesDone.tellEarned = false; challengesDone.done = {};
+        Object.assign(state.run, { table: 6, second: null, charms: state.run.charmsWere, pool: state.run.poolWas }); delete state.run.charmsWere; delete state.run.poolWas;
+      });
       for (const [moment, setUp] of Object.entries(MOMENTS).slice(0, 2)) {
         await look(moment, null, `() => { state.run.phase = 'playing'; (${setUp})(); }`);
       }
@@ -267,13 +275,18 @@ function measureHome(step) {
       });
       await look('strict-pairs', 'runScreen', `() => { ${strictest} state.run.offer = ['freshHand', 'openDoor']; }`);
       await page.evaluate(usual);
+      // (at the end, three rewards for the next run)
       await look('lost', 'runScreen', () => {
+        challengesDone.done = { grudge: '2026-12-31', littleChinchon: '2026-12-31', stickyFingers: '2026-12-31' };
+        state.run.grudgeOpen = false; state.run.pool = [...STARTING_CHARMS, 'lightFigures', 'cleanSweep'];
+        challengesDone.done.lightFigures = challengesDone.done.cleanSweep = '2026-12-31';
         Object.assign(state.run, { phase: 'lost', table: 6, charms: [...state.run.charms.slice(0, 4), 'secondLook'], offer: null });
       });
 
       await page.evaluate(() => { state.run.phase = 'won'; state.run.grudges = null; runRecord.wins = 1; });
       await look('won', 'runScreen', () => {});
-      await page.evaluate(() => { runView.movedOn = false; state.run.phase = 'rival'; state.roundResult = null; });
+      if (!(await page.isVisible('#run-rewards'))) problems.push('no rewards at the end of the run');
+      await page.evaluate(() => { runView.movedOn = false; state.run.phase = 'rival'; state.roundResult = null; state.run.pool = charmIds(); challengesDone.done = {}; });
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, a run${problems.length ? ': ' + problems.join('; ') : ''}`);
     }
     // ...and the title screen with a run to continue, and its other steps
@@ -286,7 +299,7 @@ function measureHome(step) {
         problems.push(...await homeProblems(lang, `runs-${step}`, step));
       }
       // (all levels open, the strictest chosen: the longest list)
-      await page.evaluate(() => { runRecord.unlocked = runRecord.level = 5; runRecord.grudgeKnown = false; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
+      await page.evaluate(() => { runRecord.unlocked = runRecord.level = 5; runRecord.grudgeKnown = false; challengesDone.done.grudge = '2026-12-31'; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
       problems.push(...await homeProblems(lang, 'runs-levels', 'run'));
       await page.evaluate(() => { runRecord.unlocked = runRecord.level = 0; localStorage.setItem(RUN_RECORD_KEY, JSON.stringify(runRecord)); });
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, title screen with a run${problems.length ? ': ' + problems.join('; ') : ''}`);

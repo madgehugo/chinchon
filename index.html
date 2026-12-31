@@ -190,6 +190,12 @@
       <div><p id="run-next" hidden></p><p id="run-rule-text"></p><p id="run-rule-short"></p></div>
     </div>
     <p id="run-confiscated" hidden></p>
+    <!-- Before the first rival: for whoever played before, once, that charms are earned now; and challenges to try -->
+    <p id="run-earned" class="home-note" hidden></p>
+    <div id="run-tips" hidden>
+      <h3 data-i18n="challenge.tips">Challenges to try</h3>
+      <ul id="run-tips-list"></ul>
+    </div>
     <div id="run-offer" hidden></div>
     <!-- Other charms on offer, for a grudge -->
     <button id="grudge-spend" class="secondary" hidden></button>
@@ -199,6 +205,8 @@
       <div id="run-faces"></div>
     </div>
     <p id="run-unlocked" class="unlocked" hidden></p>
+    <!-- After the run: what the next one has more than this one, thanks to the challenges done -->
+    <p id="run-rewards" class="unlocked" hidden></p>
     <div id="run-charms" hidden>
       <h3 data-i18n="run.yourCharms">Your charms</h3>
       <div id="run-chips"></div>
@@ -637,11 +645,16 @@
         </div>
         <button id="run-record-reset" class="secondary" data-i18n="stats.reset" hidden>Reset record</button>
       </section>
+      <section id="run-challenges" aria-labelledby="challenges-title">
+        <h3 id="challenges-title"></h3>
+        <p data-i18n="challenge.about"></p>
+        <ul id="challenge-list"></ul>
+      </section>
       <section id="run-achievements" aria-labelledby="run-ach-title">
         <h3 id="run-ach-title"></h3>
         <ul id="run-ach-list"></ul>
         <div id="run-ach-confirm" hidden>
-          <span data-i18n="ach.resetAsk">Clear your achievements on this device?</span>
+          <span data-i18n="runAch.resetAsk">Clear the achievements of this mode? Your challenges and charms stay.</span>
           <button id="run-ach-yes" data-i18n="stats.resetYes">Clear</button>
           <button id="run-ach-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
         </div>
@@ -659,6 +672,8 @@
     <div id="results-banner" hidden></div>
     <!-- "Achievement unlocked", when this round unlocked one (#unlock-pop tells screen readers) -->
     <p id="results-achievements" class="unlocked" hidden></p>
+    <!-- The same for a challenge of a run -->
+    <p id="results-challenges" class="unlocked" hidden></p>
     <div id="results-body"></div>
     <p id="results-notice"></p>
     <div class="panel-buttons">
@@ -804,6 +819,7 @@
         <li data-i18n="help.run.li1"></li>
         <li data-i18n="help.run.li2"></li>
         <li data-i18n="help.run.li5"></li>
+        <li data-i18n="help.run.li8"></li>
         <li data-i18n="help.run.li3"></li>
         <li data-i18n="help.run.li6"></li>
         <li data-i18n="help.run.li7"></li>

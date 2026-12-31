@@ -1,5 +1,5 @@
 /* =========================================================
-   run_record.js: the record and the achievements of "Abuela Takes No Prisoners"
+   run_record.js: the record, the achievements and the finished challenges of "Abuela Takes No Prisoners"
    ---------------------------------------------------------
    The same idea as "Your record" (record.js) and achievements.js, for runs (run.js) instead of Classic
    games. Both are kept in localStorage on this device, each under its own key, apart from each
@@ -10,6 +10,9 @@
    closed at a bad moment and the same table is played again. So each of the two stores remembers,
    for the last few runs, how far it has counted them (`seen`), by the run's id. (Classic looks at
    the cards on the table instead; here a table played again would have other cards.)
+
+   The challenges you have done (challenges.js) are in a third place, which neither reset touches: what
+   they unlocked is yours for good. A challenge can only be done once, so there is nothing to count here.
 
    ui_run.js shows them, in the Scores sheet.
    Loads after achievements.js and before start.js.
@@ -62,6 +65,7 @@ let runRecord       = emptyRunRecord();
 let runAchievements = emptyRunAchievements();
 function refreshRunRecord() {
   runRecord = readStore(RUN_RECORD_KEY, emptyRunRecord()) || runRecord;
+  if (!Array.isArray(runRecord.seen)) runRecord.seen = [];            // (a damaged store)
   // Whoever won a run before there were levels has earned the first one
   if (runRecord.wins > 0) runRecord.unlocked = Math.max(runRecord.unlocked, 1);
 }
@@ -111,8 +115,91 @@ function noteGrudgeKnown() {
 }
 
 /* ---------------------------------------------------------
+   The challenges you have done, and so what is unlocked
+   --------------------------------------------------------- */
+const CHALLENGES_KEY = "chinchon-challenges";              // localStorage key
+// Do not bump this to change the shape: readStore would drop the old store, and everybody's charms would be locked
+// again. A new field gets its starting value from emptyChallengesDone.
+const CHALLENGES_VERSION = 1;
+
+// `done`: id -> when (a date as text). The id of a challenge is that of its reward: a charm, or "grudge".
+// `untold`: the ids of those whose pop-up has not been shown yet, because the page may be closed before it is
+// `tellEarned`: you played this mode before charms had to be earned, and have not been told yet that they do now
+const emptyChallengesDone = () => ({ version: CHALLENGES_VERSION, done: {}, untold: [], tellEarned: false });
+
+function readChallengesDone() {
+  const saved = readStore(CHALLENGES_KEY, emptyChallengesDone());
+  // (copies, and empty ones if they are damaged)
+  const untold = Array.isArray(saved?.untold) ? saved.untold.filter(id => Object.hasOwn(CHALLENGES, id)) : [];
+  return saved && { ...saved, done: { ...saved.done }, untold };
+}
+let challengesDone = readChallengesDone();
+if (!challengesDone) {
+  // The first visit with challenges. It is stored at once: only now can we tell who has played this mode before.
+  challengesDone = { ...emptyChallengesDone(), tellEarned: runRecord.seen.length > 0 };
+  if (TRYING === "all") for (const id of Object.keys(CHALLENGES)) challengesDone.done[id] = new Date().toISOString();      // (ui.js)
+  saveStore(CHALLENGES_KEY, challengesDone);
+}
+// Take in what another tab may have added. (Nothing is ever taken back, so what either of them knows counts.)
+function refreshChallengesDone() {
+  const saved = readChallengesDone();
+  if (saved) challengesDone = { ...saved, done: { ...challengesDone.done, ...saved.done } };
+}
+
+// Two tabs that store something at the same moment do not see each other's yet, and the later one wins. But the browser
+// tells a tab when another one has stored something ("storage"): if a challenge of ours is missing there, put it back.
+// (Both then have the same, so this ends by itself.)
+window.addEventListener("storage", (e) => {
+  if (e.key !== CHALLENGES_KEY || e.newValue === null) return;
+  refreshChallengesDone();
+  const stored = readChallengesDone();
+  if (stored && Object.keys(challengesDone.done).some(id => !(id in stored.done))) saveStore(CHALLENGES_KEY, challengesDone);
+});
+
+const isChallengeDone = id => id in challengesDone.done;
+const challengesLeft = () => Object.keys(CHALLENGES).filter(id => !isChallengeDone(id));
+
+// Keep what `run` has done of the challenges. Returns the ids of those that you had not done before.
+// `tell`: will there be a pop-up about them?
+function recordChallenges(run, tell = true) {
+  if (run.feats.done.every(isChallengeDone)) return [];
+  refreshChallengesDone();
+  const fresh = run.feats.done.filter(id => !isChallengeDone(id));
+  for (const id of fresh) challengesDone.done[id] = new Date().toISOString();
+  if (tell) challengesDone.untold.push(...fresh);
+  saveStore(CHALLENGES_KEY, challengesDone);
+  return fresh;
+}
+
+// The pop-up about this one is on the screen (renderUnlockPop in achievements.js)
+function noteChallengeTold(id) {
+  refreshChallengesDone();
+  challengesDone.untold = challengesDone.untold.filter(other => other !== id);
+  saveStore(CHALLENGES_KEY, challengesDone);
+}
+
+// What your next run has that this one did not: a list of ids, as above
+function rewardsToCome(run) {
+  // A run from before the challenges had charms that are locked now. What it brings for the next is what was done in it.
+  const early = run.pool.some(id => !STARTING_CHARMS.includes(id) && !isChallengeDone(id));
+  const had = early ? id => !run.feats.done.includes(id)
+                    : id => id === "grudge" ? run.grudgeOpen : run.pool.includes(id);
+  return Object.keys(CHALLENGES).filter(id => isChallengeDone(id) && !had(id));
+}
+
+// You have been told that charms are earned now
+function noteEarnedTold() {
+  refreshChallengesDone();
+  challengesDone.tellEarned = false;
+  saveStore(CHALLENGES_KEY, challengesDone);
+}
+
+/* ---------------------------------------------------------
    Counting
    --------------------------------------------------------- */
+// The challenges that the round on the table completed (roundKey: ui_score.js), for its results
+let challengesJustDone = { round: "", ids: [] };
+
 // What is new about `run` for a store with this `seen`, or null if there is nothing new. It notes
 // it in `seen`, so asking again gives null. Returns
 //   { reached: a table number, or null;  tableWon, runOver, runWon: true or false }
@@ -141,7 +228,12 @@ function runNews(seen, run) {
 // that what was counted and the saved run agree
 function recordRun() {
   if (!state.run || online.playing || tutorial.active) return;
-  if (countRun(state.run)) saveGame();                        // (ui.js)
+  const fresh = recordChallenges(state.run);
+  if (fresh.length > 0) {
+    challengesJustDone = { round: roundKey(), ids: fresh };
+    popChallenges(fresh);                                     // (ui_run.js)
+  }
+  if (countRun(state.run) || fresh.length > 0) saveGame();    // (ui.js)
 }
 
 // Count what is new about `run` in both stores. Returns true if there was anything.
@@ -190,6 +282,7 @@ function countRun(run, gaveUp = false) {
 // be the one on the table or one in a saved game (starting a new run over an old one gives that up).
 function giveUpRun(run) {
   if (runIsOver(run)) return;
+  recordChallenges(run, false);                               // (they count, even so)
   run.phase = "lost";
   run.offer = null;
   countRun(run, true);
