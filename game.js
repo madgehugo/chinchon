@@ -462,14 +462,17 @@ function humanDiscard(p, key) {
   playOn(p, index);
 }
 
+// What will be in player p's pot if they could close now but play on (the charm The Pot; 0 for everybody else)
+const potIfPlayedOn = p => Math.min(rulesFor(p).potMax, state.pots[p] + rulesFor(p).potStep);
+
 // Player p plays on instead of closing the round: discard the card at position `index` and pass the turn.
 // If they could have closed, that fills their pot, for those who have one (the charm The Pot, in a run).
 function playOn(p, index) {
-  const { potStep, potMax } = rulesFor(p), yourRun = state.run && p === 0;
+  const yourRun = state.run && p === 0;
   // (working out the closes takes a moment, so only for whom it matters)
-  const passedUp = potStep || yourRun ? closeOptions(p) : [];
+  const passedUp = rulesFor(p).potStep || yourRun ? closeOptions(p) : [];
   if (passedUp.length) {
-    state.pots[p] = Math.min(potMax, state.pots[p] + potStep);
+    state.pots[p] = potIfPlayedOn(p);
     if (yourRun) notePassedUp(passedUp);          // (challenges.js)
   }
   discardCard(p, index);

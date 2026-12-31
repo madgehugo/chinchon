@@ -282,6 +282,42 @@ What was changed after the first measurement, with the owner's agreement:
 
 The rules of El Cura, El Maestro and El Cartero change hardly anything for a CPU, which closes as soon as it can and does not collect a suit.
 
+### The Pot, Grudge and the challenges
+
+**When is waiting right with The Pot?** `tools/waiting.js` takes positions in which you own it and could close, and plays each on from the same 160
+possible worlds (the unseen cards dealt anew), once after closing now and once after playing on for a turn and closing at the first chance. What counts is the
+chance of winning the table. 989 positions, se 1.3, corrected for the chance in the measurement:
+
+| Points per turn, up to | Waiting is right in |
+| --- | --- |
+| **3, up to 12 (chosen)** or 15 | **13%** |
+| 4, up to 12 or 15 | 16% |
+| 5, up to 12 or 15 | 19% |
+| 8, up to 24 | 28% |
+| 10, up to 30 | 32% |
+| 5, up to 15, and lost instead of added when the rival closes | 31% |
+| 8, up to 24, the same | 47% |
+
+With 3 up to 12 it is right in 16% of the positions on your second and third turns, and in 10% from the sixth on. Waiting costs 3.1 points of winning chance on
+average, and is worth 0.55 per position to somebody who always chooses well. The first aim was 35 to 65%. The owner kept 3 up to 12 all the same: it goes with other
+charms, using it is the player's choice, and the risk stays small.
+
+As a charm (tables won with it minus without, tables 2 to 6, 300 deals each, by a bot that looks ahead before it waits): +1.6 (se 0.7) for 3 up to 12, +1.9 for 4 up to 12, +2.1 for 5
+up to 12 or 15. For a bot that never waits it is worth +1.2 (se 0.3).
+
+**Runs won** (3000 runs each, se 0.7 to 0.8, level 0):
+
+| The bot takes | The ten starting charms | All 21 | The 20 from before |
+| --- | --- | --- | --- |
+| any charm | 17.2% | 14.6% | 16.2% |
+| the strongest on offer | 22.8% | 24.2% | |
+| ...and spends its grudges | 23.9% | 25.3% | |
+
+So unlocking charms makes little difference to how hard a run is, as intended. **Grudge:** a run has 1.3 to 1.5 rounds of 20 points or more, 82 to 86% of the runs have at least one, and
+the bot spends 0.3 to 0.4 grudges per run (most runs end first, and it spends one only if nothing strong is on offer). That adds about 1 point to the runs won, which is within the margin of error.
+
+**The second grudge at table 5** always brings back the three charms you saw first, if you play with ten: you own four, so there are only two sets of three.
+
 ### Measured before the levels and pairs were built
 
 **Other ideas for level 4**, on top of levels 1 to 3 (18.7%), without the pairs. The same bot, 1500 runs each:
@@ -312,33 +348,35 @@ weak charm in them, and Lucky Seven + Tip Jar. The other four are not in the gam
 
 ### What the charms are worth
 
-The rest of this section was measured before the rivals were shuffled.
+This was measured before the rivals were shuffled, but for the columns "Now": with the rivals in groups, the pairs and all 21 charms. The ten starting charms are
+worth 4.3 points on average there, and the eleven that are rewards 3.9.
 
 What a charm adds to the share of tables won, on the same shuffles with and without it (tables 2 to 6, 300 deals each; se:
 standard error). The bot makes the moves of charms by a few simple rules (`BOT_MOVES` in `runbot.js`):
 
-| Charm | Points added | se |
-| --- | --- | --- |
-| Tip Jar | +9.8 | 0.8 |
-| Siesta | +9.6 | 1.4 |
-| Sticky Fingers | +9.6 | 1.5 |
-| Head Start | +9.5 | 0.8 |
-| Umbrella | +8.9 | 0.8 |
-| Open Door | +8.4 | 1.0 |
-| Heavy Hand | +8.0 | 0.8 |
-| Second Look | +7.6 | 1.5 |
-| Lucky Seven | +5.8 | 0.6 |
-| Órdago | +5.0 | 1.1 |
-| Fresh Hand | +4.9 | 1.5 |
-| The Switcheroo | +4.9 | 1.3 |
-| Round Trip | +4.0 | 0.9 |
-| Rummage | +3.9 | 0.8 |
-| Peephole | +2.3 | 1.3 |
-| Hands Off | +2.2 | 0.4 |
-| Light Figures | +1.4 | 1.1 |
-| Clean Sweep | +0.5 | 0.2 |
-| Early Bird | +0.5 | 0.3 |
-| Little Chinchón | +0.0 | 0.3 |
+| Charm | Points added | se | Now | se |
+| --- | --- | --- | --- | --- |
+| Tip Jar | +9.8 | 0.8 | +9.4 | 0.8 |
+| Siesta | +9.6 | 1.4 | +6.6 | 1.3 |
+| Sticky Fingers | +9.6 | 1.5 | +7.9 | 1.4 |
+| Head Start | +9.5 | 0.8 | +7.3 | 0.7 |
+| Umbrella | +8.9 | 0.8 | +7.8 | 0.8 |
+| Open Door | +8.4 | 1.0 | +6.8 | 1.1 |
+| Heavy Hand | +8.0 | 0.8 | +7.3 | 0.7 |
+| Second Look | +7.6 | 1.5 | +6.2 | 1.5 |
+| Lucky Seven | +5.8 | 0.6 | +5.2 | 0.6 |
+| Órdago | +5.0 | 1.1 | +2.6 | 1.0 |
+| Fresh Hand | +4.9 | 1.5 | +2.4 | 1.4 |
+| The Switcheroo | +4.9 | 1.3 | +3.3 | 1.3 |
+| Round Trip | +4.0 | 0.9 | +4.2 | 0.9 |
+| Rummage | +3.9 | 0.8 | +3.5 | 0.8 |
+| Peephole | +2.3 | 1.3 | +0.4 | 1.2 |
+| Hands Off | +2.2 | 0.4 | +2.0 | 0.4 |
+| Light Figures | +1.4 | 1.1 | +1.3 | 1.1 |
+| Clean Sweep | +0.5 | 0.2 | +0.7 | 0.2 |
+| Early Bird | +0.5 | 0.3 | +0.5 | 0.5 |
+| Little Chinchón | +0.0 | 0.3 | -0.4 | 0.4 |
+| The Pot | | | +1.2 | 0.3 |
 
 The bot closes as soon as it can, so it makes too little of Clean Sweep and Lucky Seven, it never plans for Early Bird, and it never
 collects a suit for Little Chinchón. A person who plays for them should get more out of these four; how much has not been measured.
@@ -398,7 +436,7 @@ one rival at a table.
 
 ## The next version: the Pot, Grudge and challenges
 
-Agreed, and being built in four stages. **A is released, B is built** (on its branch). B and C are not released before D is ready.
+Agreed, and being built in four stages. **A is released, B and C are built** (on their branch), and are not released before D is ready.
 
 * **A.** The points of a round step by step, the Speed setting, and a pop-up for achievements (in every mode).
 * **B.** The Pot, Grudge and the challenges in the engine, with their balance measured, and no screens.
@@ -426,22 +464,26 @@ yet, on the introduction of the first rival), for the whole run.
 
 **Challenges.** Everybody starts with ten charms: Open Door, Heavy Hand, Umbrella, Lucky Seven, Second Look, The Switcheroo, Peephole, Rummage,
 Early Bird and Fresh Hand. The others and Grudge are rewards. A challenge counts as soon as it is done, and its reward joins from the next run.
-"By accident" is the share of runs in which a bot that does not try completes it (first measurement).
+"By accident" is the share of runs in which a bot that does not try completes it with the ten starting charms (3000 runs, any charm).
 
 | Reward | Challenge | Name | By accident |
 | --- | --- | --- | --- |
-| The Pot | Pass up a close, then close later in that round with fewer loose points than at any close you passed up | No Rush / Sin Prisa | 0% (the bot never waits) |
+| The Pot | Pass up a close, then close later in that round with fewer loose points than at any close you passed up | No Rush / Sin Prisa | 12% (it never waits on purpose, but does not close if that would put it out) |
 | Grudge | Win a table after scoring 20 or more points in one of its rounds | I'll Remember That / Esta Me la Guardo | 36% |
-| Light Figures | Close with six or more 10s, 11s and 12s among your seven cards | Good Company / En Buena Compañía | 3.7% |
-| Clean Sweep | Two closes with no loose cards at one table | Spick and Span / Como los Chorros del Oro | 1.7% (hard on purpose) |
+| Light Figures | Close with six or more 10s, 11s and 12s among your seven cards | Good Company / En Buena Compañía | 3.3% |
+| Clean Sweep | Two closes with no loose cards at one table | Spick and Span / Como los Chorros del Oro | 1.8% (hard on purpose) |
 | Hands Off | Close with a group of four | All Present / No Falta Nadie | 69% |
-| Little Chinchón | Close with a sequence of five or more, however the game splits it | Five in a Row / Cinco Seguidas | 32% |
-| Round Trip | Close with a 1 and a 12 that are both part of a group or sequence | End to End / De Punta a Punta | 10% |
+| Little Chinchón | Close with a sequence of five or more, however the game splits it | Five in a Row / Cinco Seguidas | 31% |
+| Round Trip | Close with a 1 and a 12 that are both part of a group or sequence | End to End / De Punta a Punta | 9% |
 | Órdago | Win a table after your total reached 40 or more | By a Whisker / Por los Pelos | 38% |
 | Tip Jar | Close three times at one table with 3 or fewer loose points each time | Keep the Change / Calderilla | 28% |
 | Sticky Fingers | Close with at least three cards from the discard pile in your groups and sequences | What's Yours Is Mine / Lo Tuyo Es Mío | 10% |
 | Siesta | Close a round before your rival has had a second turn | Caught Napping / Pillado en la Siesta | 55% |
 | Head Start | Have -10 points or fewer after the first round of a table | Flying Start / Empezar con Buen Pie | 9% |
+
+**On the screen.** The Pot stands beside its icon under your name, as "6", or as "6→9" while you could close, and the status line then says "Discard (+3 in the pot) or
+close." The switch for Grudge explains itself the first time; after that the panel about your charms does. The results of a round say when it earned you a grudge, and a button
+under the charms on offer spends one, at once and for good.
 
 The offers stay random. Neither Reset locks a charm again. A run in progress keeps its charms and the 20 it draws from, and has no Grudge.
 

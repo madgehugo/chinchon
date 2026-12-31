@@ -194,6 +194,7 @@ function runRules(charms, theirRules, level = 0) {
      offer    the ids of the charms to choose from in phase "charm", else null
      helped   were Hints on at any time so far?
      pool     the ids of the charms that this run may offer: those you had unlocked when it began
+     grudgeOpen  had you unlocked Grudge when it began? Only then may it be switched on or off (switchGrudge)
      grudges  how many grudges you hold (section 3 below), or null if this run is played without them
      rerolls  how many you have spent
      feats    what counts towards the challenges (challenges.js)
@@ -244,10 +245,11 @@ function drawRivals(seed, level = 0) {
 }
 
 // A run at its beginning, as it goes into state.run. `pool`: the ids of the charms it may offer; `grudge`: is it
-// played with grudges? (`{ pool = ..., grudge = ... } = {}` are named arguments with defaults, as in Python.)
-const makeRun = (id, seed, level, { pool = charmIds(), grudge = false } = {}) => ({
+// played with grudges? `grudgeOpen`: may that still be changed before the first table?
+// (`{ pool = ..., grudge = ... } = {}` are named arguments with defaults, as in Python.)
+const makeRun = (id, seed, level, { pool = charmIds(), grudge = false, grudgeOpen = grudge } = {}) => ({
   id, seed, level, ...drawRivals(seed, level), table: 1, phase: "rival", charms: [], confiscated: null, offer: null, helped: false,
-  pool: [...pool], grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats() });
+  pool: [...pool], grudgeOpen, grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats() });
 
 // Start a new run, at the first table. Whatever was in `state` is replaced, so save it first.
 // `seed` is only given by the tools and tests, to get the same rivals and offers again.
@@ -335,7 +337,7 @@ const upgradeRun = (run, total) => run && { ...run,
   rivals: run.rivals ?? ["primo", "vecina", "camarero", "cura", "alcaldesa", BOSS],
   strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"], mastered: run.mastered ?? [],
   level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null,
-  pool: run.pool ?? FIRST_CHARMS, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, feats: run.feats ?? { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
+  pool: run.pool ?? FIRST_CHARMS, grudgeOpen: run.grudgeOpen ?? false, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, feats: run.feats ?? { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
 function isValidRun(run) {
@@ -353,6 +355,7 @@ function isValidRun(run) {
          known(run.pool, CHARMS) && run.pool.length >= STARTING_CHARMS.length && run.charms.every(id => run.pool.includes(id)) &&
          (run.confiscated === null || run.charms.includes(run.confiscated)) &&
          (run.phase === "charm" ? known(run.offer, CHARMS) && run.offer.length > 0 && run.offer.every(id => charmsLeft(run).includes(id)) : run.offer === null) &&
+         typeof run.grudgeOpen === "boolean" && (run.grudgeOpen || run.grudges === null) &&
          (run.grudges === null || Number.isInteger(run.grudges) && run.grudges >= 0 && run.grudges <= MOST_GRUDGES) &&
          Number.isInteger(run.rerolls) && run.rerolls >= 0 && areValidFeats(run.feats);
 }
@@ -383,9 +386,18 @@ const stepSource = (p, rule) =>
    A rule, not a charm: a round that costs you BIG_ROUND points or more (challenges.js) earns you a grudge.
    When you choose a charm, you may spend one to get other charms on offer. They are kept from table to
    table. state.run.grudges is null in a run without them, and then nothing below ever does anything.
-   Like chooseCharm, spendGrudge is not one of the ACTIONS.
+   Like chooseCharm, switchGrudge and spendGrudge are not ACTIONS.
    --------------------------------------------------------- */
 const MOST_GRUDGES = 2;               // you can hold this many
+
+// Before you sit down at the first table you may still play the run with or without grudges. After that it is settled.
+const maySwitchGrudge = run => run.grudgeOpen && run.phase === "rival" && run.table === 1;
+function switchGrudge(on) {
+  const { run } = state;
+  if (!run || !maySwitchGrudge(run)) return false;
+  run.grudges = on ? 0 : null;
+  return true;
+}
 
 // (noteRound in challenges.js calls it after such a round)
 function earnGrudge() {

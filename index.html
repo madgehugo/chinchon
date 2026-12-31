@@ -131,6 +131,7 @@
       <div id="level-buttons" class="segments" role="group" aria-labelledby="level-title"></div>
       <ul id="level-rules"></ul>
     </div>
+    <div id="home-grudge" hidden></div>
     <p id="home-run-replaces" class="home-note"></p>
     <div class="home-buttons">
       <button id="home-run-start" data-i18n="run.new">New run</button>
@@ -170,6 +171,19 @@
       </div>
     </div>
     <p id="run-line"></p>
+    <!-- Is the run played with grudges? It is in the page once: beside the choice of the level (#home-grudge),
+         or here on the first rival's introduction (renderGrudgeChoice) -->
+    <div id="run-grudge" hidden>
+      <div id="grudge-choice">
+        <label class="opt"><span class="opt-name"><span aria-hidden="true">😤</span><span data-i18n="grudge.name">Grudge</span></span>
+          <select class="segmented" id="grudge">
+            <option value="on" data-i18n="set.sound.on" selected>On</option>
+            <option value="off" data-i18n="set.sound.off">Off</option>
+          </select>
+        </label>
+        <p id="grudge-text"></p>
+      </div>
+    </div>
     <!-- The special rule of the rival; while you choose a charm, of the next one, with their face and name -->
     <div id="run-rule" class="home-note" hidden>
       <div id="run-next-face" hidden></div>
@@ -177,6 +191,8 @@
     </div>
     <p id="run-confiscated" hidden></p>
     <div id="run-offer" hidden></div>
+    <!-- Other charms on offer, for a grudge -->
+    <button id="grudge-spend" class="secondary" hidden></button>
     <!-- After a run won: the five rivals before La Abuela, glad for you -->
     <div id="run-beaten" hidden>
       <h3 data-i18n="run.beaten">They all came to see it</h3>
@@ -667,6 +683,7 @@
     <h2 id="run-info-title" data-i18n="run.yourCharms">Your charms</h2>
     <p id="run-info-none" data-i18n="run.noCharms">None yet. You choose one after each table you win.</p>
     <ul id="run-info-charms"></ul>
+    <p id="run-info-grudge" hidden></p>
     <div id="run-info-who">
       <div id="run-info-face"></div>
       <div><h2 id="run-info-rival"></h2><p id="run-info-rule"></p></div>

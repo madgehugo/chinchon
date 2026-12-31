@@ -63,13 +63,14 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
   place (`RUN_STORAGE_KEY` in `ui.js`), and its record and achievements have their own too (`run_record.js`), counted once per run id.
 * **The three records** (`record.js`, `achievements.js`, `run_record.js`) read, save and remember what they counted through the
   functions at the top of `record.js`. Two tabs share them: call the `refresh...()` of a record before adding to it.
-  `newRun`, `startTable`, `chooseCharm` and `spendGrudge` are not actions: the server must never run them.
+  `newRun`, `startTable`, `chooseCharm`, `switchGrudge` and `spendGrudge` are not actions: the server must never run them.
   Its screens are in `ui_run.js`.
 * **Charms that are moves** (`CHARM_MOVES` in `run.js`) are actions that a rule of the player allows (`peeks: 2`), 0 in `DEFAULT_RULES`, so that
   Classic and the server refuse them. `playCharm` counts them in `state.charmsUsed`. They need simple play for the bot in `runbench.js` (`beforeDraw`).
 * **What a run may offer** is `state.run.pool`, fixed when it begins: ask `charmsLeft(run)`, not `charmIds()`. Ten charms are there from the start (`STARTING_CHARMS`),
   the others and Grudge are rewards of `CHALLENGES` (`challenges.js`: data, one entry per reward; the facts they need go into `state.run.feats`). A new charm needs a challenge.
-  `state.run.grudges` is null in a run without Grudge, and then nothing about it may show.
+  `state.run.grudges` is null in a run without Grudge, and then nothing about it may show. Spending one is saved at once (`#grudge-spend` in `ui_run.js`).
+  A score of a close on the page must include the pot: take it from `closeOptions`.
 * **Discarding without closing** goes through `playOn` (`game.js`), for people, CPUs and the tools: it fills The Pot (`state.pots`) and notes a close passed up.
 * **State flow:** change `state`, then call `render()`. `render()` only reads `state`.
 * **Title screen** (`ui_home.js`): the page shows it, the run screen (`runScreenOpen()`) or the table (`home.open`, not part of `state`), and `render()` draws only that one.

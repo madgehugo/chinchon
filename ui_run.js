@@ -4,7 +4,7 @@
    The run itself is in run.js (state.run), and what it counts for in run_record.js. Here is what
    you see of it:
      - the run screen (#run), which takes the table's place between two tables: the next rival, the
-       choice of a charm, or the end of the run (with La Abuela proud of you, if you beat her);
+       choice of a charm (and what a grudge does to it), or the end of the run (with La Abuela proud of you, if you beat her);
      - at the table: the charms you own and the rival's special rule, under the two names, and the
        panel that explains them (#run-info); a button for each charm that is a move of yours;
      - the record and the achievements of this mode, in the Scores sheet.
@@ -26,6 +26,7 @@ const runView = {
   infoOpen: false,     // is the panel about the charms and the rival open?
   giving: null,        // "swap" or "steal": you are choosing which card to give away for that charm
   digging: false,      // Rummage: is the panel with the last few discards open?
+  spentAt: -Infinity,  // when you last spent a grudge (performance.now(), in milliseconds)
 };
 
 // An emoji for each charm, like the achievements have
@@ -108,14 +109,22 @@ function showRunScreen() {
   document.getElementById("run-heading").focus();
 }
 
+// Have you unlocked Grudge? (Everything is open until the challenges have their screens: stage D in ROGUELIKE.md)
+const grudgeUnlocked = () => true;
+
 // A new run, from the title screen or from the end of the last one
 function startRun(level = runRecord.level) {
+  // With the switch on the screen, the run is played as it says. The functions below read the record again, and another tab
+  // may have changed it, so ask first. With no switch here, the last choice counts, wherever it was made.
+  if (grudgePlace() !== "home-grudge") refreshRunRecord();         // (run_record.js)
+  const grudgeOpen = grudgeUnlocked(), grudge = grudgeOpen && runRecord.grudge;
+  if (grudgePlace() === "home-grudge") noteGrudgeKnown();          // (run_record.js)
   const old = runToContinue();                    // (ui_home.js)
   if (old) giveUpRun(old.run);                    // (run_record.js; the title screen has asked)
   if (home.open) closeHome();
   tutorialOffered = false;
   runView.movedOn = false;
-  newRun(undefined, level);                       // (run.js; undefined: any seed)
+  newRun(undefined, level, { grudgeOpen, grudge });       // (run.js; undefined: any seed)
   showRunScreen();
 }
 
@@ -146,6 +155,7 @@ function celebrateRun() {
 function runGo() {
   const phase = state.run.phase;
   if (phase === "rival") {
+    if (grudgePlace()) noteGrudgeKnown();         // (run_record.js)
     // The table was set behind this screen. Forget that, so that the cards are dealt before your eyes.
     animSeen.deals = null;                        // (effects.js)
     document.activeElement.blur();                // (so that Enter does not press this button again)
@@ -177,6 +187,8 @@ function renderRun() {
   renderRunInfo();
   renderRunRecords();
   renderDig();
+  renderGrudgeChoice();
+  fitScreen("home-run");
   if (!open) return;
 
   const run = state.run, rival = currentRival(), phase = run.phase;
@@ -220,6 +232,12 @@ function renderRun() {
   offer.hidden = phase !== "charm";
   offer.replaceChildren(...(phase === "charm" ? run.offer : []).map(offeredCharm));
 
+  // Other charms, for a grudge (nothing shows if you have none)
+  const spend = document.getElementById("grudge-spend");
+  spend.hidden = phase !== "charm" || !run.grudges;
+  spend.disabled = !maySpendGrudge(run);                                   // (run.js: too few other charms are left)
+  spend.textContent = `${GRUDGE_ICON}\u00a0${t("grudge.spend", { n: run.grudges })}`;
+
   // From level 4 on, La Abuela takes a charm of yours away
   const taken = document.getElementById("run-confiscated");
   taken.hidden = phase !== "rival" || !run.confiscated;
@@ -237,17 +255,18 @@ function renderRun() {
   const go = document.getElementById("run-go");
   go.textContent = texts.go;
   go.disabled = phase === "charm" && runView.picked === null;
-  fitRunScreen();
+  fitScreen("run");
 }
 
 // How many lines the texts take depends on the font, and that on the device. So if the screen turns out
 // higher than the window, it gets the class "tight" (style.css), which leaves out what you can do without.
-function fitRunScreen() {
-  const screen = document.getElementById("run"), page = document.documentElement;
+// (`id`: of the run screen, or of the choice of a level, on the title screen)
+function fitScreen(id) {
+  const screen = document.getElementById(id), page = document.documentElement;
   screen.classList.remove("tight");
   if (!screen.hidden && page.scrollHeight > page.clientHeight) screen.classList.add("tight");      // (reading scrollHeight makes the browser lay out the page now)
 }
-window.addEventListener("resize", fitRunScreen);              // (also when a phone is turned)
+window.addEventListener("resize", () => { fitScreen("run"); fitScreen("home-run"); });              // (also when a phone is turned)
 
 // The portrait on the run screen. It is only made anew when it is about something else, because making it
 // starts its animations again and render() is called for any small change.
@@ -328,17 +347,83 @@ document.getElementById("run-title").addEventListener("click", leaveTable);     
 document.getElementById("res-run").addEventListener("click", leaveResults);
 
 /* ---------------------------------------------------------
+   Grudge (section 3 of run.js)
+   --------------------------------------------------------- */
+const GRUDGE_ICON = "😤";
+
+// Where the switch for it belongs at the moment (the id of an element), or null for nowhere. It goes with the choice
+// of the level. Whoever has no level to choose yet, or started a run past that screen and has never seen the
+// switch, finds it on the introduction of the first rival.
+function grudgePlace() {
+  const levels = runRecord.unlocked > 0;
+  if (home.open) return home.step === "run" && levels && grudgeUnlocked() ? "home-grudge" : null;
+  return runScreenOpen() && maySwitchGrudge(state.run) && !(levels && runRecord.grudgeKnown) ? "run-grudge" : null;
+}
+
+function renderGrudgeChoice() {
+  const place = grudgePlace(), choice = document.getElementById("grudge-choice");
+  for (const id of ["home-grudge", "run-grudge"]) document.getElementById(id).hidden = id !== place;
+  if (!place) return;
+  const box = document.getElementById(place);
+  if (choice.parentNode !== box) box.append(choice);                       // (append moves it there)
+  // (on the title screen it says how your next run will be played; on the introduction, how this one is)
+  const on = home.open ? runRecord.grudge : state.run.grudges !== null;
+  document.getElementById("grudge").value = on ? "on" : "off";
+  // The explanation is for the first time only. (Later it is in the panel about your charms.)
+  const text = document.getElementById("grudge-text");
+  text.hidden = runRecord.grudgeKnown;
+  text.textContent = t("grudge.text", { n: BIG_ROUND });
+}
+document.getElementById("grudge").addEventListener("change", (e) => {
+  const on = e.target.value === "on";
+  chooseGrudge(on);                               // (run_record.js) for the runs to come...
+  if (runScreenOpen() && switchGrudge(on)) saveGame();                     // ...and this one, if it has not begun yet
+  render();
+});
+
+// Spend one: other charms on offer. It is saved at once, so that there is no way back to the old offer.
+document.getElementById("grudge-spend").addEventListener("click", () => {
+  if (!spendGrudge()) return;
+  runView.spentAt = performance.now();
+  runView.picked = null;
+  saveGame();                                     // (ui.js)
+  playSound("charm");
+  render();
+  document.querySelector("#run-offer button").focus({ preventScroll: true });        // (the button may be gone)
+});
+
+// Then the buttons have moved under your finger. The second tap of a double tap must not spend another one, or land on
+// the way to the title screen, so for a moment no button here does anything. (`capture: true`: before the button's own click)
+const DOUBLE_TAP_MS = 500;
+document.getElementById("run").addEventListener("click", (e) => {
+  if (performance.now() - runView.spentAt < DOUBLE_TAP_MS) e.stopPropagation();
+}, { capture: true });
+
+// What the results of a round say about it (ui.js): the grudge it earned you, or that you hold as many as you can.
+// Not when it is no use any more: at the last table, or when the run is lost.
+function grudgeNote() {
+  if (!state.run || state.run.grudges === null || state.run.table === TABLES.length || runIsOver(state.run) || yourRoundPoints() < BIG_ROUND) return "";
+  return `${GRUDGE_ICON} ${t("grudge.earned", { n: state.run.grudges, max: MOST_GRUDGES })}`;
+}
+
+/* ---------------------------------------------------------
    At the table
    --------------------------------------------------------- */
 // What goes under a player's name in a run: your charms as icons, or the rival's rule in a few words.
 // It is a button, so that the keyboard reaches it; for a finger the whole name will do (see below).
 function seatRunHtml(p) {
   // (each icon in a <span> of its own, so that it can light up: glowCharm. \u200a: a hair's width of space)
-  const text = p === 0 ? charmsInPlay(state.run).map(id => `<span class="charm-mini" data-charm="${id}">${CHARM_ICONS[id]}</span>`).join("\u200a")
+  const text = p === 0 ? charmsInPlay(state.run).map(id => `<span class="charm-mini" data-charm="${id}">${CHARM_ICONS[id]}${id === "pot" ? potHtml() : ""}</span>`).join("\u200a")
                        : shortRules(currentRival());
   if (!text) return "";
-  const label = p === 0 ? t("run.yourCharms") : t("run.ruleOf", { rival: playerName(p) });
+  const label = p === 0 ? t("run.yourCharms") + (rulesFor(0).potStep ? ` · ${t("pot.now", { n: state.pots[0] })}` : "") : t("run.ruleOf", { rival: playerName(p) });
   return `<button class="seat-more${p === 0 ? " icons" : ""}" title="${label}" aria-label="${label}">${text}</button>`;
+}
+// What is in your pot, beside its icon: "6", or "6→9" while you could close, because playing on would fill it.
+// (mayClose and closing mode: ui.js. It is shown only if you own The Pot and La Abuela has not confiscated it.)
+function potHtml() {
+  const now = state.pots[0], next = mayClose() && !state.closing ? potIfPlayedOn(0) : now;
+  return `<span class="pot-count">${now}${next > now ? `<span class="pot-next">→${next}</span>` : ""}</span>`;
 }
 // (one listener on the whole table, because the names are rebuilt on every render)
 document.getElementById("table").addEventListener("click", (e) => {
@@ -372,6 +457,11 @@ function renderRunInfo() {
     return item;
   }));
   document.getElementById("run-info-none").hidden = charms.length > 0;
+  const grudge = document.getElementById("run-info-grudge"), { grudges } = state.run;
+  grudge.hidden = grudges === null;
+  // (how many you hold would tell how the round ended, while its points are still being counted: ui_score.js)
+  const held = countingPoints() ? "" : t("grudge.held", { n: grudges, max: MOST_GRUDGES });
+  grudge.textContent = `${GRUDGE_ICON} ${t("grudge.name")}: ${t("grudge.text", { n: BIG_ROUND })} ${held}`;
   document.getElementById("run-info-face").innerHTML = rivalFace();
   document.getElementById("run-info-rival").textContent = rivalName(rival.id);
   document.getElementById("run-info-rule").textContent = rivalRulesText(rival);
@@ -421,8 +511,19 @@ function renderCharmButtons() {
 const CHARM_GLOW_MS = 900;
 function glowCharm(name) {
   playSound("charm");
+  glow(document.getElementById(`${name}-btn`), miniOf(charmOfMove(name)));
+}
+// Points went into your pot
+function glowPot() {
+  playSound("charm");
+  glow(miniOf("pot"));
+}
+// The icon of a charm under your name
+const miniOf = id => document.querySelector(`#seat-0 .charm-mini[data-charm="${id}"]`);
+// Light up these elements for a moment (`...elements`: any number of arguments, as *args in Python)
+function glow(...elements) {
   if (REDUCED_MOTION.matches) return;
-  for (const el of [document.getElementById(`${name}-btn`), document.querySelector(`#seat-0 .charm-mini[data-charm="${charmOfMove(name)}"]`)]) {
+  for (const el of elements) {
     el?.animate([{ filter: "none", transform: "none" },
                  { filter: "brightness(1.5) drop-shadow(0 0 6px gold)", transform: "scale(1.25)", offset: 0.25 },
                  { filter: "none", transform: "none" }], { duration: CHARM_GLOW_MS, easing: "ease-out" });

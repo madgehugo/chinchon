@@ -1029,7 +1029,7 @@ function renderResults() {
   let notice = tms(state.notice);
   const askMe = state.reentryPending.includes(0);
   if (askMe) notice = `${reentryText()} ${notice}`;   // (a win is announced by the banner)
-  document.getElementById("results-notice").textContent = countingPoints() ? "" : notice;
+  document.getElementById("results-notice").textContent = countingPoints() ? "" : [notice, grudgeNote()].filter(Boolean).join(" ");      // (ui_run.js)
 
   document.getElementById("res-layoff-done").hidden = !awaitingLayoff(0);
   // Next round. Online, once you have pressed it, it says who the round is still waiting for.
@@ -1149,10 +1149,15 @@ function statusText(m) {
 // instead while the toast shows what that CPU drew. After your own draw it says "discard",
 // or "discard or close" when you may close (the Close button lights up then too). In closing
 // mode (toggleClosing) it asks for the card to close with, and for some charms of a run for a card to give away.
+// (with the charm The Pot it also says what playing on adds to your pot, until that is full)
+function discardOrClose() {
+  const more = potIfPlayedOn(0) - state.pots[0];
+  return more > 0 ? msg("msg.discardOrClose.pot", { n: more }) : msg("msg.discardOrClose");
+}
 function renderStatus() {
   let shown = state.status.filter(m => !isToast(m));
   if (shown.length === 0 && state.status.length > 0) shown = [msg("msg.turn", { who: state.currentPlayer })];
-  if (mayClose()) shown = shown.map(m => TOAST_KEYS.includes(m.key) ? msg("msg.discardOrClose") : m);
+  if (mayClose()) shown = shown.map(m => TOAST_KEYS.includes(m.key) ? discardOrClose() : m);
   if (state.closing) shown = [msg("msg.closing")];
   if (givingFor()) shown = [msg("charm.giveAsk")];                 // (ui_run.js)
   if (countingPoints()) shown = state.summary.slice(0, 1);         // (ui_score.js) who closed, but not yet what it came to

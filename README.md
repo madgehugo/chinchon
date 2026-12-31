@@ -408,7 +408,7 @@ in a row, each against one rival (La Abuela the last), with a charm that changes
 | `achievements.js` | The achievements: the list of goals, counting and unlocking when a round or game ends, and showing them in the Scores sheet and the round results. |
 | `ui_home.js` | The title screen: its menu, the step for a new Classic game, and the way from the table to it and back. |
 | `portraits.js` | The faces of the rivals of a run, as pixel art written in text, and the painter that turns them into pictures. |
-| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, the buttons of the charms that are moves, and the run's record and gallery in the Scores sheet. |
+| `ui_run.js` | The screens of a run: the one between two tables, the charms and the rival's rule at the table, the buttons of the charms that are moves, the pot, the switch for Grudge and the button that spends one, and the run's record and gallery in the Scores sheet. |
 | `ui_feedback.js` | The feedback sheet: a bug report or an idea, with the details a bug report carries shown before sending. |
 | `start.js` | Startup, run once after every other file has loaded: the title screen, rejoining a room, the tutorial offer, the service worker and the store app's hooks. |
 | `social.html`, `icons/social.png` | The picture shown when the game's link is shared (the `og:` tags in `index.html`); `tools/make_social.js` screenshots the HTML into the PNG. Not loaded by the game. |
@@ -443,13 +443,14 @@ the game also works from `file://`, where browsers block modules.
   in localStorage (`chinchon-run`; Classic keeps `chinchon-game`), so neither can overwrite the other: `saveGame()` picks the
   place, and `loadGame(key)` reads one. `newRun`, `startTable` and `chooseCharm` move it on; they are not `ACTIONS`, because
   the server runs those for anybody who asks. `endGame()` calls `finishTable()`. The three charms on offer follow from the
-  run's `seed` and the table, so a reload cannot change them. They come from `state.run.pool`, the charms that were unlocked when the run began, and a grudge (`spendGrudge()`) replaces them. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
+  run's `seed` and the table, so a reload cannot change them. They come from `state.run.pool`, the charms that were unlocked when the run began, and a grudge (`spendGrudge()`) replaces them.
+  Whether a run is played with grudges is settled before its first table (`switchGrudge()`); the last choice is in `runRecord.grudge`. `render()` calls `recordRun()` (`run_record.js`), which counts a table or a run once
   per run id, even if an older save is played again, and saves the run whenever it counted something.
 * **Charms that are moves** (`CHARM_MOVES` in `run.js`). Each is an action too, refused unless a rule of that player allows it (`peeks: 2`), so
   neither Classic nor the server ever runs one. `playCharm(p, name)` checks, makes the move and counts it in `state.charmsUsed`.
   A new one needs a rule in `DEFAULT_RULES`, an entry in `CHARMS`, `CHARM_MOVES` and `ACTIONS`, an icon in `ui_run.js` and its texts; its button makes itself.
 * **The Pot** (`potStep`, `potMax`). What is in each player's pot is `state.pots`. `playOn(p, index)` in `game.js` is the one way to discard without closing, for
-  people and CPUs alike, and fills it; `scoreSteps` counts it.
+  people and CPUs alike, and fills it; `scoreSteps` counts it. `potIfPlayedOn(p)` says what would be in it, for `playOn` as well as for the screen.
 * **Challenges** (`challenges.js`). The id of a challenge is that of its reward. `noteTaken`, `notePassedUp` and `noteRound` are called by the engine and
   only do something in a run. A challenge done is in `state.run.feats.done`; what it unlocks is a matter for the next run.
 * **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `RIVAL_GROUPS` sorts them by how hard they are to beat, and

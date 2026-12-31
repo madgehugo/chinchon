@@ -113,7 +113,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     if (table === 3) {
       check((await page.innerText('#seat-1 .seat-name')).includes('Closes: you pay +3'), "El Camarero's rule is under their name");
       await page.click('#seat-1 .seat-name');
-      check((await text('run-info')).includes('you pay 3 extra points') && await page.locator('#run-info-charms li').count() === 2, 'a tap on it explains it, and your charms');
+      check((await text('run-info')).includes('you pay 3 extra points') && await page.locator('#run-info-charms li:not(.pair)').count() === 2, 'a tap on it explains it, and your charms');
       await page.click('#run-info-close');
       // They close: the results say where the extra points come from
       await page.evaluate(() => {
@@ -337,7 +337,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   await page.evaluate(() => { state.run.mastered = []; render(); });
   await page.screenshot({ path: `${OUT}/run-strict-390.png` });
   await page.click('#run-go');
-  check(await page.evaluate(() => [...document.querySelector('#seat-0 .seat-more').textContent.replace(/\u200a|\ufe0f/g, '')].length) === 4, 'four charms at the table');
+  check(await page.locator('#seat-0 .charm-mini').count() === 4, 'four charms at the table');
   await endTable(true);
   await page.click('#res-run');
   check((await text('run-line')).startsWith('You beat La Abuela at her strictest'), 'beyond level 5 there is nothing left');

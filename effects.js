@@ -20,7 +20,7 @@
    --------------------------------------------------------- */
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");  // live: .matches follows the OS setting
 let animSeen = { deals: 0, drawLen: 0, discardLen: 0, handLen: [],      // what the previous render looked like
-                 phase: null, current: null, gameOver: false, charms: {} };
+                 phase: null, current: null, gameOver: false, charms: {}, pot: 0 };
 let discardFrom = null;       // where the card you just tapped was (set by the tap, used once)
 
 // Take the table as it is now for what was on it all along: the next render() slides no cards,
@@ -29,7 +29,7 @@ let discardFrom = null;       // where the card you just tapped was (set by the 
 function settleTable() {
   animSeen = { deals: state.deals, drawLen: state.drawPile.length, discardLen: state.discardPile.length,
                handLen: state.hands.map(hand => hand.length),
-               phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] } };
+               phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] }, pot: state.pots[0] };
   discardFrom = null;
   meldsSeen = { deals: null, count: 0 };              // (ui.js: as after a new deal, which never glows)
 }
@@ -79,7 +79,7 @@ function animateChanges(rebuilt) {
   const prev = animSeen;
   const now = { deals: state.deals, drawLen: state.drawPile.length,
                 discardLen: state.discardPile.length, handLen: prev.handLen.slice(),
-                phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] } };
+                phase: state.phase, current: state.currentPlayer, gameOver: state.gameOver, charms: { ...state.charmsUsed[0] }, pot: state.pots[0] };
   // Did you just make this move, which a charm of a run allows? (CHARM_MOVES in run.js)
   const justPlayed = name => (now.charms[name] ?? 0) > (prev.charms[name] ?? 0);
   state.hands.forEach((hand, p) => { if (rebuilt[p]) now.handLen[p] = hand.length; });
@@ -121,6 +121,7 @@ function animateChanges(rebuilt) {
 
   // You used a charm that is a move (a run): it lights up (ui_run.js)
   if (state.run && now.deals === prev.deals) Object.keys(CHARM_MOVES).filter(justPlayed).forEach(glowCharm);
+  if (now.deals === prev.deals && now.pot > prev.pot) glowPot();       // (...and so does The Pot when points go in)
 
   // The round just ended (a close or a stalemate), the game just ended with your win,
   // or your turn just began

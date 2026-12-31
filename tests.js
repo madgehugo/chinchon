@@ -433,11 +433,21 @@ function runTestsChallenges() {
     winTable(); run().grudges = 1;
     check(!maySpendGrudge(run()) && !spendGrudge() && run().grudges === 1, "not with too few other charms left");
 
+    // The switch: only before the first table, and only if Grudge was unlocked when the run began
+    newRun(5, 0, { grudgeOpen: true });
+    check(run().grudges === null && switchGrudge(true) && run().grudges === 0 && switchGrudge(false) && run().grudges === null, "before the first table grudges can be switched on and off");
+    switchGrudge(true); startTable();
+    check(!switchGrudge(false) && run().grudges === 0, "...but not once you have sat down");
+    winTable(); chooseCharm(run().offer[0]);
+    check(run().phase === "rival" && !switchGrudge(false) && run().grudges !== null, "...nor before the second table");
+    newRun(5);
+    check(!switchGrudge(true) && run().grudges === null, "...nor ever while Grudge is locked");
+
     // ---- Saved games ----
     newRun(5, 0, { pool: FIRST_CHARMS, grudge: true }); winTable(); chooseCharm(run().offer[0]); startTable();
     const good = JSON.stringify(snapshotGame());
     const broken = change => { const copy = JSON.parse(good); change(copy.run); return !restoreGame(copy); };
-    check(broken(r => { r.pool = ["nonsense"]; }) && broken(r => { r.pool = []; }) && broken(r => { r.grudges = 3; }) && broken(r => { r.rerolls = -1; }) &&
+    check(broken(r => { r.pool = ["nonsense"]; }) && broken(r => { r.pool = []; }) && broken(r => { r.grudges = 3; }) && broken(r => { r.rerolls = -1; }) && broken(r => { r.grudgeOpen = false; }) &&
           broken(r => { r.feats = {}; }) && broken(r => { r.feats.done = ["nonsense"]; }) && broken(r => { delete r.feats.table.clean; }) && broken(r => { r.feats.round = null; }) &&
           broken(r => { r.feats.round.taken = null; }) && !broken(() => {}), "a run with a damaged pool, grudges or feats is not continued");
     const spoilt = change => { const copy = JSON.parse(good); change(copy); return !restoreGame(copy); };
@@ -447,9 +457,9 @@ function runTestsChallenges() {
     check(!withPool([]) && !withPool(["openDoor", "umbrella"]) && withPool(unlockedCharms([])), "...nor a run with too few charms to offer");
     const old = JSON.parse(good);
     old.version = 14; delete old.pots; old.totals = [42, 0];
-    for (const field of ["pool", "grudges", "rerolls", "feats"]) delete old.run[field];
+    for (const field of ["pool", "grudgeOpen", "grudges", "rerolls", "feats"]) delete old.run[field];
     for (const rules of old.seatRules) { delete rules.potStep; delete rules.potMax; }
-    check(restoreGame(old) && run().charms.length === 1 && run().pool.length === 20 && !run().pool.includes("pot") && run().grudges === null && state.pots.join() === "0,0" && rulesFor(0).potStep === 0,
+    check(restoreGame(old) && run().charms.length === 1 && run().pool.length === 20 && !run().pool.includes("pot") && run().grudges === null && !run().grudgeOpen && state.pots.join() === "0,0" && rulesFor(0).potStep === 0,
           "a version 14 run keeps its charms, goes on with the 20 of then, and has no grudges");
     check(feats().table.highest === 42, "...and the total you had counts for Órdago's challenge");
     state.totals = [-200, 200]; endRoundStalemate();

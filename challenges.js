@@ -104,13 +104,16 @@ function roundNews() {
   };
 }
 
+// What the round that is over cost you (nobody scores a round won with a Chinchón)
+const yourRoundPoints = () => state.roundResult.chinchon ? 0 : state.roundPoints[0];
+
 // Called when a round of a run has been scored (endGame and finishRoundScoring in game.js): bring the facts
 // about the table up to date, count a grudge, and see which challenges are now done
 function noteRound() {
   const { run } = state;
   if (run.phase !== "playing") return;                           // (given up meanwhile)
   const { table, done } = run.feats, news = roundNews();
-  const points = state.roundResult.chinchon ? 0 : state.roundPoints[0];                    // (nobody scores a round won with a Chinchón)
+  const points = yourRoundPoints();
   table.worst = Math.max(table.worst, points);
   table.highest = Math.max(table.highest, state.totals[0]);
   if (news.closed && news.loose === 0) table.clean++;
