@@ -59,16 +59,23 @@ const levelText = level => t(`strict.${level}`, { n: Object.values(LEVELS[level 
 
 // What the rival says when the table is over: "loses" or "wins"
 const rivalLine = moment => t(`rival.${currentRival().id}.${moment}`);
+// The same as HTML. Gilbert barks, and what he means by it follows in brackets: style.css makes that part smaller.
+const spoken = line => escapeHtml(line).replace(/(\([^()]*\))$/, '<span class="meaning">$1</span>');
 
-// What is special about a rival's rules (`rival`: from rivalAt), one text per rule. `short`: the few words that
-// fit under their name at the table. What they have learned starts with the name of whom they have it from.
+// What is special about a rival's rules (`rival`: from rivalAt), one text per rule. What they have learned starts with the
+// name of whom they have it from. `kind` picks a variant of the text: ".short" is the few words that fit under their name at
+// the table, and ".learned" is for a rule whose own text says "he", when somebody else has it. The variant ".one" is for the number 1.
+// Not every rule has every variant: the first that there is in this list is taken.
 // (freeCloseScore has no text of its own: it is the `score` in the one of freeClosePoints.)
-const ruleTexts = (rules, short = false) =>
+const ruleTexts = (rules, kind = "") =>
   Object.entries(rules).filter(([rule]) => rule !== "freeCloseScore")
-    .map(([rule, n]) => t(`rivalRule.${rule}${short ? ".short" : ""}`, { n, score: rules.freeCloseScore ?? DEFAULT_RULES.freeCloseScore }));
+    .map(([rule, n]) => {
+      const key = `rivalRule.${rule}`, variants = [...(n === 1 ? [`${key}${kind}.one`] : []), `${key}${kind}`, key];
+      return t(variants.find(variant => variant in STRINGS.en), { n, inWords: n, score: rules.freeCloseScore ?? DEFAULT_RULES.freeCloseScore });
+    });
 const rivalRules = ({ own, learned }) =>
-  [...ruleTexts(own), ...learned.map(({ from, rules }) => t("run.learned", { rival: rivalName(from), rule: ruleTexts(rules).join(" ") }))];
-const shortRules = rival => ruleTexts(rival.rules, true).join(" · ");
+  [...ruleTexts(own), ...learned.map(({ from, rules }) => t("run.learned", { rival: rivalName(from), rule: ruleTexts(rules, ".learned").join(" ") }))];
+const shortRules = rival => ruleTexts(rival.rules, ".short").join(" · ");
 // The same as one text. (style.css keeps the line breaks: white-space)
 const rivalRulesText = rival => rivalRules(rival).join("\n") || t("run.noRule");
 
@@ -216,7 +223,7 @@ function renderRun() {
   const line = phase === "rival" ? meeting(rival).line : phase === "won" ? proudLine(run) : "";
   const quote = document.getElementById("run-quote");
   quote.hidden = !line;
-  quote.firstElementChild.textContent = line;
+  quote.firstElementChild.innerHTML = spoken(line);
 
   // The special rule of the rival you are about to play. While you choose a charm that is the next one, with
   // their face and name, so that you can choose the charm that helps against them.
@@ -635,10 +642,13 @@ function renderDig() {
   if (!runView.digging) return;
   const cards = diggableCards();
   document.getElementById("dig-cards").replaceChildren(...cards.map((card, i) => {
-    const button = makeElement("button", "dig-card");
-    button.append(createCardElement(card, true));
-    button.setAttribute("aria-label", t("card.title", { value: card.value, suit: card.suit, fig: card.value }));
+    const button = makeElement("button", "dig-card"), guard = guardOf(card, 0);        // (game.js: null if you may take it)
+    button.append(guard === null ? createCardElement(card, true) : guardedCard(card, guard));       // (ui.js)
+    button.setAttribute("aria-label", t("card.title", { value: card.value, suit: card.suit, fig: card.value }) +
+                                      (guard === null ? "" : `. ${t("card.guarded", { who: guard })}`));
+    button.setAttribute("aria-disabled", String(guard !== null));       // (not `disabled`: a tap has to say why)
     button.addEventListener("click", () => {
+      if (guard !== null) { document.getElementById("dig-why").textContent = t("charm.digGuarded", { who: guard }); return; }
       setDigOpen(false);
       if (i === cards.length - 1) act("draw", "discard"); else act("dig", cardKey(card));
     });
@@ -647,12 +657,29 @@ function renderDig() {
 }
 function setDigOpen(open) {
   runView.digging = open;
+  document.getElementById("dig-why").textContent = "";
   render();
 }
 document.getElementById("dig-cancel").addEventListener("click", () => setDigOpen(false));
 document.getElementById("dig").addEventListener("click", (e) => {
   if (e.target === e.currentTarget) setDigOpen(false);       // a click on the dark background
 });
+
+/* ---------------------------------------------------------
+   A theft (run.js, section 5)
+   ---------------------------------------------------------
+   While it is on show, the two cards that change hands lie face up in the middle, over the piles: nobody draws
+   meanwhile. animateChanges (effects.js) slides them there; without motion they are simply there.
+   --------------------------------------------------------- */
+function renderTheft() {
+  const theft = theftOnShow(), box = document.getElementById("theft");
+  box.hidden = !theft;
+  box.replaceChildren(...(theft ? ["took", "left"] : []).map(which => {
+    const item = makeElement("div", `theft-card ${which}`);
+    item.append(createCardElement(theft[which], true), makeElement("span", "", t(`theft.${which}`)));
+    return item;
+  }));
+}
 
 // The words on the button that leads from a finished table to the run screen
 const leaveResultsText = () => t({ charm: "run.choose", won: "run.seeProud" }[state.run.phase] ?? "run.seeEnd");

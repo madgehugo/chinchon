@@ -925,7 +925,7 @@ function runTestsRunTable() {
     check(scored() === "80,98", "...also when nobody closes");
 
     // ---- Guard Dog: nobody else takes his first two discards of a round ----
-    const guards = (charms = [], turns = 1) => { table(charms, "chihuahua", mine, theirs, turns); state.phase = "draw"; };
+    const guards = (charms = [], turns = 1) => { table(charms, "chihuahua", mine, theirs, turns); state.phase = "draw"; Object.assign(state.seatRules[1], STRONGER.chihuahua); };      // (two discards)
     // The rival, holding 7 cards, draws and throws this one of them
     const throws = key => { clearTimeout(state.timer); state.currentPlayer = 1; drawCard(1, "deck"); state.phase = "discard"; playOn(1, held(1).indexOf(key)); clearTimeout(state.timer); };
     const passes = () => { playHere("draw", ["deck"]); playHere("discard", [held(0)[0]]); clearTimeout(state.timer); };
@@ -1146,8 +1146,8 @@ function runTestsRun() {
     // Who you meet: other people in every run, and always La Abuela at the end
     const drawn = Array.from({ length: 200 }, (_, seed) => drawRivals(seed));
     check(Object.keys(RIVALS).length + 1 >= 15 && rivalIds().every(id => drawn.some(d => d.rivals.includes(id))), "at least 15 rivals, and each turns up");
-    const grouped = Object.values(RIVAL_GROUPS).flat(), newcomers = ["chihuahua", "mapache"];      // (these have no group yet, so nobody meets them)
-    check(new Set(grouped).size === grouped.length && Object.keys(RIVALS).every(id => grouped.includes(id) !== newcomers.includes(id)), "everybody is in one group");
+    const grouped = Object.values(RIVAL_GROUPS).flat();
+    check(new Set(grouped).size === grouped.length && Object.keys(RIVALS).every(id => grouped.includes(id)), "everybody is in one group");
     check(drawn.every(d => TABLES.slice(0, -1).every(({ group }, i) => RIVAL_GROUPS[group].includes(d.rivals[i]))), "the rivals get harder: each table has its group");
     const seenAt = i => new Set(drawn.map(d => d.rivals[i]));                        // everybody who ever sits at table i + 1
     check([0, 1].every(i => seenAt(i).size === RIVAL_GROUPS.gentle.length) && [3, 4].every(i => seenAt(i).size === RIVAL_GROUPS.tough.length),

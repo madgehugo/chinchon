@@ -248,7 +248,7 @@ and a toast at the top says thank you. GitHub does not email you about issues ma
   the table's top bar leads back to it and saves your game. In an online game it asks first: you keep your seat, a CPU plays it
   after 30 seconds, and "Back to room K7QF" returns to it. A reload in an online room goes straight back there.
 * **Abuela Takes No Prisoners**, the other mode: an unfinished run has a Continue of its
-  own, above or below Classic's (the latest first). Five of the 15 other rivals turn up in each run, the gentle ones first and the tough ones at tables 4 and 5, and La Abuela is always the last.
+  own, above or below Classic's (the latest first). Five of the 17 other rivals turn up in each run, the gentle ones first and the tough ones at tables 4 and 5, and La Abuela is always the last.
   Each has a pixel-art portrait with moods, and says a line when you meet and another in the results of the table. They remember how your last table
   with them ended: whoever won gloats, and whoever lost sulks. Between tables a screen shows the next rival and their special rule, the
   choice of a charm (with who is next), or how far you got. Beat La Abuela and she shows how proud she is.

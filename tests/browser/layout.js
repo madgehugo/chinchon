@@ -261,6 +261,23 @@ function measureHome(step) {
       const usual = `state.run.level = 0; state.run.learned = ['cura', 'maestro']; state.run.second = state.run.confiscated = null;`;
       await look('strict-rival', 'runScreen', `() => { ${strictest} state.run.confiscated = 'secondLook'; state.run.phase = 'rival'; }`);
       await look('strict-table', null, `() => { state.run.phase = 'playing'; }`);
+      // ...with the rules of the two animals: their texts, a theft on show, and a guarded discard
+      await look('animals-rival', 'runScreen', `() => { ${strictest} state.run.learned = ['chihuahua', 'mapache', 'cura']; state.run.phase = 'rival'; }`);
+      await look('animals-theft', null, `() => {
+        state.run.phase = 'playing'; state.was = { player: state.currentPlayer, rules: state.seatRules };
+        state.seatRules = runRules(state.run.charms, currentRival().rules);
+        state.currentPlayer = 1; state.phase = 'draw'; stealCard(1); showTheft(); clearTimeout(state.timer);
+      }`);
+      if (!(await page.isVisible('#theft'))) problems.push('no theft on show');
+      problems.push(...await page.evaluate(() => {
+        const box = document.getElementById('theft').getBoundingClientRect();
+        return [...document.querySelectorAll('#theft .card, #theft span')].some(el => { const r = el.getBoundingClientRect(); return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom; }) ? ['the theft does not fit in its box'] : [];
+      }));
+      await look('animals-guard', null, `() => {
+        state.currentPlayer = 0; state.guarded[1] = [cardKey(topDiscard())]; setStatus(msg('msg.guarded', { who: 1 }));
+      }`);
+      if (!(await page.isVisible('#discard-slot .paw'))) problems.push('no paw on the guarded card');
+      await page.evaluate(() => { state.currentPlayer = state.was.player; state.seatRules = state.was.rules; delete state.was; state.guarded[1] = []; state.run.theft = null; });
       await page.evaluate(`${usual} state.run.phase = 'playing';`);
       // (table 5 has the fullest choice: four charms owned, three on offer)
       await look('charm', 'runScreen', () => {

@@ -102,16 +102,16 @@ Who a rival is and how well they play are two things. Skill belongs to the table
 | 5 | `finish` | none |
 | 6 | `planner` | none |
 
-The special rule and the lines belong to the rival. There are 16. The first 15 are in three groups, by how hard their rules make them to beat (`RIVAL_GROUPS` in
+The special rule and the lines belong to the rival. There are 18. The first 17 are in three groups, by how hard their rules make them to beat (`RIVAL_GROUPS` in
 `run.js`, from the table under "Balance"), and each table draws from its own group, so that the rivals get harder on the way:
 
 | Tables | Group | Rivals |
 | --- | --- | --- |
 | 1 and 2 | gentle | El Primo, La Vecina, El Cura, El Maestro, El Cartero, La Pescadera |
-| 3 | middling | La Bailaora, La Panadera, El Taxista |
-| 4 and 5 | tough | La Farmacéutica, La Lotera, El Peluquero, El Abuelo, El Camarero, La Alcaldesa |
+| 3 | middling | La Bailaora, La Panadera, El Taxista, El Mapache |
+| 4 and 5 | tough | La Farmacéutica, La Lotera, El Peluquero, El Abuelo, El Camarero, La Alcaldesa, Gilbert |
 
-With groups of 6, 3 and 6 everybody turns up in a third of all runs. (At first any five came in any order, so El Primo could sit at table 5, an easy win with four
+With groups of 6, 4 and 7, each gentle rival turns up in 33% of all runs, each middling one in 25% and each tough one in 29%. (With 6, 3 and 6, before Gilbert and El Mapache, it was a third for everybody.) (At first any five came in any order, so El Primo could sit at table 5, an easy win with four
 charms, and La Alcaldesa at table 2.) The rules:
 
 | Rival | Special rule | Rule it changes |
@@ -130,7 +130,7 @@ charms, and La Alcaldesa at table 2.) The rules:
 | La Lotera | closing on exactly 7 scores 0 | `freeClosePoints: 7` |
 | El Maestro | 6 cards in a row are a Chinchón | `chinchonLength: 6` |
 | El Abuelo | never scores more than 20 points in one round | `maxRoundPoints: 20` |
-| Gilbert (`chihuahua`) | you cannot take his first two discards of a round | `guardedDiscards: 2` |
+| Gilbert (`chihuahua`) | you cannot take his first discard of a round | `guardedDiscards: 1` |
 | El Mapache | once per table, he swaps one of his cards for a random one of yours | `theftsPerTable: 1` |
 
 **Gilbert** (Gilberto in Spanish) guards his discards in every way: neither an ordinary draw nor The Switcheroo nor Rummage gets at them. The card turned up at the
@@ -139,6 +139,10 @@ start of a round is not his, so it is free. In the code he is `chihuahua`, never
 **El Mapache** steals in round 1, 2 or 3 of a table, at the start of the second turn that he plays in it, before he draws. If the round ends before that, or he sleeps through that turn, he
 does it at the next chance. He gives away the card that he misses least. The round and the card follow from the run's seed, and the round is not announced.
 Whoever learns the rule (La Abuela, or another rival at level 5) also steals once per table.
+
+**On the page.** A guarded discard is dimmed, with a paw on it, and does not glow like a card you may take; a tap on it (or T) says who is guarding it. It looks the same in the panel of Rummage.
+When a card is stolen, everything waits for 2.5 seconds (1.8 at Fast): both cards lie face up over the piles, "Taken" and "For you", the new one is marked in your hand, and the status line says it too.
+Without motion only the sliding is left out. Closing the game during the pause and coming back shows the same theft again.
 
 By tables 4 and 5 you own three or four charms, so the tough rivals play by a stronger version of their rule there (`STRONGER` in `run.js`):
 
@@ -150,11 +154,12 @@ By tables 4 and 5 you own three or four charms, so the tough rivals play by a st
 | El Abuelo | at most 20 points in one round | 17 |
 | El Camarero | you pay 3 extra points when they close | 5 |
 | La Alcaldesa | may close with up to 9 points | 10 |
+| Gilbert | guards his first discard of a round | his first two (which is how you always meet him: only rivals at level 5 learn the usual version) |
 
 La Abuela learns what she saw, so what she has from one of them is the stronger version. The other rivals, at level 5, learn the usual one.
 
 **La Abuela** is always at table 6. She learns from the others: she plays by the special rules of two of the five rivals you beat on the way, drawn when the run begins.
-No two rivals change the same rule, so any two go together, which makes 75 different Abuelas (two of the three middling rivals are never in one run). (Before, she always had the rules of El Cura and La Alcaldesa.)
+No two rivals change the same rule, so any two go together, which makes 99 different Abuelas (two of the four middling rivals are never in one run). (Before, she always had the rules of El Cura and La Alcaldesa.)
 
 A mistake is what Easy and Medium make in Classic (`withMistakes` in `ai.js`): each time they draw or discard there is this
 chance that they draw from the other pile, or throw a random card. They never miss a close. The mistakes get rarer from
@@ -217,7 +222,7 @@ the other. A table or a run is counted once, even after a reload. Starting a new
 one as played and lost, after a confirmation.
 
 * Record: runs played, runs won, furthest table reached, tables won, and the strictest level won.
-* Gallery, part of the record: the 16 rivals, and how often you have beaten each. Whom you have not beaten yet is a dark shape without a name.
+* Gallery, part of the record: the 18 rivals, and how often you have beaten each. Whom you have not beaten yet is a dark shape without a name.
 * Achievements (names are placeholders):
   * Regular: win 10 tables in total
   * Part of the Family: beat La Abuela (the same as winning a run)
@@ -236,8 +241,8 @@ one as played and lost, after a confirmation.
 * no charm that is useless, and none far stronger than the rest
 * no rival far harder or easier than the others of their group
 
-As the game is now, at level 0 (3000 runs), the bot wins **16.2% of the runs** (se 0.7), inside the aim. A table lasts 4.3 rounds. From
-table 1 to table 6 it wins 84%, 78%, 74%, 69%, 67% and 71% of the tables.
+As the game is now, at level 0 (3000 runs), the bot wins **15.0% of the runs** (se 0.7), at the lower edge of the aim. A table lasts 4.2 rounds. From
+table 1 to table 6 it wins 84%, 78%, 73%, 67%, 66% and 70% of the tables. (Before Gilbert and El Mapache: 16.2%, se 0.7. The difference may be chance.)
 
 La Abuela is the last, but not the hardest: by then you have five charms. When she learned only the usual version of every rule, the bot won 74% of its tables against
 her (the same 3000 runs, 16.7% of them won). On 1600 deals of table 6 with random charms, the stronger versions take her from 29.1% of the tables won to 33.1%.
@@ -253,7 +258,7 @@ The levels, with a bot that takes the strongest charm on offer, because fewer ch
 | --- | --- | --- | --- | --- | --- | --- |
 | Runs won, before the groups | 30.5% | 23.0% | 19.6% | 18.7% | 16.7% | 14.0% |
 | Runs won with the groups | 27.6% | | | | | 11.5% |
-| Runs won now | 26.8% | | | | | 10.5% |
+| Runs won before Gilbert and El Mapache | 26.8% | | | | | 10.5% |
 
 (Now: taking charms in the order of "What the charms are worth", below.) Even now this bot wins more often at table 5 (81%) than at table 4 (75%), at level 0: good charms add up faster than the rivals get harder.
 
@@ -301,7 +306,8 @@ the same charms. This was measured before the groups, which were made from it, w
 | La Alcaldesa | -3.3 | 0.6 | 64.4% | 65.6% |
 | **Gilbert** | **-6.1** | 0.7 | 69.8% | 64.6% |
 
-El Mapache gets to steal at 91 to 95% of his tables; the others are over before that.
+El Mapache gets to steal at 91 to 95% of his tables; the others are over before that. So he is middling. Gilbert was measured with two guarded discards
+at every table. That is tough even among the tough rivals, so two became his stronger rule, and one his usual rule.
 
 How many discards Gilbert guards, against El Primo on the same shuffles (700 deals at each of tables 1 to 5; how much less often the bot wins, in points). For comparison, in the table above
 the usual rules of the tough rivals come to 4 to 7 points, and their stronger ones to 10 to 13 at tables 4 and 5:
@@ -559,3 +565,4 @@ The first version was built in seven.
 * **E.** Open to everybody, with 20 charms instead of 8 and the lines of the rivals.
 * **F.** 16 rivals with faces, other ones in every run; La Abuela learns from them and is proud when you win; the rivals remember you, and a gallery.
 * **G.** Six pairs of charms, and five levels of a stricter Abuela.
+* **H.** Two rivals who are animals and do something new at the table: Gilbert guards his discards, and El Mapache steals.

@@ -276,12 +276,12 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   const sheet = await text('scores');
   check(await seen('record') && await seen('run-record') && await seen('run-achievements') && sheet.includes('6 / 6') && sheet.includes('Part of the Family'),
         'the title screen has the records of both modes');
-  check((await text('gallery-title')) === 'Rivals beaten: 6 of 16' && await page.locator('#gallery li').count() === 16 &&
-        await page.locator('#gallery .unknown').count() === 10 && !sheet.includes('El Taxista'), 'the gallery: six faces, and ten shapes without a name');
+  check((await text('gallery-title')) === 'Rivals beaten: 6 of 18' && await page.locator('#gallery li').count() === 18 &&
+        await page.locator('#gallery .unknown').count() === 12 && !sheet.includes('El Taxista'), 'the gallery: six faces, and twelve shapes without a name');
   await page.click('#run-record-reset');
   await page.click('#run-record-yes');
   check(!(await text('run-record')).includes('6 / 6') && await page.evaluate(() => 'family' in runAchievements.unlocked), 'its record can be reset by itself');
-  check(await page.locator('#gallery .unknown').count() === 16, '...and the gallery with it');
+  check(await page.locator('#gallery .unknown').count() === 18, '...and the gallery with it');
   await page.keyboard.press('Escape');
 
   // ---- The levels: open one by one, and chosen before a run ----
@@ -388,8 +388,8 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
     const bad = [], ids = [...rivalIds(), BOSS];
     for (const id of ids) {
       if (!PORTRAITS[id]) { bad.push(`${id}: no portrait`); continue; }
-      const { colours, under, over, faces, extra } = PORTRAITS[id], known = { ...COMMON_COLOURS, ...colours };
-      for (const layer of [BUST, ...Object.values(FACES), under, over, ...Object.values(faces ?? {}), ...Object.values(extra ?? {})].filter(Boolean)) {
+      const { colours, bust = BUST, under, over, faces, extra } = PORTRAITS[id], known = { ...COMMON_COLOURS, ...colours };
+      for (const layer of [bust, ...Object.values({ ...FACES, ...faces }), under, over, ...Object.values(extra ?? {})].filter(Boolean)) {
         if (layer.from + layer.rows.length > PORTRAIT_SIZE) bad.push(`${id}: too many rows`);
         layer.rows.forEach((row, i) => {
           if (row.length !== PORTRAIT_SIZE) bad.push(`${id}: row ${layer.from + i} has ${row.length} pixels`);
@@ -408,7 +408,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
       if (!STRINGS[lang][`rivalRule.${rule}`] || !STRINGS[lang][`rivalRule.${rule}.short`]) bad.push(`rule ${rule} is missing in ${lang}`);
     return bad;
   });
-  check(wrong.length === 0, `16 rivals, each with a face and all their words ${wrong.join('; ')}`);
+  check(wrong.length === 0, `18 rivals, each with a face and all their words ${wrong.join('; ')}`);
 
   // ---- Spanish, the tutorial from a run, and back to Classic ----
   await page.click('#run-go');

@@ -227,6 +227,7 @@ function renderHand(playerIndex) {
   // ...and when a card you take completes a new meld, its cards glow once (see glowMelds)
   const newMeld = playerIndex === 0 && meldGrew();
 
+  const theft = theftOnShow();
   const giving = playerIndex === 0 ? givingFor() : null;   // (ui_run.js) choosing a card to give away, for a charm
 
   // How many cards are in the hand: style.css uses it to spread your hand over the
@@ -237,6 +238,8 @@ function renderHand(playerIndex) {
     const el = createCardElement(card, faceUp);
     // The card you drew this turn gets a small gold dot until you discard
     if (canDiscard && card === state.lastDrawn) el.classList.add("just-drawn");
+    // The card that a thief has just left you is marked for as long as the theft is on show (run.js)
+    if (playerIndex === 0 && theft && cardKey(card) === cardKey(theft.left)) el.classList.add("just-left");
     // In the tutorial, the card the coach talks about glows (tutorial.js)
     if (playerIndex === 0 && isTutorialTarget(card)) el.classList.add("coach-target");
     if (meldOf.has(card)) {
@@ -516,8 +519,8 @@ function renderPiles() {
 
   // Discard pile: show only the TOP card, face-up
   if (state.discardPile.length > 0) {
-    const top = state.discardPile[state.discardPile.length - 1];
-    discardSlot.appendChild(createCardElement(top, true));
+    const guard = guardOf(topDiscard(), 0);             // (game.js) whose guarded card is it? null: you may take it
+    discardSlot.appendChild(guard === null ? createCardElement(topDiscard(), true) : guardedCard(topDiscard(), guard));
   } else {
     discardSlot.innerHTML = '<div class="pile-empty"></div>';
   }
@@ -532,6 +535,30 @@ function renderPiles() {
   drawSlot.appendChild(pileCount(state.drawPile.length));
   discardSlot.appendChild(pileCount(state.discardPile.length));
 }
+
+// A discard that a rival is guarding, so that you cannot take it (a run: guardedDiscards in rules.js): dimmed, with a paw on it
+function guardedCard(card, guard) {
+  const el = createCardElement(card, true), paw = document.createElement("span");
+  el.classList.add("guarded");
+  el.title = t("card.guarded", { who: guard });
+  paw.className = "paw";
+  paw.textContent = "🐾";
+  paw.setAttribute("role", "img");                      // (a screen reader says the label instead of the emoji)
+  paw.setAttribute("aria-label", el.title);
+  el.appendChild(paw);
+  return el;
+}
+
+// You tap the discard pile, or press T: take the top card, or hear why you cannot
+function takeDiscard() {
+  const yourDraw = state.phase === "draw" && state.currentPlayer === 0 && state.discardPile.length > 0;
+  const guard = yourDraw ? guardOf(topDiscard(), 0) : null;
+  if (guard === null) { act("draw", "discard"); return; }
+  runView.giving = null;                                // (choosing a card for a charm? The status line would only talk about that)
+  render();
+  setStatus(msg("msg.guarded", { who: guard }));
+}
+
 const pileDepth = n => Math.max(0, Math.min(2, n - 1));
 
 // The count badge. Screen readers get "11 cards" instead of a bare number.
@@ -644,6 +671,7 @@ function renderTable() {
     if (rebuilt[p]) renderHand(p);
   }
   renderPiles();
+  renderTheft();                      // (ui_run.js)
   renderTurnIndicator();
   renderControls();
   renderScoreboard();
@@ -776,7 +804,7 @@ function renderControls() {
   document.getElementById("reentry-text").textContent = reentryText();
   document.getElementById("draw-pile").classList.toggle("can-pick", drawing);
   document.getElementById("discard-pile").classList.toggle(
-    "can-pick", drawing && state.discardPile.length > 0);
+    "can-pick", drawing && mayTakeTop(0));          // (game.js: it is not empty, and nobody is guarding it)
 }
 
 // "Close round", or "Cancel closing" in closing mode. With Hints on and a close possible,
@@ -1086,7 +1114,7 @@ function renderGameOverBanner() {
     `${pips}<div class="banner-label">${label}</div>` +
     (state.run ? rivalFace("banner-face") : "") +           // (ui_run.js)
     `<div class="banner-win">${escapeHtml(won)}</div>` +
-    (state.run ? `<p class="rival-line"><q>${rivalLine(state.winner === 0 ? "loses" : "wins")}</q></p>` : "") +   // (ui_run.js)
+    (state.run ? `<p class="rival-line"><q>${spoken(rivalLine(state.winner === 0 ? "loses" : "wins"))}</q></p>` : "") +   // (ui_run.js)
     `<div class="banner-label">${t("res.standings")}</div><ol class="standings">${rows}</ol>` +
     (tally ? `<div class="banner-tally">${escapeHtml(t("online.tally", { tally }))}</div>` : "");
 }
@@ -1188,7 +1216,7 @@ function reentryText() {
 // (not on the title screen, which has a New game of its own: style.css hides this button there)
 document.getElementById("new-game").addEventListener("click", () => { setSettingsOpen(false); endTutorial(); newGame(); });
 document.getElementById("draw-pile").addEventListener("click", () => act("draw", "deck"));
-document.getElementById("discard-pile").addEventListener("click", () => act("draw", "discard"));
+document.getElementById("discard-pile").addEventListener("click", takeDiscard);
 document.getElementById("close-btn").addEventListener("click", toggleClosing);
 // On after a round: to the next one or, when a table of a run is over, to the run screen (ui_run.js)
 function goOn() {
@@ -1666,7 +1694,7 @@ document.addEventListener("keydown", (e) => {
   } else if (key === "d") {
     act("draw", "deck");
   } else if (key === "t") {
-    act("draw", "discard");
+    takeDiscard();
   } else if (key === "c") {
     toggleClosing();
   } else if (key === "s") {

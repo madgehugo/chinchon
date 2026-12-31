@@ -250,9 +250,13 @@ for (const size of [40, 48]) {
       const pool = g.unlockedCharms(Object.keys(g.CHALLENGES).filter(() => Math.random() < 0.5));
       g.newRun(undefined, n % (g.LEVELS.length + 1), { pool, grudge: n % 2 === 0 });
       stats.runs++;
-      // Two rivals in three guard discards or steal, whoever it is: otherwise these would hardly turn up. (La Abuela learns from them.)
-      const [guard, thief] = ["chihuahua", "mapache"];
-      state.run.rivals.splice(n % 5, 1, guard); state.run.rivals.splice((n + 2) % 5, 1, thief);
+      // The one who guards discards and the one who steals are in every run: otherwise these would hardly turn up. (La Abuela learns from them.)
+      // Whoever sits at that table goes, or changes places with them if they are in this run already: nobody can be in it twice.
+      const [guard, thief] = ["chihuahua", "mapache"], { rivals } = state.run;
+      for (const [id, seat] of [[guard, n % 5], [thief, (n + 2) % 5]]) {
+        if (rivals.includes(id)) rivals[rivals.indexOf(id)] = rivals[seat];
+        rivals[seat] = id;
+      }
       state.run.strong = state.run.strong.filter(id => state.run.rivals.includes(id)); state.run.mastered = [];
       state.run.learned = [guard, thief];
       if (state.run.second) state.run.second = state.run.rivals.slice(0, -1).map(id => id === thief ? guard : thief);

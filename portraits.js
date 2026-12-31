@@ -7,7 +7,7 @@
 
    A portrait is built up in layers, each painted over the one before (section 4):
      1. the background, one colour
-     2. BUST       head, neck and shoulders, the same for everybody
+     2. BUST       head, neck and shoulders, the same for everybody (but an animal has a `bust` of its own)
      3. under      (optional) what lies under the eyes and the mouth, such as a beard
      4. a face     eyes, brows, nose and mouth, which depend on the mood (FACES)
      5. over       hair, hat, glasses, clothes: what makes this rival this rival
@@ -518,6 +518,187 @@ const PORTRAITS = {
   },
 
   // The teacher: a grey beard, gold glasses and tweed
+  // Gilbert the chihuahua: tongue out, laughing, furious, asleep
+  chihuahua: {
+    colours: { bg: "#8d9fd6", s: "#fdf6ea", d: "#dccbb6", h: "#b9783f", H: "#d79d62", b: "#6b5044", C: "#efae9b", a: "#b0a69d", A: "#f27c98", T: "#d4587a" },
+    bust: { from: 1, rows: [
+      ".kkk.....kkkkkk.........",
+      "khhhkk.kkssssHHkk.......",
+      "khChhhkhssssssHhhkkkkk..",
+      "khCChhhhsssaasshhhhhhhk.",
+      "khCCChhhsssaassshhhhChhk",
+      ".khCChhssssaasssshhhCChk",
+      ".khCChhsssssssssshhkkChk",
+      "..khhhsssssssssshhk.khk.",
+      "...kkssssssssssssssk.k..",
+      "....kssssssssssssssk....",
+      "....kssssssssssssssk....",
+      "....kssssssssssssssk....",
+      "....kdssssssssssssdk....",
+      ".....kdssssssssssdk.....",
+      "......kdssssssssdk......",
+      ".......kkddddddkk.......",
+      "........kssddssk........",
+      ".......kssssssssk.......",
+      "......kssssssssssk......",
+      "......kssdssssdssk......",
+      ".....kssssssssssssk.....",
+      ".....kssskssssksssk.....",
+      ".....kssskssssksssk.....",
+    ] },
+    faces: {
+      calm: { from: 7, rows: [
+        "......bbb......bbb......",
+        ".....bkwkb....bkwkb.....",
+        ".....bkkkb....bkkkb.....",
+        "......kkk......kkk......",
+        "..........kkkk..........",
+        "......k...kkkk...k......",
+        "......kk...kk..kkk......",
+        "........kkkkkkkATk......",
+        "..............kATAk.....",
+        "..............kAAAk.....",
+        "...............kkk......",
+      ] },
+      happy: { from: 7, rows: [
+        "......bb........bb......",
+        "......kkk......kkk......",
+        ".....k...k....k...k.....",
+        "........................",
+        "......pp..kkkk..pp......",
+        "......k...kkkk...k......",
+        ".......kkkkkkkkkk.......",
+        ".......kwmmmmmmwk.......",
+        "........kmATTAmk........",
+        ".........kATTAk.........",
+        "..........kkkk..........",
+      ] },
+      sad: { from: 6, rows: [
+        ".....kk..........kk.....",
+        ".....kkkk......kkkk.....",
+        ".....bkkkk....kkkkb.....",
+        ".....bkwkb....bkwkb.....",
+        ".w....kkk.a..a.kkk....w.",
+        "w.w.......kkkk.......w.w",
+        ".w........kkkk........w.",
+        "w......kkkkkkkkkk......w",
+        ".......kwwkwwkwwk.......",
+        "........kkkkkkkk........",
+      ] },
+      asleep: { from: 7, rows: [
+        "........................",
+        "........................",
+        ".....k...k....k...k.....",
+        "......kkk......kkk......",
+        "..........kkkk..........",
+        "..........kkkk..........",
+        ".......k...kk...k.......",
+        "........kkkkkkkk........",
+        ".............AA.........",
+      ] },
+    },
+  },
+  // The raccoon, with a stolen card that he has to give back when he loses
+  mapache: {
+    colours: { bg: "#46558f", s: "#9aa1ab", d: "#6d737e", K: "#39343f", W: "#cfd2d6", C: "#5b5862", e: "#ffd45e", t: "#b4bac2", A: "#f27c98", a: "#c4811c" },
+    bust: { from: 1, rows: [
+      "....kkk..........kkk....",
+      "...kWWWk........kWWWk...",
+      "..kWWCCskkkddkkksCCWWk..",
+      "..kWCCCssssddssssCCCWk..",
+      "..kWCCsssssddsssssCCWk..",
+      "...ksssssssddsssssssk...",
+      "...kswwwwwsssswwwwwsk...",
+      "...kwKKKKKwsswKKKKKwk...",
+      "..kwKKKKKKwsswKKKKKKwk..",
+      "..kwKKKKKKwwwwKKKKKKwk..",
+      "..kwwKKKKwwwwwwKKKKwwk..",
+      "...kwwKKwwwwwwwwKKwwk...",
+      "....kwwwwwwwwwwwwwwkkk..",
+      ".....kwwwwwwwwwwwwkKKKk.",
+      "......kkwwwwwwwwkkkKKKKk",
+      "........kkddddkk..kttttk",
+      "......kksssssssskkkttttk",
+      ".....ksssssssssssskKKKKk",
+      "....kssssWWWWWWsssskKKKk",
+      "....ksssWWWWWWWWsssktttk",
+      "...kssssWWWWWWWWsssskttk",
+      "...kssssWWWWWWWWsssskKk.",
+      "...kssssWWWWWWWWsssskKk.",
+    ] },
+    faces: {
+      calm: { from: 9, rows: [
+        "......eke.....eke.......",
+        "......eke.....eke.......",
+        "..........kkkk..........",
+        "...........kk...........",
+        ".........k.kk..k........",
+        "..........k..kkk........",
+        "........................",
+        "........................",
+        "........................",
+        "........kkkkkkkk........",
+        "........kwwwwwwk........",
+        "......KKkwwggwwkKK......",
+        "......KKKwgaagwKKK......",
+        "......KKKwgaagwKKK......",
+        ".......KkwwggwwkK.......",
+      ] },
+      happy: { from: 8, rows: [
+        ".......e........e.......",
+        "......e.e......e.e......",
+        ".....e...e....e...e.....",
+        "..........kkkk..........",
+        "...........kk...........",
+        "........kkkkkkkk........",
+        "........kwmmmmwk........",
+        ".........kmAAmk.........",
+        "..........kkkk..........",
+        "........................",
+        "........kkkkkkkk........",
+        "........kwwwwwwk........",
+        "......KKkwwggwwkKK......",
+        "......KKKwgaagwKKK......",
+        "......KKKwgaagwKKK......",
+        ".......KkwwggwwkK.......",
+      ] },
+      sad: { from: 7, rows: [
+        "........d......d........",
+        "......dd........dd......",
+        "......eee......eee......",
+        "......eke......eke......",
+        "..........kkkk....u.....",
+        "...........kk.....u.....",
+        "..........kkkk..........",
+        ".........k....k.........",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "......KK........KK......",
+        "......KKK......KKK......",
+        "......KKK......KKK......",
+        ".......K........K.......",
+      ] },
+      asleep: { from: 10, rows: [
+        "......W.W......W.W......",
+        ".......W..kkkk..W.......",
+        "...........kk...........",
+        ".........k.kk.k.........",
+        "..........k..k..........",
+        "........................",
+        "........................",
+        "........................",
+        "........kkkkkkkk........",
+        "........kwwwwwwk........",
+        "......KKkwwggwwkKK......",
+        "......KKKwgaagwKKK......",
+        "......KKKwgaagwKKK......",
+        ".......KkwwggwwkK.......",
+      ] },
+    },
+  },
   maestro: {
     colours: { bg: "#7fa387", s: "#8a5a3c", d: "#6b412a", h: "#c9c6c0", H: "#efece6", b: "#c9c6c0", c: "#8c6b3f", C: "#6e5230", a: "#2f7a4d", m: "#5e2424" },
     under: { from: 11, rows: [
@@ -706,11 +887,11 @@ const portraitCache = new Map();
 function portraitUrl(id, mood) {
   const key = `${id} ${mood}`;
   if (!portraitCache.has(key)) {
-    const { colours, under, over, faces, extra } = PORTRAITS[id];
+    const { colours, bust = BUST, under, over, faces, extra } = PORTRAITS[id];       // (= BUST: if they have none of their own)
     const background = { from: 0, rows: Array(PORTRAIT_SIZE).fill("B".repeat(PORTRAIT_SIZE)) };
     // (a?.b gives undefined if there is no a, a ?? b is b if there is no a, and filter(Boolean) leaves
     // out the layers that this rival does not have)
-    const layers = [background, BUST, under, faces?.[mood] ?? FACES[mood], over, extra?.[mood]].filter(Boolean);
+    const layers = [background, bust, under, faces?.[mood] ?? FACES[mood], over, extra?.[mood]].filter(Boolean);
     // The mood "shadow" is for somebody you have not beaten yet: every letter gets the same dark colour
     const dark = Object.fromEntries(Object.keys({ ...COMMON_COLOURS, ...colours }).map(letter => [letter, "#0b2114"]));
     portraitCache.set(key, paintPicture(PORTRAIT_SIZE, PORTRAIT_SIZE, layers,

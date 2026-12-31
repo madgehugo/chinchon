@@ -271,6 +271,7 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #run-faces .portrait { width: 48px; height: 48px; }
 #run-table { font-size: var(--fs-sm); font-weight: 700; color: var(--gold); letter-spacing: .5px; }
 .rival-line { font-family: var(--font-serif); font-size: 1.05rem; font-style: italic; color: var(--text); }   /* what a rival says */
+.rival-line .meaning { font-size: .82em; color: var(--text-dim); }                                                 /* (what a bark means) */
 .banner-face { position: relative; z-index: 1; margin: 6px auto; }
 #results-banner .rival-line { position: relative; z-index: 1; margin: -4px 0 12px; }
 #run-rule:not(.special) { border-color: var(--glass-line); font-weight: 400; }
@@ -319,6 +320,7 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #dig .panel { max-width: 460px; }
 #dig p { margin: 0 0 12px; }
 #dig-cards { --card-w: 58px; --card-h: 87px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 14px; }
+#dig #dig-why { min-height: 1.4em; margin: 0 0 8px; font-size: var(--fs-sm); color: var(--gold); }
 .dig-card { min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 8px; }
 /* A small phone held upright: everything a little smaller, so that Help is still in the window */
 @media (max-width: 599px) and (max-height: 700px) {
@@ -841,6 +843,29 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   box-shadow: var(--shadow-1);
   pointer-events: none;   /* a tap on the badge goes to the pile underneath */
 }
+/* A discard that a rival is guarding (a run): clearly not for you, with a paw where your finger would go (guardedCard in ui.js) */
+.card.guarded { cursor: not-allowed; }
+.card.guarded > :not(.paw) { opacity: .4; }
+.card.guarded .paw {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  font-size: 18px; line-height: 1;
+  background: var(--gold); border: 2px solid var(--gold-deep); border-radius: 50%;
+}
+/* A theft (a run): the card he takes and the one he leaves you lie over the piles (renderTheft in ui_run.js) */
+#theft {
+  /* as big as the piles, and bigger if the cards with their words need it (a phone held sideways) */
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
+  box-sizing: border-box; width: max-content; min-width: 100%; min-height: 100%; padding: 6px 12px;
+  display: flex; align-items: center; justify-content: center; gap: 18px;
+  background: var(--panel); border: 1px solid var(--gold-line); border-radius: var(--r-lg);
+}
+#theft[hidden] { display: none; }
+.theft-card { display: grid; justify-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.theft-card .card { --card-w: var(--pile-w); --card-h: var(--pile-h); margin: 0; }
+.theft-card.took .card { outline: 3px solid var(--bad); }
+.theft-card.left .card, #seat-0 .card.just-left { outline: 3px solid var(--gold); }
 /* "Drawing here ends the round": stands out, and wraps instead of widening the pile */
 .pile-label.warn { color: var(--gold); font-weight: 700; max-width: 8em; text-align: center; }
 .pile .card { --card-w: var(--pile-w); --card-h: var(--pile-h); box-shadow: var(--shadow-2); }

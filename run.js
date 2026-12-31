@@ -115,16 +115,17 @@ const RIVALS = {
   lotera:      { freeClosePoints: 7 },          // the lottery seller: 7 is the lucky number
   maestro:     { chinchonLength: 6 },           // the teacher rounds up: six in a row will do
   abuelo:      { maxRoundPoints: 20 },          // the grandfather has seen worse: no round costs more than this
-  chihuahua:   { guardedDiscards: 2 },          // the little dog guards his first discards of a round
+  chihuahua:   { guardedDiscards: 1 },          // the little dog guards his first discard of a round
   mapache:     { theftsPerTable: 1 },           // the raccoon steals a card of yours, once (section 5)
 };
 
 // How hard their rules make them to beat, measured with `tools/runbench.js 480 --rivals` ("Balance" in ROGUELIKE.md).
-// Everybody is in one group. With 2 of 6, 1 of 3 and 2 of 6 in a run (TABLES), each turns up in a third of all runs.
+// Everybody is in one group. A run has 2 of the 6 gentle ones, 1 of the 4 middling and 2 of the 7 tough ones (TABLES), so they turn
+// up in 33%, 25% and 29% of all runs.
 const RIVAL_GROUPS = {
   gentle:   ["primo", "vecina", "cura", "maestro", "cartero", "pescadera"],
-  middling: ["bailaora", "panadera", "taxista"],
-  tough:    ["farmaceutica", "lotera", "peluquero", "abuelo", "camarero", "alcaldesa"],
+  middling: ["bailaora", "panadera", "taxista", "mapache"],
+  tough:    ["farmaceutica", "lotera", "peluquero", "abuelo", "camarero", "alcaldesa", "chihuahua"],
 };
 const groupOf = id => Object.values(RIVAL_GROUPS).find(ids => ids.includes(id));      // (the ids of the whole group)
 // Everybody you can meet before La Abuela
@@ -140,6 +141,7 @@ const STRONGER = {
   abuelo:      { maxRoundPoints: 17 },
   camarero:    { closePenalty: 5 },
   alcaldesa:   { maxUnmatchedToClose: 10 },
+  chihuahua:   { guardedDiscards: 2 },
 };
 
 // La Abuela, always at the last table. She has been watching: she plays by the special rules of some of
@@ -540,7 +542,7 @@ const CHARM_MOVES = {
     ready: () => !state.skipNext,
     play() {
       state.skipNext = true;
-      return [];
+      return [turnMessage()];        // (game.js; the status line may still say that a card is guarded, and now it is free)
     },
   },
 
@@ -625,6 +627,13 @@ function stealCard(p) {
   const cards = tradeCards(p, bestAfterDiscard(state.hands[p], rulesFor(p)).index, victim, indexOfKey(victim, key));
   run.theft = { round: state.round, turn: state.turns, ...cards };
   return cards;
+}
+
+// The theft that everybody is looking at: from the moment he steals until he draws his card. null: none. (It follows from what
+// is in `state`, so it is still there after closing the game and coming back: resumeTurn in game.js.)
+function theftOnShow() {
+  const theft = state.run?.theft;
+  return theft && drawing() && !isHuman(state.currentPlayer) && theft.round === state.round && theft.turn === state.turns ? theft : null;
 }
 
 // Is this the `theft` of a run that this version can go on with? (isValidRun)

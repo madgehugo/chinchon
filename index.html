@@ -254,6 +254,8 @@
       <!-- A short note when a CPU draws (see showToast in ui.js); one at a time, it fades by
            itself. It sits just above the piles (style.css), so it never covers them. -->
       <div id="toasts" aria-live="polite"></div>
+      <!-- In a run, when a rival steals: the two cards that change hands, over the piles (renderTheft in ui_run.js) -->
+      <div id="theft" hidden></div>
     </div>
     <div id="status"></div>
   <!-- The tutorial's coach: what to do now (renderTutorial in tutorial.js). It takes the
@@ -713,6 +715,7 @@
     <h2 id="dig-title" data-i18n="charm.rummage.name">Rummage</h2>
     <p data-i18n="charm.digAsk">Which of these do you take?</p>
     <div id="dig-cards"></div>
+    <p id="dig-why" role="status"></p>
     <div class="panel-buttons"><button id="dig-cancel" class="secondary" data-i18n="charm.cancel">Cancel</button></div>
   </div>
 </div>

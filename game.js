@@ -439,6 +439,9 @@ function isHuman(p) {
   return state.seats[p] === "human";
 }
 
+// Whose turn it is. With the deck used up, clicking it ends the round: this says so before it happens.
+const turnMessage = () => msg(deckIsFinished() ? "msg.turnDeckDone" : "msg.turn", { who: state.currentPlayer });
+
 // Show the table, then either wait for the human or schedule the CPU's move.
 // The status message names the player (`who`); i18n.js then says "Your turn..." to that
 // player and "Ana is playing..." to everyone else (see the .you / .cpu keys there).
@@ -446,9 +449,7 @@ function isHuman(p) {
 function beginTurn(asleep = null) {
   state.closing = false;     // never carry "closing mode" into another turn
   render();
-  // With the deck used up, clicking it ends the round: say so before it happens
-  const turn = msg(deckIsFinished() ? "msg.turnDeckDone" : "msg.turn", { who: state.currentPlayer });
-  setStatus(...(asleep === null ? [turn] : [msg("msg.asleep", { who: asleep }), turn]));
+  setStatus(...(asleep === null ? [] : [msg("msg.asleep", { who: asleep })]), turnMessage());
   if (!isHuman(state.currentPlayer)) {
     state.timer = setTimeout(cpuTurn, cpuPause("draw"));   // run cpuTurn() after a pause
   }
@@ -559,10 +560,8 @@ function cpuTurn() {
   // Stale timer: an away player came back in the meantime and plays this turn themselves
   if (state.phase !== "draw" || isHuman(p)) return;
   if (theftDue(p)) {
-    const { took, left } = stealCard(p);
-    render();
-    setStatus(msg("msg.theft", { who: p, took, left }));
-    state.timer = setTimeout(cpuTurn, cpuPause("theft"));
+    stealCard(p);
+    showTheft();
     return;
   }
   const source = cpuStrategy(p).chooseSource(p);
@@ -573,6 +572,14 @@ function cpuTurn() {
   render();                               // the discard pile / draw pile count change here
   setStatus(drewMessage(p, source, card));
   state.timer = setTimeout(cpuFinishTurn, cpuPause("discard"));
+}
+
+// The pause in which you see which card was stolen and which you have for it. Then the CPU goes on with its turn.
+function showTheft() {
+  const { took, left } = theftOnShow();   // (run.js)
+  render();
+  setStatus(msg("msg.theft", { who: state.currentPlayer, took, left }));
+  state.timer = setTimeout(cpuTurn, cpuPause("theft"));
 }
 
 function cpuFinishTurn() {
@@ -1179,6 +1186,8 @@ function resumeTurn() {
     state.timer = setTimeout(cpuFinishTurn, cpuPause("discard"));
   } else if (state.phase === "discard") {
     render();      // you had drawn: the status line that came with the game still asks for a discard
+  } else if (theftOnShow()) {
+    showTheft();   // a rival of a run had just stolen a card
   } else {
     beginTurn();   // your turn, or a CPU about to draw
   }

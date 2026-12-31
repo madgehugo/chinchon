@@ -49,8 +49,8 @@ See `README.md` for the file map, the rules as implemented and how the pieces co
 * **Rivals of a run:** how well a rival plays belongs to the table (`TABLES` in `run.js`), what is special about them to the person (`RIVALS`).
   Each table draws from its group (`RIVAL_GROUPS`, by measured difficulty); tough rivals play by `STRONGER` at tables 4 and 5. La Abuela learns that version from them (`run.mastered`), other rivals the usual one from `RIVALS`.
   `drawRivals` picks five, who of them is `strong` and what La Abuela has learned from two of them, into `state.run`. A new rival needs an entry in `RIVALS` with a rule nobody else
-  changes, a place in `RIVAL_GROUPS` (keep them 6, 3 and 6 or everybody no longer turns up equally often), an entry in `STRONGER` if tough, a portrait in `portraits.js` (text, one letter per pixel; no picture files), and their name and five lines (`.intro`, `.again`, `.sulk`, `.loses`, `.wins`)
-  in both languages; check them with `node tools/runbench.js 480 --rivals --jobs 8`.
+  changes, a place in `RIVAL_GROUPS` (now 6, 4 and 7: a bigger group means that each of its members turns up less often), an entry in `STRONGER` if tough, a portrait in `portraits.js` (text, one letter per pixel; no picture files; an animal has a `bust` of its own), and their name and five lines (`.intro`, `.again`, `.sulk`, `.loses`, `.wins`)
+  in both languages (a rule text that says "he" needs a `.learned` one too, for whoever learns the rule); check them with `node tools/runbench.js 480 --rivals --jobs 8`.
 * **The points of a round** are worked out only in `scoreSteps` (`rules.js`), as an ordered list of steps; the last total is what is scored. A new rule that
   changes points is a step there, in the order that `ROGUELIKE.md` gives, never a sum in the UI. In a run the steps are kept in `state.roundDetail[p].steps`,
   `stepSource` (`run.js`) says which charm, pair or rival each comes from, and `ui_score.js` shows them one by one. While `countingPoints()`,
