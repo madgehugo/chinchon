@@ -13,7 +13,8 @@
    --------------------------------------------------------- */
 // The self-tests (tests.js) run only while developing: opened from disk (as the browser
 // tests do), from this computer, or with ?test in the address. Players are spared the work.
-const DEVELOPING = ON_THIS_COMPUTER || new URLSearchParams(location.search).has("test");       // (ui.js)
+// (Not in the store app: its address is "localhost" too, whoever's phone it is on.)
+const DEVELOPING = !NATIVE_APP && (ON_THIS_COMPUTER || new URLSearchParams(location.search).has("test"));       // (native.js, ui.js)
 if (DEVELOPING && typeof runSelfTests === "function") runSelfTests();   // results in the console (F12)
 if (TRYING) console.info(`?unlocks=${TRYING}: only for trying things out. Nothing here touches your own games and records.`);
 // The dropdowns with few choices are drawn as buttons (ui.js); by now ui_online.js has made its copies too
@@ -41,11 +42,8 @@ if (linkedRoom && serverUrl() && (!movedIn || movedIn.joining)) {      // (not i
 // tutorial. (runRecord.seen, in run_record.js, lists the runs counted, and a reset keeps it.)
 if (!readSavedGame(GAME_STORAGE_KEY) && runRecord.seen.length === 0 && !linkedRoom && !online.code) offerTutorial();
 
-// The App Store / Google Play app (app/ in this repo) runs these same files inside a
-// native shell called Capacitor, which defines `window.Capacitor` before any script
-// here runs. In the browser it does not exist. (`window.Capacitor` rather than plain
-// `Capacitor`: reading a global that was never defined is an error, a missing property is not.)
-const NATIVE_APP = Boolean(window.Capacitor);
+// The licences of what the store apps are built with (in Help) are for the apps only: the web page has no such parts
+document.getElementById("help-licences").hidden = !NATIVE_APP;
 
 // Offline play once the game is installed on a phone: register sw.js, the "service
 // worker" (a script the browser keeps running in the background that answers the
@@ -59,10 +57,8 @@ if ("serviceWorker" in navigator && !NATIVE_APP &&
   navigator.serviceWorker.register("sw.js").catch(() => { /* no offline copy; fine */ });
 }
 
-// The store app talks to the native "App" plugin (app/package.json) through the bridge
-// functions Capacitor puts on window.Capacitor, so the game needs no Capacitor JavaScript
-// library of its own. PluginHeaders lists the native plugins.
-if (NATIVE_APP && (window.Capacitor.PluginHeaders || []).some(plugin => plugin.name === "App")) {
+// In the store app: what the phone tells the game, through the native "App" plugin (see native.js)
+if (hasPlugin("App")) {
   // "pause": the app went to the background. Android's web view does not always report
   // that to the page (no visibilitychange), so save here too.
   window.Capacitor.addListener("App", "pause", saveGame);

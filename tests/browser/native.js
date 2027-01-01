@@ -3,6 +3,8 @@
 // Here a stand-in for it is put on the page before any of the game's scripts run, recording
 // what the game asks of it, and the test presses Android's back button by calling the
 // listener the game registered.
+const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
 const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
 
@@ -18,7 +20,8 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
     window.nativeCalls = [];
     window.Capacitor = {
       getPlatform: () => 'android',
-      PluginHeaders: [{ name: 'App', methods: [] }],
+      PluginHeaders: [{ name: 'App', methods: [] }, { name: 'Share', methods: [] }],
+      nativePromise: async (plugin, method, options) => { nativeCalls.push(`${plugin}.${method} ${JSON.stringify(options)}`); },
       addListener: (plugin, event, callback) => {
         nativeCalls.push(`${plugin}.addListener ${event}`);
         if (event === 'backButton') window.pressBack = callback;
@@ -30,6 +33,28 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   await page.goto(GAME_URL);
   check(await page.evaluate(() => NATIVE_APP === true), 'the game knows it runs in the store app');
   check(await page.evaluate(() => typeof pressBack === 'function'), 'it listens for the back button');
+  check(await page.evaluate(() => DEVELOPING === false), "the self-tests do not run on players' phones");
+
+  // What the app stores want inside the app: the privacy policy, and the licence of what it is built with
+  await page.click('#home-settings');
+  check(await page.isVisible('#settings-sheet .privacy-link') && await page.evaluate(() =>
+    [...document.querySelectorAll('.privacy-link')].every(link => link.href === SITE_URL + 'privacy.html' && link.target === '_blank')),
+        'Settings has a link to the privacy policy, at the address where it is published');
+  await page.keyboard.press('Escape');
+  await page.click('#home-help');
+  check(await page.isVisible('#help .privacy-link') && await page.isVisible('#help-licences'), '...and so has Help, with the licences');
+  check((await page.textContent('#help-licences pre')).trim() === fs.readFileSync(path.join(__dirname, '../../app/LICENSE-capacitor.txt'), 'utf8').trim(),
+        '...in the full text');
+  await page.keyboard.press('Escape');
+
+  // Sharing a room: through the phone's own menu, with a link to the web page (the app's address is no use to others)
+  const shared = await page.evaluate(() => {
+    online.code = 'K7QF';
+    document.getElementById('online-share').click();
+    online.code = null;
+    return nativeCalls.find(call => call.startsWith('Share.share'));
+  });
+  check(shared && JSON.parse(shared.slice('Share.share '.length)).url === 'https://madgehugo.github.io/chinchon/?room=K7QF', 'Share gives the phone a link that works anywhere');
 
   // Going to the background saves the game (the native "pause" event), but the title screen has none to save
   check(await page.evaluate(() => typeof pauseApp === 'function'), 'it listens for the app going to the background');
@@ -74,6 +99,7 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   plain.on('pageerror', e => errors.push('plain: ' + e.message));
   await plain.goto(GAME_URL);
   check(await plain.evaluate(() => NATIVE_APP === false), 'in a browser the game is not the store app');
+  check(await plain.evaluate(() => document.getElementById('help-licences').hidden), '...and Help has no licences of it');
 
   await browser.close();
   finish();

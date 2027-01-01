@@ -1267,6 +1267,13 @@ button.info-btn[aria-expanded="true"] { color: var(--gold); }
 /* The host's Make host / Remove buttons, small and in line after the name */
 #online-people button.small { margin: 0 0 0 6px; padding: 2px 10px; min-width: 0; min-height: 0;
   font-size: var(--fs-xs); vertical-align: middle; }
+/* Hide and Report, unfolded under a name by its "⋯" button */
+#online-people .person-tools { padding: 2px 0 8px; }
+#online-people .person-tools p { margin: 0 0 6px; line-height: 1.4; }
+#online-people .person-tools button.small { margin: 0 6px 0 0; }
+/* Whoever the host removed, each with a button to let them back in */
+#online-removed { list-style: none; margin: 0; padding: 0 10px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.8; }
+#online-removed button.small { margin: 0 0 0 6px; padding: 2px 10px; min-width: 0; min-height: 0; font-size: var(--fs-xs); vertical-align: middle; }
 /* The room's rules: name on the left, value on the right (a <dl> laid out as a two-column grid) */
 #online-rules { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0;
   padding: 8px 12px; font-size: var(--fs-sm); background: var(--glass-soft); border-radius: var(--r-md); }
@@ -1628,6 +1635,9 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
 .help-panel details p, .help-panel details ul { margin: 8px 14px; }
 .help-panel ul { padding-left: 1.2em; }
 .help-panel li { margin-bottom: 4px; }
+#help-licences pre { margin: 8px 14px; white-space: pre-wrap; font-size: var(--fs-xs); color: var(--text-dim); }
+/* The link to the privacy policy, in Settings and at the end of Help: tall enough for a finger */
+.privacy-link { display: block; padding: 12px 0; text-align: center; font-size: var(--fs-sm); color: var(--text-dim); }
 
 /* ---------- The tutorial (tutorial.js) ----------
    The first-visit offer is a box in the menu of the title screen. The coach box sits in the middle of

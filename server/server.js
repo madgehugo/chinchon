@@ -11,9 +11,10 @@
    with a `type`:
 
      page -> server
-       create  { name, settings }   make a room; you are its host
-       join    { code, name }       sit down in a room (during a game: you play from the next one)
-       rejoin  { code, token }      come back to your seat (after a reload or a lost connection)
+       create  { protocol, name, settings }   make a room; you are its host
+       join    { protocol, code, name }       sit down in a room (during a game: you play from the next one)
+       rejoin  { protocol, code, token }      come back to your seat (after a reload or a lost connection)
+                                    (protocol: the version of this list that the page knows; see MIN_PROTOCOL)
        start   {}                   the host starts the game
        action  { name, args }       a move: one of ACTIONS in game.js
        back    {}                   "I'm back": you play your seat again after your time ran out
@@ -27,7 +28,10 @@
                                     in the lobby at once, after that once everyone agrees
        rulesyes {}                  agree to the host's new rules
        rulesno {}                   say no to the new rules (or, the host, take the request back)
-       remove  { seat }             the host removes a player from the room
+       remove  { seat }             the host removes a player from the room, who cannot join it again...
+       letin   { id }               ...until the host lets them back in
+       report  { id }               tell the developer about a player with an offensive name or reactions
+                                    (id: the one that the player has in "lobby")
        host    { seat }             the host hands the room to another player
        ping    {}                   "are you there?" (the page checks its connection when it wakes up)
        feedback { kind, text, contact, details }
@@ -36,7 +40,7 @@
        leave   {}                   leave the room for good
      server -> page
        joined  { code, token }      you are in; keep the token to rejoin
-       lobby   { code, you, host, started, gameOver, players, settings, cpuWins, paused, pauseAsk, rulesAsk, people }
+       lobby   { code, you, host, started, gameOver, players, settings, cpuWins, paused, pauseAsk, rulesAsk, people, removed }
                                     who is in the room, its rules, the games each has won,
                                     whether the game is paused or someone asked to pause it, and
                                     the host's request to change the rules
@@ -44,7 +48,8 @@
                                     milliseconds you have left for your turn (null: no limit running)
        react   { who, id }          somebody's reaction (who: their seat, in your numbering)
        pong    {}                   the answer to ping
-       feedbackSent {}              your report was passed on
+       feedbackSent {}              your feedback was passed on
+       reported { id }              your report about that player was passed on
        error   { key }              something went wrong; key is a text key in i18n.js
 
    The server also sends a WebSocket "ping" frame every HEARTBEAT_MS, which
@@ -67,8 +72,14 @@ const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 const { Room } = require("./room");
 const feedback = require("./feedback");      // (used as feedback.forward, so the tests can swap it)
+const { cleanName, isRude } = require("./names");
 
-const PORT = Number(process.env.PORT) || 8080;
+const PORT = Number(process.env.PORT ?? 8080);      // (??: 0 is kept, which means "any free port")
+// The oldest version of the messages that still works with this server. A page says which one it knows
+// (PROTOCOL in net.js; one that says nothing is from before there were numbers, so 1). The web page is
+// always as new as the server, but an app from a store can be months old. When a change would break old
+// apps, raise PROTOCOL there and this number here: they are then told to update (server/protocol.js).
+const MIN_PROTOCOL = Number(process.env.MIN_PROTOCOL) || 1;
 const MAX_ROOMS = 100;                       // rooms at once (a bound on memory: a game takes 0.5 to 2 MB, see
                                              // ROOM_CACHE_LIMITS in room.js, and Render's free plan has 512 MB)
 const ROOMS_PER_ADDRESS = Number(process.env.ROOMS_PER_ADDRESS) || 10;   // rooms at once made from one address (so nobody can take them all)
@@ -80,7 +91,6 @@ const RATE_BURST = 30;                       // ...and in one burst
 const ROOM_TRIES_PER_MINUTE = Number(process.env.ROOM_TRIES_PER_MINUTE) || 30;   // create/join/rejoin from one address per minute
                                              // (room codes are short: this stops anyone trying them all)
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_MS) || 15 * 1000;   // how often to check that each connection is still alive
-const MAX_NAME = 16;                         // characters in a nickname
 const FEEDBACK_PER_HOUR = 5;                 // feedback reports from one address per hour
 const FEEDBACK_PER_DAY = 200;                // ...and from everyone together per day (so a flood never reaches GitHub)
 const EMPTY_ROOM_MS = 30 * 60 * 1000;        // a room nobody has been connected to for this long is thrown away
@@ -133,15 +143,8 @@ function serveFile(req, res) {
    Checking what pages send
    --------------------------------------------------------- */
 
-// A nickname as it may be shown to others: letters (any alphabet), digits, spaces and . _ -
-// only, at most MAX_NAME characters. Returns null if nothing is left.
-// (\p{L} = any letter, \p{M} = accents written as separate marks, \p{N} = any digit;
-// Array.from splits by character, so an emoji or accented letter is never cut in half.)
-function cleanName(name) {
-  if (typeof name !== "string") return null;
-  const clean = name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim();
-  return Array.from(clean).slice(0, MAX_NAME).join("").trim() || null;
-}
+// Is this page new enough to play on this server? (see MIN_PROTOCOL)
+const isCurrent = m => (Number.isInteger(m.protocol) ? m.protocol : 1) >= MIN_PROTOCOL;
 
 // May a page from `origin` connect? Pages served by this server, local testing, and the
 // addresses in ALLOWED_ORIGINS. (A program that is not a browser can claim any origin; this
@@ -224,6 +227,7 @@ function startServer(port = PORT) {
     rulesno: (room, s)    => room.rulesNo(s),
     remove:  (room, s, m) => room.remove(s, m.seat),
     host:    (room, s, m) => room.makeHost(s, m.seat),
+    letin:   (room, s, m) => room.letIn(s, m.id),
   };
 
   wss.on("connection", (socket, req) => {
@@ -243,6 +247,24 @@ function startServer(port = PORT) {
     const mayTry = () => {
       tries.set(address, (tries.get(address) || 0) + 1);
       return tries.get(address) <= ROOM_TRIES_PER_MINUTE;
+    };
+    // One more report for the developer from this address, or are there too many already?
+    const mayReport = () => {
+      const day = new Date().toISOString().slice(0, 10);
+      if (today.day !== day) { today.day = day; today.reports = 0; }
+      if ((reports.get(address) || 0) >= FEEDBACK_PER_HOUR || today.reports >= FEEDBACK_PER_DAY) return false;
+      reports.set(address, (reports.get(address) || 0) + 1);
+      today.reports++;
+      return true;
+    };
+    // Pass a report on, then say how it went: `answer` if it worked, the error `failKey` if not.
+    // forward() finishes later (it waits for GitHub): .then runs when it worked, .catch when not
+    const passOn = (report, answer, failKey) => {
+      conn.reporting = true;
+      return feedback.forward(report)
+        .then(() => { send(answer); return true; })
+        .catch((err) => { console.error("report not delivered:", err.message); fail(failKey); return false; })
+        .finally(() => { conn.reporting = false; });
     };
     // The heartbeat (see the top of this file): a pong is the browser's answer to our ping
     socket.alive = true;
@@ -287,28 +309,33 @@ function startServer(port = PORT) {
       switch (m.type) {
         case "create": {
           if (room) return fail("online.err.inRoom");
+          if (!isCurrent(m)) return fail("online.err.update");
           if (!mayTry()) return fail("online.err.tooMany");
           const name = cleanName(m.name);
           if (!name) return fail("online.err.badName");
+          if (isRude(name)) return fail("online.err.rudeName");
           const mine = [...rooms.values()].filter(other => other.madeFrom === address).length;
           if (rooms.size >= MAX_ROOMS || mine >= ROOMS_PER_ADDRESS) return fail("online.err.busy");
           const created = new Room(newCode(rooms), m.settings);
           created.madeFrom = address;
           created.onBroken = () => rooms.delete(created.code);
           rooms.set(created.code, created);
-          return seated(created, created.join(name, socket));
+          return seated(created, created.join(name, socket, address));
         }
         case "join": {
           if (room) return fail("online.err.inRoom");
+          if (!isCurrent(m)) return fail("online.err.update");
           if (!mayTry()) return fail("online.err.tooMany");
           const name = cleanName(m.name);
           if (!name) return fail("online.err.badName");
+          if (isRude(name)) return fail("online.err.rudeName");
           const target = typeof m.code === "string" && rooms.get(m.code.trim().toUpperCase());
           if (!target) return fail("online.err.noRoom");
-          return seated(target, target.join(name, socket));
+          return seated(target, target.join(name, socket, address));
         }
         case "rejoin": {
           if (room) return fail("online.err.inRoom");
+          if (!isCurrent(m)) return fail("online.err.update");
           if (!mayTry()) return fail("online.err.tooMany");
           const target = typeof m.code === "string" && rooms.get(m.code.trim().toUpperCase());
           if (!target) return fail("online.err.noRoom");
@@ -321,19 +348,21 @@ function startServer(port = PORT) {
           if (conn.reporting) return fail("feedback.err.tooMany");      // one report at a time
           const report = feedback.cleanReport(m);
           if (!report) return fail("feedback.err.bad");
-          const day = new Date().toISOString().slice(0, 10);
-          if (today.day !== day) { today.day = day; today.reports = 0; }
-          if ((reports.get(address) || 0) >= FEEDBACK_PER_HOUR || today.reports >= FEEDBACK_PER_DAY) {
-            return fail("feedback.err.tooMany");
-          }
-          reports.set(address, (reports.get(address) || 0) + 1);
-          today.reports++;
-          conn.reporting = true;
-          // forward() finishes later (it waits for GitHub): .then runs when it worked, .catch when not
-          feedback.forward(report)
-            .then(() => send({ type: "feedbackSent" }))
-            .catch((err) => { console.error("feedback not delivered:", err.message); fail("feedback.err.failed"); })
-            .finally(() => { conn.reporting = false; });
+          if (!mayReport()) return fail("feedback.err.tooMany");
+          passOn(report, { type: "feedbackSent" }, "feedback.err.failed");
+          return;
+        }
+        case "report": {
+          if (!holdsSeat()) return fail("online.err.notInRoom");
+          // Everything in it comes from the room, not from the page: nobody can report a name that was never there
+          const reported = room.seats.find(seat => seat.id === m.id && seat !== conn.seat);
+          if (!reported) return fail("online.err.reportFailed");
+          const answer = { type: "reported", id: reported.id };
+          if (reported.reportedBy.has(conn.seat)) return send(answer);      // (once is enough)
+          if (conn.reporting || !mayReport()) return fail("online.err.reportFailed");
+          const reporter = conn.seat;
+          passOn(feedback.playerReport(room.code, reported.name), answer, "online.err.reportFailed")
+            .then(worked => { if (worked) reported.reportedBy.add(reporter); });
           return;
         }
         case "leave": {
@@ -417,4 +446,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { startServer, cleanName, originAllowed, limitKey };
+module.exports = { startServer, originAllowed, limitKey };

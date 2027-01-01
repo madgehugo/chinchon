@@ -15,6 +15,8 @@
        "Include your own updates" in GitHub's notification settings to get emails.
      - otherwise (running on your own computer, the tests), printed to the console.
 
+   A report about another player ({ type: "report" }) goes the same way: playerReport().
+
    The server keeps no copy. Everything in a report is typed or sent by a page,
    so it is never trusted: it is checked here, and in the issue it sits inside
    code blocks, where GitHub shows it as plain text (no links, no @mentions).
@@ -61,6 +63,12 @@ function cleanReport(m) {
   return { kind: m.kind, text, contact, details };
 }
 
+// A player's report about another player in their room (server.js makes it from what the room knows).
+// It is no kind that a page can send by itself (KINDS). Who sent the report is left out.
+function playerReport(roomCode, name) {
+  return { kind: "player", text: `Reported for their name or reactions: ${name}`, contact: "", details: { room: roomCode } };
+}
+
 // A code block around `text` that nothing inside it can end: its fence of backticks is
 // longer than any run of backticks in the text
 function codeBlock(text) {
@@ -104,4 +112,4 @@ async function forward(report) {
   if (!response.ok) throw new Error(`GitHub answered ${response.status}: ${await response.text()}`);
 }
 
-module.exports = { cleanReport, issueFor, forward, MAX_TEXT };
+module.exports = { cleanReport, playerReport, issueFor, forward, MAX_TEXT };

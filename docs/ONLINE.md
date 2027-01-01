@@ -21,7 +21,13 @@ turn** (no limit (the default), 30 seconds, 1 minute or 2 minutes). The online s
 * **Joining late.** Anyone may join while there is a free place, even during a game: they wait in the lobby and are
   dealt in when someone presses New game. The seats of players who left for good go to newcomers (or the CPUs) then.
 * **The host's tools,** between games: the number of seats; and at any time: Remove a player (during a game a CPU
-  plays their seat to the end) and Make host. If the host leaves, the next person takes over.
+  plays their seat to the end) and Make host. If the host leaves, the next person takes over. Whoever was removed cannot
+  join that room again. There are no accounts, so they are known by the address of their connection, which everybody in
+  one home shares; that is why the host sees who was removed and can let them back in.
+* **Offensive names.** The server refuses nicknames with insults in English or Spanish (`server/names.js`). What gets
+  through, anybody can deal with through the "⋯" by a person's name in the room panel: **Hide** replaces their name and
+  drops their reactions, on your screen only, and **Report** sends the name and the room code to the developer, by the
+  same way as feedback (`[player]` in the issue's title), and hides them too.
 * **Changing the rules.** The host's **Change the rules** in the room panel opens the room's rules (deck, CPU level,
   reshuffles, re-entries, rounds, laying off, time per turn). Before the first game the change is made at once. After
   that it asks everyone: a bar under the table (and the room panel) shows what would change, with Agree and Keep the old
@@ -112,9 +118,22 @@ that runs Node and allows WebSockets would do too (Fly.io, Railway, a VPS...). T
 | `server.js` | The HTTP and WebSocket server: the message types (listed at the top), checking what pages send (nicknames, origins, message size, a rate limit per connection, and limits on room tries and on rooms per address), rooms by code, the heartbeat, telling players when it stops, and serving the game files. |
 | `room.js` | One room: the lobby, the seats and their tokens, the host's tools, loading the engine and starting the game, players going away and coming back, joining late, the turn limit and the wait for Next round, reactions, pausing, the tally of wins, and sending each player their view. |
 | `view.js` | `viewFor(state, seat)`: what one player may see, renumbered so that they are seat 0. |
+| `names.js` | Nicknames: which characters they may have (`cleanName`) and which words are refused (`isRude`). |
+| `protocol.js`, `protocol.json` | A list of everything that goes over the network, which the tests compare with the code, so that no change breaks installed apps unnoticed (see "Old apps" below). |
 | `feedback.js` | Feedback reports: `cleanReport` (what a report may hold), `issueFor` (the GitHub issue, with the player's text in code blocks) and `forward` (to GitHub, or the console when no token is set). |
 | `test.js` | Server tests (`npm test`): whole games with scripted players, a check that no view ever holds a card that player may not see, disconnect and rejoin, the heartbeat, Next round, the turn limit, reactions, pausing, joining late, the host's tools, feedback reports, the limits, and stopping. |
 | `package.json` | Its one dependency, [`ws`](https://github.com/websockets/ws) (the WebSocket server), pinned to an exact version. |
+
+## Old apps
+
+The web page is always as new as the server, but an app from a store may be months old. Every page says which version
+of the messages it knows (`PROTOCOL` in `net.js`), and the server refuses those older than `MIN_PROTOCOL` (`server.js`)
+with a text that asks to update; games on the device itself go on working. `cd server && npm test` fails when anything
+that goes over the network has changed. What to do then is at the top of `server/protocol.js`.
+
+**Fewer restarts.** A change that only concerns the page need not restart the server and end everybody's games. On Render,
+under Settings → Build & Deploy → **Build Filters**, set the included paths to `server/**`, `tools/harness.js`, `rules.js`,
+`i18n.js`, `hand_values.js`, `ai.js`, `game.js`, `run.js`, `challenges.js` and `sw.js` (the files that the server loads).
 
 ## Feedback
 

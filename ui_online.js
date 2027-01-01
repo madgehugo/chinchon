@@ -128,7 +128,7 @@ function renderOnline() {
   if (!state.showOnline) return;
   const error = document.getElementById("online-error");
   error.hidden = !online.error;
-  error.textContent = online.error ? t(online.error) : "";
+  error.textContent = online.error ? errorText(online.error) : "";
   document.getElementById("online-waking").hidden = !online.waking;
   document.getElementById("online-start").hidden = inRoom;
   document.getElementById("online-room").hidden = !inRoom;
@@ -152,7 +152,7 @@ function renderOnline() {
   const host = lobby && lobby.people[lobby.host];
   document.getElementById("online-wait").textContent =
     !lobby || online.connection !== "open" ? t("online.connecting")
-    : !lobby.started ? (isHost ? t("online.youStart") : t("online.waitHost", { name: host ? host.name : "" }))
+    : !lobby.started ? (isHost ? t("online.youStart") : t("online.waitHost", { name: personName(host) }))
     : !me.playing    ? t("online.waitNext")
     : lobby.gameOver ? t("online.gameOver")
     : lobby.paused   ? t("online.paused")
@@ -227,7 +227,7 @@ function renderRulesAsk() {
     const box = document.getElementById(id);
     box.hidden = !ask;
     // (dataset.drawn is the element's data-drawn attribute: a handy place to keep a string)
-    const drawn = ask ? JSON.stringify([ask, lobby.settings, lobby.gameOver, lobby.you, lobby.people, currentLang]) : "";
+    const drawn = ask ? JSON.stringify([ask, lobby.settings, lobby.gameOver, lobby.you, lobby.people, online.hidden, currentLang]) : "";
     if (box.dataset.drawn === drawn) continue;
     box.dataset.drawn = drawn;
     if (ask) fillRulesAsk(box, lobby);
@@ -241,7 +241,7 @@ function fillRulesAsk(box, lobby) {
   const asker = lobby.people[ask.by];
   const agreed = ask.agreed.includes(lobby.you);
   const text = document.createElement("p");
-  text.textContent = agreed ? t("online.rulesWait") : t("online.rulesAsk", { name: asker ? asker.name : "" });
+  text.textContent = agreed ? t("online.rulesWait") : t("online.rulesAsk", { name: personName(asker) });
   const list = document.createElement("ul");
   for (const [key, label, show] of ROOM_RULES) {
     if (ask.settings[key] === lobby.settings[key]) continue;
@@ -264,12 +264,18 @@ function rulesButton(key, className, onClick) {
 }
 
 // The players in the room (names are what people typed, so textContent, never innerHTML),
-// then the empty seats the CPUs take. The host gets Make host and Remove by the others.
+// then the empty seats the CPUs take. The host gets Make host and Remove by the others, and below
+// them whoever they removed, to let them back in. Everybody gets a "⋯" by the others, which
+// unfolds Hide and Report.
 // Redrawn only when something in it changed: views arrive all through a game, and a
 // button rebuilt under your finger would lose your tap.
 let peopleDrawn = null;            // what the list shows now (as JSON), to spot a change
+let personOpen = null;             // the id of the person whose Hide and Report are unfolded, or null...
+let reportAsked = false;           // ...and whether the question before a report shows there
+// A person's name as you see it: what they typed, unless you have hidden them (net.js)
+const personName = person => !person ? "" : isHidden(person) ? t("player.hidden") : person.name;
 function renderPeople(lobby, isHost) {
-  const drawn = JSON.stringify([lobby, currentLang]);
+  const drawn = JSON.stringify([lobby, currentLang, personOpen, reportAsked, online.hidden, online.reported]);
   if (drawn === peopleDrawn) return;
   peopleDrawn = drawn;
   const list = document.getElementById("online-people");
@@ -286,12 +292,13 @@ function renderPeople(lobby, isHost) {
     const li = document.createElement("li");
     li.classList.toggle("offline", !person.connected);
     const name = document.createElement("span");
-    name.textContent = person.name + (tags.length ? ` (${tags.join(", ")})` : "");
+    name.textContent = personName(person) + (tags.length ? ` (${tags.join(", ")})` : "");
     li.appendChild(name);
     if (isHost && i !== lobby.you) {
       li.append(personButton("online.makeHost", () => makeHost(i)),
                 personButton("online.remove", () => removePlayer(i)));
     }
+    if (i !== lobby.you && person.id) addPersonTools(li, person);      // (an older server sends no ids)
     list.appendChild(li);
   });
   for (let i = present; i < lobby.players; i++) {
@@ -300,6 +307,44 @@ function renderPeople(lobby, isHost) {
     li.textContent = t("online.cpuSeat");
     list.appendChild(li);
   }
+  const removed = document.getElementById("online-removed");          // (only the host is sent any)
+  removed.hidden = !(lobby.removed && lobby.removed.length);
+  removed.replaceChildren(...(lobby.removed || []).map(person => {
+    const li = document.createElement("li");
+    li.append(t("online.wasRemoved", { name: personName(person) }), personButton("online.letIn", () => letBackIn(person.id)));
+    return li;
+  }));
+}
+
+// The "⋯" by another person's name and, when it is open, their Hide and Report under it
+function addPersonTools(li, person) {
+  const open = personOpen === person.id;
+  const more = personButton("online.more", () => {
+    personOpen = open ? null : person.id;
+    reportAsked = false;
+    render();
+  });
+  more.textContent = "⋯";
+  more.setAttribute("aria-label", t("online.more", { name: personName(person) }));
+  more.setAttribute("aria-expanded", String(open));
+  li.append(more);
+  if (!open) return;
+  const tools = document.createElement("div");
+  tools.className = "person-tools";
+  const hidden = isHidden(person), reported = online.reported.includes(person.id);
+  if (reportAsked && !reported) {
+    const question = document.createElement("p");
+    question.className = "online-note";
+    question.textContent = t("online.reportAsk", { name: personName(person) });
+    tools.append(question,
+      personButton("online.reportSend", () => { reportAsked = false; reportPerson(person.id); }),       // (net.js)
+      personButton("online.rulesCancel", () => { reportAsked = false; render(); }));
+  } else {
+    const report = personButton(reported ? "online.reported" : "online.report", () => { reportAsked = true; render(); });
+    report.disabled = reported;
+    tools.append(personButton(hidden ? "online.unhide" : "online.hide", () => hidePerson(person.id, !hidden)), report);
+  }
+  li.append(tools);
 }
 function personButton(key, onClick) {
   const button = document.createElement("button");
@@ -315,7 +360,7 @@ function roomTally() {
   const lobby = online.lobby;
   if (!online.playing || !lobby) return "";
   const people = lobby.people.filter(person => person.playing && !person.left);
-  const parts = people.map(person => `${person.name} ${person.wins}`);
+  const parts = people.map(person => `${personName(person)} ${person.wins}`);
   if (lobby.players > people.length || lobby.cpuWins > 0) parts.push(`${t("online.tallyCpus")} ${lobby.cpuWins}`);
   return parts.join(" · ");
 }
@@ -345,7 +390,7 @@ function renderPauseBar() {
   document.getElementById("pause-text").textContent =
     paused ? t("online.paused")
     : agreed ? t("online.pauseWait")
-    :          t("online.pauseAsk", { name: asker ? asker.name : "" });
+    :          t("online.pauseAsk", { name: personName(asker) });
   document.getElementById("pause-yes").hidden = paused || agreed;
   document.getElementById("pause-no").hidden = paused;
   document.getElementById("pause-resume").hidden = !paused;
@@ -415,6 +460,9 @@ function renderTitle() {
   document.title = yourMove ? t("online.titleTurn") : t("app.title");
 }
 
+// An error from the server as text. One that this page does not know (a newer server, an older app) gets a general text.
+const errorText = key => t(key in STRINGS.en ? key : "online.err.unknown");                   // (i18n.js)
+
 // The nickname typed in the sheet (remembered for next time), or null after saying what is wrong
 function onlineName() {
   const name = document.getElementById("online-name").value.trim();
@@ -424,8 +472,10 @@ function onlineName() {
 }
 
 // The address that opens this game straight at the join form of the room, or null when the
-// page was opened from a file (a file:// address means nothing on another device)
+// page was opened from a file (a file:// address means nothing on another device). From a store
+// app it leads to the web page: the app's own address means nothing elsewhere either.
 function roomLink() {
+  if (NATIVE_APP) return `${SITE_URL}?${new URLSearchParams({ room: online.code })}`;       // (net.js)
   if (location.protocol !== "http:" && location.protocol !== "https:") return null;
   const params = new URLSearchParams({ room: online.code });
   const server = askedServer();                        // (net.js) null except while testing
@@ -464,13 +514,15 @@ document.getElementById("online-code").addEventListener("keydown", (e) => {
 document.getElementById("online-startgame").addEventListener("click", () => sendOnline({ type: "start" }));
 document.getElementById("online-leave").addEventListener("click", () => leaveRoom());
 
-// Share the room: the phone's own share menu where there is one (navigator.share), else copy
-// the link. Both are promises (they finish later); .catch: the player closed the menu, fine.
+// Share the room: the phone's own share menu where there is one (navigator.share; Android's web view
+// has none, so the store app asks the phone, see native.js), else copy the link. Both are promises (they finish later); .catch: the player closed the menu, fine.
 document.getElementById("online-share").addEventListener("click", () => {
   const url = roomLink();
   const text = t("online.shareText", { code: online.code });
   const note = document.getElementById("online-shared");
-  if (navigator.share) {
+  if (hasPlugin("Share")) {
+    callPlugin("Share", "share", { title: t("app.title"), text, url }).catch(() => {});
+  } else if (navigator.share) {
     navigator.share({ title: t("app.title"), text, url: url || undefined }).catch(() => {});
   } else if (url && navigator.clipboard) {
     navigator.clipboard.writeText(url)

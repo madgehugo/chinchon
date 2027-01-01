@@ -35,8 +35,7 @@ function setFeedbackOpen(open) {
 }
 
 // What a bug report says about the game and the device: no cards and no names. The fields
-// are the ones server/feedback.js accepts (DETAIL_FIELDS). NATIVE_APP is from start.js,
-// which loads later but has run by the time anybody opens the sheet.
+// are the ones server/feedback.js accepts (DETAIL_FIELDS).
 function feedbackDetails() {
   return {
     userAgent: navigator.userAgent,                    // the browser, its version and the system
@@ -94,7 +93,7 @@ function renderFeedback() {
   status.hidden = !status.textContent;
   const error = document.getElementById("feedback-error");
   error.hidden = fb.status !== "failed";
-  error.textContent = fb.status === "failed" ? t(fb.error || "feedback.err.failed") : "";
+  error.textContent = fb.status === "failed" ? errorText(fb.error || "feedback.err.failed") : "";      // (ui_online.js)
 }
 
 // The "thank you" toast (or another text, by its key: ui_move.js). It has a place of its own at the top of the window, not the one over the piles

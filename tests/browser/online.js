@@ -83,8 +83,8 @@ try { ({ startServer } = require('../../server/server')); } catch (err) {
   check(await ana.inputValue('#deck-size') === '40', "...which did not change Ana's own Settings");
   check(await luis.locator('#online-rules dd').count() === 7 && (await luis.textContent('#online-rules')).includes('Sin límite'),
         "the lobby lists the room's rules, in Luis's language (time per turn: no limit by default)");
-  check(await ana.locator('#online-people button').count() === 2 && await luis.locator('#online-people button').count() === 0,
-        'the host gets Make host and Remove by the other player; Luis gets no buttons');
+  check(await ana.locator('#online-people button').count() === 3 && await luis.locator('#online-people button').count() === 1,
+        'the host gets Make host and Remove by the other player, besides the "⋯" that Luis gets too');
   check(await ana.isVisible('#online-seats-row') && !(await luis.isVisible('#online-seats-row')), 'only the host can change the seats');
   check(await ana.isVisible('#online-change-rules') && !(await luis.isVisible('#online-change-rules')), '...and the rules');
   await ana.click('#online-change-rules');

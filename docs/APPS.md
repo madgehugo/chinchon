@@ -41,7 +41,7 @@ until Capacitor moves to a newer one.)
 **After changing the game:** `cd app && npm run sync` (copies the files into both native projects), then build:
 `npm run ios` opens Xcode (choose a simulator or your phone, press Run); `npm run android` opens Android Studio (Run).
 After changing `icon.svg`, `node tools/make_icons.js` also redraws the native icons and launch screens.
-Inside the app `start.js` sees `window.Capacitor` (`NATIVE_APP`): it skips the service worker, saves on the native `pause` event (Android's web view does not always report going to the background) and handles the back button (in a browser `ui.js` does that, through the page's history).
+Inside the app `native.js` sees `window.Capacitor` (`NATIVE_APP`). `start.js` then skips the service worker, saves on the native `pause` event (Android's web view does not always report going to the background) and handles the back button (in a browser `ui.js` does that, through the page's history).
 
 **Upright on phones:** the apps lock phones to portrait and let tablets turn. iOS does it in `Info.plist` (the iPhone list
 of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's
@@ -108,5 +108,10 @@ new, update all three.
   * Play Console: **Messages → Other in-app messages**, **Personal info → Email address** (optional) and **App info
     and performance → Diagnostics**; collected, not shared (GitHub and Render are service providers); optional;
     purpose **App functionality**; not processed ephemerally; deletion on request (by email or an issue).
-* **Not declared:** the IP address that every internet connection carries. It is not used, stored or turned into a
-  location by the game; only Render's ordinary connection logs see it (mentioned in `privacy.html`).
+* **Reports about a player** add nothing new to the forms: the nickname (Identifiers → User ID; Personal info → Name) and the
+  room code go to the developer in the same way as a feedback report, without saying who sent it.
+* **For the reviewers** (Apple's rule 1.2 on what people show each other): nicknames are the only text, and the server filters
+  them; Hide and Report are behind the "⋯" by each person in the room panel; the host can remove a player, who cannot come back; the
+  developer can be reached through Report a bug or send an idea, and the privacy page.
+* **Not declared:** the IP address that every internet connection carries. It is kept in memory for the limits per address and
+  to keep out players whom a host removed, never written down or turned into a location; only Render's ordinary connection logs see it (mentioned in `privacy.html`).

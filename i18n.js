@@ -466,6 +466,7 @@ const STRINGS = {
     // ---- Table ----
     "player.you": "You",
     "player.cpu": "CPU {n}",
+    "player.hidden": "Hidden player",
     "seat.away": "away (CPU playing)",
 
     // ---- Online play (net.js, the online sheet in ui.js; online.err.* come from the server) ----
@@ -502,6 +503,10 @@ const STRINGS = {
     "online.err.noRoom": "There is no room with that code (it may have ended).",
     "online.err.badName": "Type a name first (letters and numbers).",
     "online.err.badCode": "Type the 4-letter room code.",
+    "online.err.rudeName": "Please choose another name: this one could offend somebody.",
+    "online.err.reportFailed": "The report could not be sent. Try again later.",
+    "online.err.update": "This version of the game is too old to play online. Update the app, or reload the page in your browser.",
+    "online.err.unknown": "Something went wrong. Updating the game may help.",
     "online.err.notInRoom": "You are not in a room.",
     "online.err.inRoom": "You are already in a room. Leave it first.",
     "online.err.busy": "The server is full right now. Try again later.",
@@ -533,6 +538,15 @@ const STRINGS = {
     "online.wins.other": "{n} wins",
     "online.remove": "Remove",
     "online.makeHost": "Make host",
+    "online.more": "Hide or report {name}",
+    "online.hide": "Hide",
+    "online.unhide": "Show again",
+    "online.report": "Report",
+    "online.reported": "Reported",
+    "online.reportAsk": "Report {name} to the developer for an offensive name or reactions? This sends their name and the room code, and hides them on your screen.",
+    "online.reportSend": "Send report",
+    "online.wasRemoved": "{name} (removed)",
+    "online.letIn": "Let back in",
     "online.tally": "Games won in this room: {tally}",
     "online.tallyCpus": "CPUs",
     "online.titleTurn": "● Your turn · Chinchón",
@@ -586,6 +600,7 @@ const STRINGS = {
     "move.done": "Your progress is here now.",
     "fb.open": "Report a bug or send an idea",
     "fb.title": "Feedback",
+    "privacy.link": "Privacy policy",
     "fb.intro": "Found a bug, or have an idea for the game? Tell the developer here.",
     "fb.kind": "About",
     "fb.kind.bug": "A bug",
@@ -716,6 +731,7 @@ const STRINGS = {
     // picked when the message is shown (messageKey below), so game.js only stores who it is about.
     // .touch: the same prompts for touch screens ("tap" instead of "click"; see statusText in ui.js)
     "msg.turn.you": "Your turn: draw a card.",
+    "msg.unknown": "The game goes on.",
     "msg.turn.cpu": "{who} is playing...",
     "msg.turnDeckDone.you": "The draw pile is used up: take the discard, or click the empty pile to end the round.",
     "msg.turnDeckDone.cpu": "{who} is playing...",
@@ -900,6 +916,7 @@ const STRINGS = {
     "help.online.h": "Playing online",
     "help.online.p1": "Press Play with friends on the title screen, or Play online with friends in Settings. One player creates a room and shares its code or link, and the others join with it. That player chooses the room's rules (deck, CPUs and so on) when creating it, and CPUs play any empty seats.",
     "help.online.p2": "If your connection drops, the game waits 30 seconds for you, then a CPU plays your seat until you are back: open the game again and you return to your seat. If the room has a time per turn and yours runs out, a CPU plays for you until you press I'm back. The next round starts once everyone has pressed Next round. The smiley button sends the table a quick reaction. To take a break, press Pause the game in the room panel: the game stops once everyone at the table agrees, and anyone can resume it. Leave room takes you back to your own game on this device.",
+    "help.online.p3": "The ⋯ by a person's name in the room panel lets you hide their name and reactions, or report them to the developer. Whoever created the room can also remove people.",
     "help.screen.h": "Hints, results and other help",
     "help.screen.li1": "Hints (the light-bulb button at the top): shows the melds in your hand, your unmatched points and whether you can close (and with which discard). Your melds get coloured bars (a striped bar marks a card that fits either meld) and the Close button shows your best score. Suggest a move, in the same panel, tells you what the Hard CPU would do in your place, and why (not in online games). Leave Hints off for the full challenge.",
     "help.screen.li2": "Round results: after each round, every hand is shown split into melds and leftover cards. Hide it to look at the table; the Round results button opens it again.",
@@ -908,6 +925,8 @@ const STRINGS = {
     "help.screen.li5": "Scores (the podium button at the top): every total, the points of the last round, and who is still in.",
     "help.screen.li6": "Sound (the speaker button at the top, or Settings on a phone): turns the card sounds and jingles on or off. They start after your first tap or click.",
     "help.keys": "Keyboard: 1-8 discard that card · D draw pile · T take the discard · C close · S sort · U undo · Enter next round · H help · Escape close this panel.",
+    "help.licences.h": "Licences",
+    "help.licences.p": "This app is built with Capacitor, which comes with this licence:",
   },
 
   es: {
@@ -1347,6 +1366,7 @@ const STRINGS = {
     // ---- Table ----
     "player.you": "Tú",
     "player.cpu": "CPU {n}",
+    "player.hidden": "Jugador oculto",
     "seat.away": "ausente (juega la CPU)",
 
     // ---- Jugar en línea ----
@@ -1383,6 +1403,10 @@ const STRINGS = {
     "online.err.noRoom": "No hay ninguna sala con ese código (quizá ya terminó).",
     "online.err.badName": "Escribe primero un nombre (letras y números).",
     "online.err.badCode": "Escribe el código de 4 letras de la sala.",
+    "online.err.rudeName": "Elige otro nombre, por favor: este podría ofender a alguien.",
+    "online.err.reportFailed": "No se pudo enviar la denuncia. Inténtalo más tarde.",
+    "online.err.update": "Esta versión del juego es demasiado antigua para jugar en línea. Actualiza la app, o vuelve a cargar la página en el navegador.",
+    "online.err.unknown": "Algo ha fallado. Quizá se arregle al actualizar el juego.",
     "online.err.notInRoom": "No estás en ninguna sala.",
     "online.err.inRoom": "Ya estás en una sala. Sal de ella primero.",
     "online.err.busy": "El servidor está lleno ahora mismo. Inténtalo más tarde.",
@@ -1414,6 +1438,15 @@ const STRINGS = {
     "online.wins.other": "{n} victorias",
     "online.remove": "Sacar",
     "online.makeHost": "Pasarle la sala",
+    "online.more": "Ocultar o denunciar a {name}",
+    "online.hide": "Ocultar",
+    "online.unhide": "Volver a mostrar",
+    "online.report": "Denunciar",
+    "online.reported": "Denunciado",
+    "online.reportAsk": "¿Denunciar a {name} ante el desarrollador por un nombre o unas reacciones ofensivas? Se envían su nombre y el código de la sala, y dejas de ver ambas cosas.",
+    "online.reportSend": "Enviar denuncia",
+    "online.wasRemoved": "{name} (fuera de la sala)",
+    "online.letIn": "Dejar volver",
     "online.tally": "Partidas ganadas en esta sala: {tally}",
     "online.tallyCpus": "CPU",
     "online.titleTurn": "● Tu turno · Chinchón",
@@ -1467,6 +1500,7 @@ const STRINGS = {
     "move.done": "Tu progreso ya está aquí.",
     "fb.open": "Informar de un error o enviar una idea",
     "fb.title": "Comentarios",
+    "privacy.link": "Política de privacidad",
     "fb.intro": "¿Has encontrado un error o tienes una idea para el juego? Cuéntaselo aquí al desarrollador.",
     "fb.kind": "Tema",
     "fb.kind.bug": "Un error",
@@ -1592,6 +1626,7 @@ const STRINGS = {
 
     // ---- Status line ----
     "msg.turn.you": "Tu turno: coge una carta.",
+    "msg.unknown": "La partida continúa.",
     "msg.turn.cpu": "{who} está jugando...",
     "msg.turnDeckDone.you": "El mazo se agotó: coge el descarte, o haz clic en el mazo vacío para terminar la ronda.",
     "msg.turnDeckDone.cpu": "{who} está jugando...",
@@ -1775,6 +1810,7 @@ const STRINGS = {
     "help.online.h": "Jugar en línea",
     "help.online.p1": "Pulsa Jugar con amigos en la pantalla de título, o Jugar en línea con amigos en Ajustes. Un jugador crea una sala y comparte su código o enlace, y los demás se unen con él. Ese jugador elige las reglas de la sala (mazo, CPU, etc.) al crearla, y la CPU juega los asientos libres.",
     "help.online.p2": "Si se corta tu conexión, la partida te espera 30 segundos y luego la CPU juega por ti hasta que vuelvas: abre el juego otra vez y vuelves a tu asiento. Si la sala tiene tiempo por turno y se te acaba, la CPU juega por ti hasta que pulses Ya estoy. La siguiente ronda empieza cuando todos han pulsado Siguiente ronda. El botón de la carita envía a la mesa una reacción rápida. Para hacer un descanso, pulsa Pausar la partida en el panel de la sala: la partida se detiene cuando todos en la mesa están de acuerdo, y cualquiera puede continuarla. Salir de la sala te devuelve a tu propia partida en este dispositivo.",
+    "help.online.p3": "Los ⋯ junto al nombre de una persona, en el panel de la sala, permiten ocultar su nombre y sus reacciones, o denunciarla ante el desarrollador. Quien creó la sala también puede sacar a alguien.",
     "help.screen.h": "Pistas, resultados y otras ayudas",
     "help.screen.li1": "Pistas (el botón de la bombilla, arriba): muestra las combinaciones de tu mano, tus puntos sueltos y si puedes cerrar (y con qué descarte). Tus combinaciones llevan barras de color (una barra a rayas marca una carta que sirve para las dos combinaciones) y el botón Cerrar muestra tu mejor puntuación. Sugerir jugada, en el mismo panel, te dice qué haría la CPU difícil en tu lugar, y por qué (no en partidas en línea). Deja las Pistas apagadas para el reto completo.",
     "help.screen.li2": "Resultados de la ronda: tras cada ronda se muestra cada mano separada en combinaciones y cartas sueltas. Ocúltalos para ver la mesa; el botón Resultados de la ronda los vuelve a abrir.",
@@ -1783,6 +1819,8 @@ const STRINGS = {
     "help.screen.li5": "Puntuaciones (el botón del podio, arriba): todos los totales, los puntos de la última ronda y quién sigue en juego.",
     "help.screen.li6": "Sonido (el botón del altavoz, arriba, o Ajustes en un teléfono): activa o quita los sonidos de las cartas y las melodías. Empiezan tras tu primer toque o clic.",
     "help.keys": "Teclado: 1-8 descartar esa carta · D mazo · T coger descarte · C cerrar · S ordenar · U deshacer · Intro siguiente ronda · H ayuda · Esc cerrar este panel.",
+    "help.licences.h": "Licencias",
+    "help.licences.p": "Esta app está hecha con Capacitor, que tiene esta licencia (en inglés):",
   },
 };
 
@@ -1880,7 +1918,9 @@ function plural(key, n, vars = {}) {
    (state.status, state.summary, state.notice) instead of finished sentences.
    --------------------------------------------------------- */
 const msg = (key, vars = {}) => ({ key, vars });
-const tm  = m => t(messageKey(m), m.vars);                  // one message -> text
+// one message -> text. (An online server may be newer than this page, if it is an app that was not updated, and
+// send a message that it has no text for.)
+const tm  = m => messageKey(m) in STRINGS.en ? t(messageKey(m), m.vars) : t("msg.unknown");
 const tms = ms => ms.map(tm).join(" ");                     // several messages -> one line of text
 
 // "You" and "CPU 1" need different verbs ("You win" / "CPU 1 wins", "Ganaste" / "CPU 1 ganó"),
@@ -1896,9 +1936,10 @@ const whoKey = (key, p) => `${key}.${p === 0 ? "you" : "cpu"}`;
 const messageKey = m => ("who" in m.vars && `${m.key}.you` in STRINGS.en) ? whoKey(m.key, m.vars.who) : m.key;
 
 // Display name of a player: seat 0 is you; another seat is its online nickname if it has
-// one (state.names), else CPU 1, 2, 3. A nickname is what that person typed, so it is
+// one (state.names; "" for somebody you have hidden, see net.js), else CPU 1, 2, 3. A nickname is what that person typed, so it is
 // used as it is, never translated (and ui.js escapes it before putting it into HTML).
 // In a run (run.js) seat 1 is the rival.
 const playerName = p => p === 0 ? t("player.you")
                       : state.run ? t(`rival.${currentRival().id}`)
+                      : state.names && state.names[p] === "" ? t("player.hidden")
                       : (state.names && state.names[p]) || t("player.cpu", { n: p });

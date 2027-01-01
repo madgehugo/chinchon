@@ -39,13 +39,18 @@
 // computer or the home network finds it at the same address instead; such a page, or one
 // opened from disk, can also be given any other server with ?server=ws://... in its address.)
 const SERVER_URL = "wss://chinchon.onrender.com";
-const ROOM_STORAGE_KEY = "chinchon-room";        // localStorage: { code, token } of the room you are in
+// Where the game is published. The store apps need it for links to share: their own address means nothing to anybody else.
+const SITE_URL = "https://madgehugo.github.io/chinchon/";
+// The version of the messages between page and server that this page knows. The server tells pages that are
+// too old to update (MIN_PROTOCOL in server/server.js). When to raise it: see server/protocol.js.
+const PROTOCOL = 2;
+const ROOM_STORAGE_KEY = "chinchon-room";        // localStorage: { code, token, hidden } of the room you are in
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000];   // waits between tries after a dropped connection
 const WAKING_AFTER_MS = 5000;                    // connecting for longer than this: say the server is waking up
 const PONG_WAIT_MS = 4000;                       // checkConnection: no answer within this long means the connection is dead
 // Errors after which the room is gone for us: stop trying to get back in
 const ROOM_GONE_ERRORS = ["online.err.noRoom", "online.err.noSeat", "online.err.restart", "online.err.broken",
-                          "online.err.removed"];
+                          "online.err.removed", "online.err.update"];
 const REPLACED_CODE = 4000;                      // the close code when our seat was taken over from another tab (rejoin in server/room.js)
 // Fields of `state` that belong to this screen, not to the game: a view from the server
 // never overwrites them (where your panels are, closing mode, how you sort your hand)
@@ -64,6 +69,9 @@ const online = {
   resting: false,      // you went to the title screen in the middle of an online game: no connection, but your seat is kept
   returning: false,    // the page has just loaded, and goes straight back into the room it was in (resumeRoom)
   overTable: false,    // did the online game take the place of a game at your own table? (leaving it leads back there)
+  hidden: [],          // the ids of the people whose names and reactions you do not want to see (hidePerson)
+  reported: [],        // ...of those you have reported to the developer
+  names: [],           // the nicknames in the last view, by seat, before hiding any
   invite: null,        // the room code of the link the page was opened from, while we first try our old room (start.js)
   playing: false,      // true once a view has arrived: the table shows the online game
   tries: 0,            // reconnection attempts since the connection dropped
@@ -229,7 +237,7 @@ function sendOnline(message) {
 }
 
 // Ask for our seat back, with the token that proves it is ours
-const sendRejoin = () => sendOnline({ type: "rejoin", code: online.code, token: online.token });
+const sendRejoin = () => sendOnline({ type: "rejoin", protocol: PROTOCOL, code: online.code, token: online.token });
 
 // To the title screen in the middle of an online game: let go of the connection but stay in the
 // room. For the server this is a dropped connection: it waits 30 seconds, then a CPU plays your
@@ -254,10 +262,10 @@ function resumeOnline() {
 // Create a room (you are its host) or join one with its code. The message goes at once if
 // the connection is open, when it opens if it is opening, or else on a new connection.
 function createRoom(name, settings) {
-  askServer({ type: "create", name, settings });
+  askServer({ type: "create", protocol: PROTOCOL, name, settings });
 }
 function joinRoom(code, name) {
-  askServer({ type: "join", code, name });
+  askServer({ type: "join", protocol: PROTOCOL, code, name });
 }
 function askServer(message) {
   online.error = null;
@@ -280,6 +288,35 @@ const sendRulesYes  = ()     => sendOnline({ type: "rulesyes" });  // agree to t
 const sendRulesNo   = ()     => sendOnline({ type: "rulesno" });   // say no to them (or take back your request)
 const removePlayer  = seat   => sendOnline({ type: "remove", seat });
 const makeHost      = seat   => sendOnline({ type: "host", seat });
+const letBackIn     = id     => sendOnline({ type: "letin", id });     // ...a player the host had removed
+
+/* ---------------------------------------------------------
+   Hiding and reporting people
+   ---------------------------------------------------------
+   Anybody can hide another person in the room: this page then shows "Hidden player" for
+   their name, and none of their reactions. Nobody else notices. A report goes to the
+   developer (the server writes down the name), and hides the person too. People are meant
+   by the id they have in online.lobby, because seat numbers change between games.
+   --------------------------------------------------------- */
+const isHidden = person => Boolean(person) && online.hidden.includes(person.id);
+// Who sits in seat p of the table, counted from you (seat 0)? The list in the lobby counts from the room's first seat.
+const personInSeat = p => online.lobby && online.lobby.people[(p + online.lobby.you) % state.numPlayers];
+
+function hidePerson(id, hide) {
+  online.hidden = hide ? [...new Set([...online.hidden, id])] : online.hidden.filter(other => other !== id);   // (Set: no doubles)
+  rememberRoom();
+  hideNames();
+  render();
+}
+function reportPerson(id) {
+  online.error = null;
+  sendOnline({ type: "report", id });
+  hidePerson(id, true);
+}
+// Put the nicknames into `state`, with "" for those you have hidden: playerName (i18n.js) says "Hidden player" for that
+function hideNames() {
+  if (online.playing) state.names = online.names.map((name, p) => name && isHidden(personInSeat(p)) ? "" : name);
+}
 
 // Send a report to the developer: { kind, text, contact, details } (see server/feedback.js).
 // It goes at once if the connection is open, or when it opens; with no connection, one is
@@ -328,6 +365,7 @@ function leaveRoom() {
 function exitRoom(keepSaved = false) {
   const wasPlaying = online.playing;
   if (keepSaved) online.code = online.token = null; else forgetRoom();
+  online.hidden = online.reported = [];
   online.lobby = online.invite = null;
   online.playing = online.resting = online.returning = false;
   online.turnEndsAt = null;
@@ -351,13 +389,14 @@ function resumeRoom(rest = false) {
   if (!saved || typeof saved.code !== "string" || typeof saved.token !== "string" || !serverUrl()) return;
   online.code = saved.code;
   online.token = saved.token;
+  online.hidden = Array.isArray(saved.hidden) ? saved.hidden.filter(id => typeof id === "string") : [];
   if (rest) { online.resting = true; render(); return; }
   online.returning = true;
   connectOnline();
 }
 
 function rememberRoom() {
-  try { localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify({ code: online.code, token: online.token })); } catch (err) { /* fine */ }
+  try { localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify({ code: online.code, token: online.token, hidden: online.hidden })); } catch (err) { /* fine */ }
 }
 function forgetRoom() {
   online.code = online.token = null;
@@ -384,6 +423,7 @@ function handleServerMessage(m) {
       break;
     case "lobby":
       online.lobby = m;
+      hideNames();
       // Straight back in after a reload: a game takes the title screen's place by itself (applyView);
       // with none to play in, show the room
       if (online.returning) {
@@ -398,6 +438,7 @@ function handleServerMessage(m) {
       applyView(m.state);
       return;                                      // (applyView draws the table itself)
     case "react":
+      if (isHidden(personInSeat(m.who))) return;
       online.reaction = { who: m.who, id: m.id, n: (online.reaction ? online.reaction.n : 0) + 1 };
       break;
     case "pong":
@@ -405,6 +446,9 @@ function handleServerMessage(m) {
       return;                                      // (nothing to redraw)
     case "feedbackSent":
       feedbackAnswered("sent", null);
+      break;
+    case "reported":
+      online.reported = [...online.reported, m.id];
       break;
     case "error":
       // About a feedback report: for the feedback sheet, not the online one
@@ -450,6 +494,7 @@ function applyView(view) {
   }
   const before = { phase: state.phase, deals: state.deals, status: JSON.stringify(state.status) };
   setDeckSize(view.deckSize);
+  online.names = view.names;
   for (const key of Object.keys(state)) {
     if (key in view && !VIEWER_FIELDS.includes(key) && key !== "status") state[key] = view[key];
   }
@@ -460,6 +505,7 @@ function applyView(view) {
   if (!view.pots) state.pots = Array(state.numPlayers).fill(0);     // (nor does an older server know of pots: The Pot is a charm)
   if (!view.guarded) state.guarded = Array.from({ length: state.numPlayers }, () => []);       // (...or of guarded discards)
   state.uncounted = false;                         // (there is no Undo online, so an online game always counts)
+  hideNames();
   relinkCards();                                   // (game.js) cards that are the same card are the same object
 
   // The results panel opens when a round ends, as on one device, and otherwise stays the

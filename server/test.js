@@ -76,7 +76,9 @@ feedbackModule.forward = async (report) => {
   forwarded.push(report);
 };
 const { cleanReport, issueFor } = feedbackModule;
-const { startServer, cleanName, originAllowed, limitKey } = require("./server");
+const { startServer, originAllowed, limitKey } = require("./server");
+const { cleanName, isRude } = require("./names");
+const protocol = require("./protocol");
 
 let failures = 0;
 function check(ok, label) {
@@ -216,6 +218,14 @@ async function main() {
   check(cleanName("José-Luis_2.0") === "José-Luis_2.0", "cleanName keeps accents, digits and . _ -");
   check(cleanName("x".repeat(40)).length === 16, "cleanName cuts at 16 characters");
   check(cleanName("<>") === null && cleanName(5) === null, "cleanName refuses empty and non-text names");
+  const rude = ["Fuck you", "fuuuuck", "F.U.C.K", "m1erda", "Cabrón", "CABRONAZO", "p u t a", "la puta", "Puto_amo", "hijo de puta", "COÑO"];
+  const fine = ["Ana María", "Scunthorpe", "Diputada", "Computadora", "Yoshito", "Cono", "Hancock", "Essex", "Dick", "El Negro",
+                "Therapist", "Marco A", "A B C", "Ana 1977", "J. J. Puig", "李小龙"];
+  check(rude.every(isRude), `isRude finds insults, also when they are disguised${rude.filter(n => !isRude(n)).map(n => ` (missed: ${n})`).join("")}`);
+  check(!fine.some(isRude), `...and leaves ordinary names alone${fine.filter(isRude).map(n => ` (refused: ${n})`).join("")}`);
+  // Installed apps are older than the server: see server/protocol.js for what to do when this fails
+  const changed = protocol.changes();
+  check(changed.length === 0, `what goes over the network is as in protocol.json${changed.map(line => `\n       ${line}`).join("")}`);
   check(originAllowed("null", "h") && originAllowed("http://localhost:3000", "h") && originAllowed("http://192.168.1.5:8080", "192.168.1.5:8080"),
         "origins: file://, localhost and the server's own pages are allowed");
   check(!originAllowed("https://evil.example", "192.168.1.5:8080"), "origins: another site is refused");
@@ -232,6 +242,9 @@ async function main() {
   await until(() => lone.errors.length >= 4);
   check(lone.errors.join() === "online.err.badMessage,online.err.noRoom,online.err.badName,online.err.notInRoom",
         "malformed message, unknown room, bad name, move outside a room: each gets its error");
+
+  send(lone, { type: "create", name: "Puta" });
+  check(await until(() => lone.errors.includes("online.err.rudeName")) && !lone.code, "a room cannot be made with an offensive name");
 
   // ---- Origin ----
   const refused = await connect(port, "https://evil.example").then(() => false, () => true);
@@ -598,7 +611,9 @@ async function main() {
         "with nobody left in the room, new rules are not agreed to");
 
   // ---- The host's tools ----
-  const host = await connect(port), j1 = await connect(port), j2 = await connect(port);
+  // (j2 comes from another address: after they are removed, nobody else from there can join)
+  const elsewhere = { "cf-connecting-ip": "81.2.69.150" };
+  const host = await connect(port), j1 = await connect(port), j2 = await connect(port, null, elsewhere);
   send(host, { type: "create", name: "Host", settings: { players: 3 } });
   await until(() => host.code);
   send(j1, { type: "join", code: host.code, name: "Uno" });
@@ -612,6 +627,21 @@ async function main() {
         "fewer seats than people, or a change by someone else, is refused");
   send(host, { type: "remove", seat: 2 });
   check(await until(() => j2.errors.includes("online.err.removed") && host.lobby.people.length === 2), "the host can remove a player");
+  const j3 = await connect(port, null, elsewhere);
+  send(j3, { type: "join", code: host.code, name: "Otro" });
+  check(await until(() => j3.errors.includes("online.err.removed")), "...who cannot join again, under any name");
+  check(host.lobby.removed.length === 1 && host.lobby.removed[0].name === "Dos" && j1.lobby.removed.length === 0 &&
+        !JSON.stringify([host.inbox, j1.inbox]).includes("81.2.69"), "...only the host sees who was removed, and nobody the address");
+  const removedId = host.lobby.removed[0].id;
+  send(j1, { type: "letin", id: removedId });
+  check(await until(() => j1.errors.filter(e => e === "online.err.notHost").length === 2) && host.lobby.removed.length === 1,
+        "...nobody but the host can let them back in");
+  send(host, { type: "letin", id: removedId });
+  await until(() => host.lobby.removed.length === 0);
+  send(j3, { type: "join", code: host.code, name: "Otro" });
+  check(await until(() => host.lobby.people.length === 3), "...and then they can join again");
+  send(host, { type: "remove", seat: 2 });
+  await until(() => host.lobby.people.length === 2);
   send(host, { type: "players", players: 2 });
   check(await until(() => j1.lobby.players === 2), "...and change the number of seats");
   send(host, { type: "host", seat: 1 });
@@ -730,12 +760,49 @@ async function main() {
   check(await until(() => reporter.errors.includes("feedback.err.tooMany")) && forwarded.length === 4,
         "the sixth report from one address in an hour is refused");
 
+  // ---- Reporting a player ----
+  // (addresses of their own: this computer's has used up its tries and reports by now)
+  const rita = await connect(port, null, { "cf-connecting-ip": "81.2.69.160" }), troll = await connect(port, null, { "cf-connecting-ip": "81.2.69.161" });
+  send(rita, { type: "create", name: "Rita" });
+  await until(() => rita.code);
+  send(troll, { type: "join", code: rita.code, name: "Troll" });
+  await until(() => rita.lobby.people.length === 2);
+  const [ritaId, trollId] = rita.lobby.people.map(person => person.id);
+  check(ritaId && trollId && ritaId !== trollId && !JSON.stringify(rita.inbox).includes(troll.token), "everybody in a room has an id that others may know, which is not their token");
+  forwarded.length = 0;
+  send(rita, { type: "report", id: trollId, name: "Somebody else", text: "made up" });
+  check(await until(() => rita.inbox.some(m => m.type === "reported" && m.id === trollId)) && forwarded.length === 1 &&
+        forwarded[0].kind === "player" && forwarded[0].text.endsWith(": Troll") && forwarded[0].details.room === rita.code &&
+        !JSON.stringify(forwarded[0]).includes("made up"), "a report about a player says what the room knows, not what the page says");
+  check(issueFor(forwarded[0]).title.startsWith("[player] "), "...and becomes an issue of its own kind");
+  send(rita, { type: "report", id: trollId });
+  await until(() => rita.inbox.filter(m => m.type === "reported").length === 2);
+  check(forwarded.length === 1, "...a second one about the same player is not passed on");
+  send(rita, { type: "report", id: ritaId });
+  send(rita, { type: "report", id: "nobody" });
+  check(await until(() => rita.errors.filter(e => e === "online.err.reportFailed").length === 2) && forwarded.length === 1,
+        "...nor one about yourself or somebody who is not there");
+  check(cleanReport({ kind: "player", text: "made up" }) === null, "...and a page cannot write one by itself");
+
+  // ---- Old apps (MIN_PROTOCOL is read when server.js loads, so this needs a server of its own process) ----
+  const strict = require("child_process").spawn(process.execPath, [require.resolve("./server")],
+    { env: { ...process.env, PORT: "0", MIN_PROTOCOL: "2" } });
+  const strictPort = await new Promise(done => strict.stdout.on("data", text => done(Number(String(text).match(/localhost:(\d+)/)[1]))));
+  const old = await connect(strictPort), current = await connect(strictPort);
+  send(old, { type: "create", name: "Old" });
+  send(old, { type: "join", protocol: 1, code: "ZZZZ", name: "Old" });
+  send(old, { type: "rejoin", protocol: "9", code: "ZZZZ", token: "x" });
+  check(await until(() => old.errors.length === 3) && old.errors.every(e => e === "online.err.update"), "an app that is too old is told to update");
+  send(current, { type: "create", protocol: 2, name: "New" });
+  check(await until(() => current.code), "...and one that is new enough plays");
+  strict.kill();
+
   check(auditFailures === 0 && audited > 100, `hidden-card audit: ${audited} views checked, nothing leaked`);
 
   // ---- The server stops: everyone is told why ----
   await server.shutdown();
   check(pia.errors.includes("online.err.restart") && pia.closedWith === 1012, "when the server stops, every player is told it restarted");
-  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, boss, pest, ghost, guesser, reporter]) c.socket.terminate();
+  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, boss, pest, ghost, guesser, reporter, rita, troll, j3]) c.socket.terminate();
   console.log(failures ? `${failures} FAILED` : "server tests passed");
   process.exit(failures ? 1 : 0);
 }

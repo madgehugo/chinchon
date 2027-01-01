@@ -14,7 +14,9 @@
    "after the current piece of work") each player at the table is sent their own
    view of the game (viewFor in view.js).
 
-   A seat here is { name, token, socket, awayTimer, playing, wins, lastReact, lastPauseAsk, lastRulesAsk }.
+   A seat here is { id, name, token, address, socket, awayTimer, playing, wins, lastReact, lastPauseAsk,
+   lastRulesAsk, reportedBy }. The id is a short random text that everybody in the room may know: pages use it to
+   say whom they mean when they hide or report somebody, because seat numbers can change.
    The token is a long random secret given to the player when they join; with it
    they can come back to the same seat after a reload or a lost connection
    (rejoin). It is the only proof of who is who, so it is never sent to anybody
@@ -26,6 +28,10 @@
    wait (`playing` false) and are dealt in when the next game starts. Between
    games (in the lobby, or once a game is over) the host can change the number
    of seats, remove a player, or hand the room to someone else.
+
+   A player who was REMOVED cannot join again. Without accounts there is only the address of their
+   connection to know them by, and everybody in one home has the same one. So the host sees who was
+   removed, and can let them back in (letIn). The addresses are never sent to anybody.
 
    The room also keeps the game moving when a person does not: with a time per
    turn, a CPU plays for whoever runs out of time (watchWaits), and once someone
@@ -65,6 +71,7 @@ const REACT_GAP_MS   = 1500;      // a player's reactions closer together than t
 const PAUSE_ASK_MS   = 60 * 1000; // a request to pause that not everyone has agreed to is dropped after this long
 const PAUSE_ASK_GAP_MS = 10 * 1000; // a player may ask to pause at most once in this long (no pestering the table)
 const RULES_ASK_MS   = 60 * 1000; // a request to change the rules that not everyone has agreed to is dropped after this long
+const MAX_REMOVED = 20;           // how many removed players a room remembers (the oldest are forgotten first)
 const RULES_ASK_GAP_MS = 10 * 1000; // the host may ask to change the rules at most once in this long
 // How many worked-out hands each room's engine remembers (CACHE_LIMITS in rules.js). With the
 // browser's limits a room of hard CPUs grows to about 20 MB; with these it stays under 2 MB, and the
@@ -106,6 +113,7 @@ class Room {
     this.flushQueued = false;
     this.emptySince = Date.now(); // when the last connection dropped (null while anyone is connected);
                                   // server.js throws away rooms that stay empty too long
+    this.removed = [];           // the players the host has removed: { id, name, address }
     this.cpuWins = 0;            // games won by CPUs in this room (people's wins are in their seats)
     this.counted = false;        // has the winner of the current game been added to the tally?
     this.waitMoment = null;      // what the turn timer is timing (see watchWaits)
@@ -156,11 +164,14 @@ class Room {
   // ---- People coming and going ----
 
   // Add a person. Returns their seat number, or an error key ("online.err...") if they cannot join.
-  join(name, socket) {
+  // `address`: where they connect from (clientAddress in server.js)
+  join(name, socket, address) {
+    if (this.removed.some(person => person.address === address)) return "online.err.removed";
     if (this.people().length >= this.settings.players) return "online.err.full";
     const token = crypto.randomBytes(18).toString("base64url");      // 144 random bits
-    const seat = { name, token, socket, awayTimer: null, playing: false, wins: 0,
-                   lastReact: 0, lastPauseAsk: 0, lastRulesAsk: 0 };
+    const id = crypto.randomBytes(6).toString("base64url");
+    const seat = { id, name, token, address, socket, awayTimer: null, playing: false, wins: 0,
+                   lastReact: 0, lastPauseAsk: 0, lastRulesAsk: 0, reportedBy: new Set() };
     this.seats.push(seat);
     if (!this.hostSeat) this.hostSeat = seat;
     this.emptySince = null;
@@ -279,11 +290,12 @@ class Room {
     return seat && seat.token ? seat : null;
   }
 
-  // Remove player `target` from the room. During a game the CPU plays their seat to the end.
+  // Remove player `target` from the room, for good (see letIn). During a game the CPU plays their seat to the end.
   remove(s, target) {
     if (s !== this.host) return "online.err.notHost";
     const seat = this.personAt(target);
     if (!seat || target === s) return "online.err.badMessage";
+    this.removed = [...this.removed, { id: seat.id, name: seat.name, address: seat.address }].slice(-MAX_REMOVED);
     this.send(seat.socket, { type: "error", key: "online.err.removed" });
     if (seat.socket) seat.socket.close(4001, "removed");
     seat.socket = null;
@@ -291,6 +303,16 @@ class Room {
     else { seat.token = null; this.removeSeat(seat); }
     this.checkPause();
     this.checkRules();
+    this.sendLobby();
+    return null;
+  }
+
+  // Let the removed player with this id join again (and with them, whoever shares their address)
+  letIn(s, id) {
+    if (s !== this.host) return "online.err.notHost";
+    const person = this.removed.find(other => other.id === id);
+    if (!person) return null;                  // (let in already)
+    this.removed = this.removed.filter(other => other.address !== person.address);
     this.sendLobby();
     return null;
   }
@@ -651,8 +673,9 @@ class Room {
       // A request to change the rules: the same, and the rules asked for
       rulesAsk: this.rulesAsk && { by: this.seats.indexOf(this.rulesAsk.by), settings: this.rulesAsk.settings,
                                    agreed: [...this.rulesAsk.agreed].map(seat => this.seats.indexOf(seat)) },
-      people: this.seats.map(other => ({ name: other.name, connected: Boolean(other.socket), left: !other.token,
+      people: this.seats.map(other => ({ id: other.id, name: other.name, connected: Boolean(other.socket), left: !other.token,
                                          playing: other.playing, wins: other.wins })),
+      removed: s === this.host ? this.removed.map(({ id, name }) => ({ id, name })) : [],     // (for the host only)
     }));
   }
 
