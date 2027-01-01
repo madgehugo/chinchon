@@ -760,6 +760,7 @@ function renderToggles() {
   sound.setAttribute("aria-pressed", String(soundOn));
   sound.querySelector("use").setAttribute("href", soundOn ? "#ico-sound" : "#ico-mute");
   document.getElementById("sound").value = soundOn ? "on" : "off";    // the same choice in Settings
+  document.getElementById("vibration").value = vibrationOn ? "on" : "off";
   document.getElementById("settings-sheet").hidden = !state.showSettings;
   document.getElementById("settings-btn").setAttribute("aria-expanded", String(state.showSettings));
   document.getElementById("scores").hidden = !state.showScores;
@@ -1509,6 +1510,14 @@ function chooseSound(on) {
   playSound("draw");
 }
 document.getElementById("sound-btn").addEventListener("click", () => chooseSound(!soundOn));
+// Vibration: only in the store apps, on a device that has it (sound.js)
+document.getElementById("vibration-setting").hidden = !hasPlugin("Haptics");
+document.getElementById("vibration").addEventListener("change", (e) => {
+  setVibrationOn(e.target.value === "on");
+  buzz("turn");                                    // (so that you feel what you chose; nothing if it is off now)
+  saveSettings();
+  render();
+});
 document.getElementById("sound").addEventListener("change", (e) => chooseSound(e.target.value === "on"));
 // Browsers allow sound only after the player has touched the page: wake the audio
 // engine on every tap, click and key press (cheap once it is running).
@@ -1603,6 +1612,7 @@ const keptHere = {};      // key -> text: only what localStorage would not take
 function keep(key, text) {
   if (progressReplaced()) return;
   try { shelf().setItem(shelfKey(key), text); delete keptHere[key]; } catch (err) { keptHere[key] = text; }
+  if (typeof copySoon === "function") copySoon();   // (native_copy.js, which is not there yet while the page loads)
 }
 // What was kept under `key`, as an object, or null if there is nothing (or it is damaged)
 function kept(key) {
@@ -1612,6 +1622,7 @@ function forget(key) {
   if (progressReplaced()) return;
   delete keptHere[key];
   try { shelf().removeItem(shelfKey(key)); } catch (err) { /* nothing is stored there then */ }
+  if (typeof copySoon === "function") copySoon();
 }
 
 // For trying things out while developing: with ?unlocks=none or ?unlocks=all in the address, the game starts with no
@@ -1645,6 +1656,7 @@ function saveSettings() {
     "cpu-count":   String(state.numPlayers - 1),
     "cpu-mode":    state.cpuMode,
     "sound":       soundOn ? "on" : "off",
+    "vibration":   vibrationOn ? "on" : "off",
     "deck-size":   String(DECK_SIZE),
     "reshuffles":  limitToOption(state.maxReshuffles),
     "reentries":   limitToOption(state.maxReentries),
@@ -1655,8 +1667,8 @@ function saveSettings() {
   };
   if (online.playing || tutorial.active || state.run) {
     // In an online game (or the tutorial, or a run) `state` holds other rules than yours: only remember
-    // the choices that are not part of it (the sort method, sound, Practice mode and the speed of a run), on top of what was saved
-    Object.assign(settings, kept(SETTINGS_STORAGE_KEY), { "sort-mode": settings["sort-mode"], "sound": settings.sound,
+    // the choices that are not part of it (the sort method, sound, vibration, Practice mode and the speed of a run), on top of what was saved
+    Object.assign(settings, kept(SETTINGS_STORAGE_KEY), { "sort-mode": settings["sort-mode"], "sound": settings.sound, "vibration": settings.vibration,
                                                           "practice": settings.practice, "run-speed": settings["run-speed"] });
   }
   keep(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
@@ -1678,6 +1690,7 @@ function loadSettings() {
   state.cpuMode       = pick("cpu-mode");
   state.cpuLevels     = [...CPU_MODES[state.cpuMode]];
   setSoundOn(saved.sound !== "off");          // (sound.js keeps it, not state)
+  setVibrationOn(saved.vibration !== "off");
   practiceOn          = pick("practice") === "on";   // (nor is this in state: Undo never turns it back)
   setFastRuns(pick("run-speed") === "fast");  // (nor this: game.js)
   setDeckSize(Number(pick("deck-size")));

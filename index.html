@@ -54,6 +54,7 @@
        achievements.js the achievements, in the Scores sheet and the round results
        run_record.js the record and achievements of that mode
        ui_move.js the sheet that takes your progress to another device or icon
+       native_copy.js a second copy of your progress, in the store apps
        sw.js      offline copy for the installed app (not a <script> below; start.js registers it)
        manifest.webmanifest, icons/   the app's name and icons when installed on a phone
      The scripts share one global scope, so the ORDER below matters:
@@ -516,6 +517,13 @@
           <option value="off" data-i18n="set.sound.off">Off</option>
         </select>
       </label>
+      <!-- Only in the store apps (ui.js) -->
+      <label class="opt" id="vibration-setting" hidden><span data-i18n="set.vibration">Vibration</span>
+        <select class="segmented" id="vibration">
+          <option value="on" data-i18n="set.sound.on" selected>On</option>
+          <option value="off" data-i18n="set.sound.off">Off</option>
+        </select>
+      </label>
       <!-- Only for "Abuela Takes No Prisoners": on the title screen and in a run (renderToggles in ui.js) -->
       <div id="run-speed-setting">
       <label class="opt" for="run-speed"><span class="opt-name"><span data-i18n="set.runSpeed">Speed (La Abuela)</span><button type="button" class="info-btn" aria-expanded="false" aria-controls="info-run-speed" data-i18n-aria="set.info" data-i18n-title="set.info" aria-label="What does this mean?" title="What does this mean?"><svg class="ui-icon" aria-hidden="true"><use href="#ico-info"/></svg></button></span>
@@ -962,6 +970,7 @@
 <script src="achievements.js"></script>
 <script src="run_record.js"></script>
 <script src="ui_move.js"></script>
+<script src="native_copy.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* =========================================================
-   sound.js: short sound effects, made in code
+   sound.js: short sound effects, made in code, and the phone's vibration
    ---------------------------------------------------------
    No audio files: every sound is built on the spot with the Web Audio API,
    the browser's built-in synthesiser. A card sound is a very short burst of
@@ -23,17 +23,34 @@ let noiseBuffer = null;       // one second of random noise, reused by every car
 
 function setSoundOn(on) { soundOn = on; }
 
+// Vibration, in the store apps only: a short buzz with a few of the sounds (and with an achievement, which has
+// none). Each is a function of the phone's "Haptics" plugin (native.js) and what it is given.
+const BUZZES = {
+  turn:        ["impact", { style: "LIGHT" }],
+  close:       ["impact", { style: "MEDIUM" }],
+  chinchon:    ["notification", { type: "SUCCESS" }],
+  win:         ["notification", { type: "SUCCESS" }],
+  achievement: ["notification", { type: "SUCCESS" }],
+};
+let vibrationOn = true;       // the Vibration setting (saved with the other settings in ui.js)
+function setVibrationOn(on) { vibrationOn = on; }
+function buzz(name) {
+  if (vibrationOn && name in BUZZES && hasPlugin("Haptics")) callPlugin("Haptics", ...BUZZES[name]).catch(() => { /* no motor */ });
+}
+
 // Create (or wake up) the audio engine. Safe to call many times.
 function unlockAudio() {
   if (!audio) {
     const Ctx = window.AudioContext || window.webkitAudioContext;   // older Safari uses the webkit name
     if (!Ctx) return;                                                 // no Web Audio: stay silent
+    // On iPhones: play along with your own music instead of stopping it, and keep quiet when the phone is on silent
+    if (navigator.audioSession) navigator.audioSession.type = "ambient";
     audio = new Ctx();
     noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
-  if (audio.state === "suspended") audio.resume();
+  if (audio.state !== "running") audio.resume();       // ("suspended", or on iPhones "interrupted", after a call)
 }
 
 // Sounds are built from nodes connected in a chain, ending at audio.destination (the
@@ -106,8 +123,9 @@ const SOUNDS = {
   },
 };
 
-// Play one of SOUNDS by name, if sound is on and the player has unlocked it
+// Play one of SOUNDS by name, if sound is on and the player has unlocked it, and let the phone buzz with it
 function playSound(name) {
+  buzz(name);
   if (!soundOn || !audio || audio.state !== "running") return;
   SOUNDS[name](audio.currentTime + 0.01);
 }

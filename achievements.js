@@ -235,6 +235,7 @@ function renderUnlockPop() {
   box.dataset.shows = text;
   box.replaceChildren();
   if (!pop) return;
+  buzz("achievement");                                                       // (sound.js)
   const toast = makeElement("div", "toast"), words = makeElement("span", ""), icon = makeElement("span", "pop-icon", pop.icon);     // (ui_run.js)
   icon.setAttribute("aria-hidden", "true");
   words.append(makeElement("span", "pop-label", t(pop.title)), makeElement("span", "", t(pop.name)));

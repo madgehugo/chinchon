@@ -39,12 +39,27 @@ const ADAPTIVE_SHARE = 72 / 108;
 
 // How each picture is drawn. The page is the SVG inline with no margin; `felt: false`
 // hides the felt square (the first <rect> directly inside the <svg>), leaving only the cards.
+const MONO = "mono";
 const STYLES = {
   full:       { felt: true },                                     // the icon as it is, a full square
   round:      { felt: true, round: true },                        // cut into a circle (Android's round icon)
   foreground: { felt: false, share: ADAPTIVE_SHARE },             // cards on transparent (Android's adaptive icon)
+  [MONO]:     { share: ADAPTIVE_SHARE },                          // one colour on transparent (Android's themed icon; MONO_SVG below)
   launch:     { felt: false, share: LAUNCH_CARDS, background: LAUNCH_COLOUR },
 };
+
+// The themed icon: Android colours it to match the wallpaper and looks only at what is transparent and what not.
+// So it is the two cards of icon.svg as plain shapes: the coin is a ring cut out of the front one, and a
+// mask (black = cut away) leaves a gap around that card, or the two would melt together.
+const MONO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <mask id="behind"><rect width="64" height="64" fill="#fff"/>
+    <rect x="22.5" y="11.5" width="33" height="47" rx="6.5" transform="rotate(10 39 34)"/></mask>
+  <mask id="coin"><rect width="64" height="64" fill="#fff"/><circle cx="39" cy="35" r="10"/><circle cx="39" cy="35" r="5" fill="#fff"/></mask>
+  <g transform="translate(32 32) scale(0.75) translate(-32 -32)" fill="#fff">
+    <g mask="url(#behind)"><rect x="10.75" y="8.75" width="28.5" height="42.5" rx="5" transform="rotate(-14 25 30)"/></g>
+    <g transform="rotate(10 39 34)"><rect x="25" y="14" width="28" height="42" rx="4" mask="url(#coin)"/></g>
+  </g>
+</svg>`;
 
 // Width and height of a PNG: they are stored at bytes 16-23 of the file
 function pngSize(file) {
@@ -64,11 +79,14 @@ function nativeImages() {
   const kind = name =>
     name.startsWith("ic_launcher_foreground") ? "foreground" :
     name.startsWith("ic_launcher_round") ? "round" :
+    name.startsWith("ic_launcher_monochrome") ? null :            // (made with the foreground, below)
     name.startsWith("ic_launcher") || name.startsWith("AppIcon") ? "full" :
     name.startsWith("splash") ? "launch" : null;
   return [...walk(IOS_ASSETS), ...walk(ANDROID_RES)]
     .filter(f => f.endsWith(".png") && kind(path.basename(f)))
-    .map(f => [f, kind(path.basename(f))]);
+    .map(f => [f, kind(path.basename(f))])
+    // (Capacitor has no placeholder for the themed icon: it goes beside each foreground, at the same size)
+    .flatMap(([f, style]) => style === "foreground" ? [[f, style, f], [f.replace("_foreground", "_monochrome"), MONO, f]] : [[f, style, f]]);
 }
 
 (async () => {
@@ -76,7 +94,7 @@ function nativeImages() {
   fs.mkdirSync(path.join(ROOT, "icons"), { recursive: true });
   const jobs = [
     ...ICONS.map(([name, size]) => [path.join(ROOT, "icons", name), "full", size, size]),
-    ...nativeImages().map(([file, style]) => [file, style, ...pngSize(file)]),
+    ...nativeImages().map(([file, style, likeThis]) => [file, style, ...pngSize(likeThis)]),
   ];
   const browser = await chromium.launch();
   for (const [file, styleName, width, height] of jobs) {
@@ -88,8 +106,8 @@ function nativeImages() {
       html, body { margin: 0; height: 100%; background: ${s.background || "transparent"}; }
       body { display: flex; align-items: center; justify-content: center; }
       svg { display: block; width: ${side}px; height: ${side}px; ${s.round ? "border-radius: 50%;" : ""} }
-      ${s.felt ? "" : "svg > rect { display: none; }"}
-    </style>${svg}`);
+      ${s.felt || styleName === MONO ? "" : "svg > rect { display: none; }"}
+    </style>${styleName === MONO ? MONO_SVG : svg}`);
     // omitBackground: keep the transparent parts transparent instead of white
     await page.screenshot({ path: file, omitBackground: !s.background });
     await page.close();

@@ -27,7 +27,8 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   const keys = fs.readdirSync(ROOT).filter(file => file.endsWith('.js')).flatMap(file =>
     [...fs.readFileSync(path.join(ROOT, file), 'utf8').matchAll(/_KEY\s*=\s*"(chinchon-[a-z-]+)"/g)].map(m => m[1]));
   // (what stays behind: your seat in a room, and small things that are asked once or chosen with one tap)
-  const STAYS = ['chinchon-room', 'chinchon-name', 'chinchon-lang', 'chinchon-tutorial', 'chinchon-undo-asked', 'chinchon-moved-in'];
+  const STAYS = ['chinchon-room', 'chinchon-name', 'chinchon-lang', 'chinchon-tutorial', 'chinchon-undo-asked', 'chinchon-moved-in',
+                 'chinchon-copy-checked', 'chinchon-progress'];           // (the last two: the copy that the store apps make, native_copy.js)
   const from = await open();
   const moved = await from.evaluate(() => Object.keys(MOVED));
   const lost = keys.filter(key => !moved.includes(key) && !STAYS.includes(key));

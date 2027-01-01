@@ -44,6 +44,11 @@ of Android Studio: `export JAVA_HOME="/Applications/Android Studio.app/Contents/
 After changing `icon.svg`, `node tools/make_icons.js` also redraws the native icons and launch screens.
 Inside the app `native.js` sees `window.Capacitor` (`NATIVE_APP`). `start.js` then skips the service worker, saves on the native `pause` event (Android's web view does not always report going to the background) and handles the back button (in a browser `ui.js` does that, through the page's history).
 
+**Only in the apps:** a second copy of the player's progress in the phone's own store, which comes back by itself if the web view's
+store was emptied (`native_copy.js`); vibration, with a setting (`BUZZES` in `sound.js`); the phone's share menu; the licences in Help.
+On iPhones the sounds play along with the player's own music and obey the silent switch (`navigator.audioSession` in `sound.js`).
+On Android 13 and later the icon can take the colours of the wallpaper (`ic_launcher_monochrome`, drawn by `tools/make_icons.js`).
+
 **Upright on phones:** the apps lock phones to portrait and let tablets turn. iOS does it in `Info.plist` (the iPhone list
 of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's
 smallest width is under 600dp, because a lock in the manifest would hold tablets too; looked at again when a foldable opens or closes).

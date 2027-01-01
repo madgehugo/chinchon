@@ -64,11 +64,14 @@ if ("serviceWorker" in navigator && !NATIVE_APP &&
   navigator.serviceWorker.register("sw.js").catch(() => { /* no offline copy; fine */ });
 }
 
+// In the store app: a second copy of your progress, in case the phone empties the web view's store (native_copy.js)
+startCopying();
+
 // In the store app: what the phone tells the game, through the native "App" plugin (see native.js)
 if (hasPlugin("App")) {
   // "pause": the app went to the background. Android's web view does not always report
   // that to the page (no visibilitychange), so save here too.
-  window.Capacitor.addListener("App", "pause", saveGame);
+  window.Capacitor.addListener("App", "pause", () => { saveGame(); copyNow(); });             // (native_copy.js)
   // Android's back button: close the open panel, as Escape does; with none open, go from the table to
   // the title screen, and from there out of the app (the default would be to go back a page, and the
   // game has only one).

@@ -22,6 +22,7 @@
 | `challenges.js` | The challenges of that mode, which unlock charms: the list, and the facts about a round and a table that count towards them (`state.run.feats`). |
 | `run_record.js` | The record, the achievements and the finished challenges of that mode, apart from the Classic ones. |
 | `ui_move.js` | The sheet "Move your progress": a code with everything that is kept on this device, to copy here and paste on another device or in a new icon. |
+| `native_copy.js` | In the store apps: a second copy of your progress in the phone's own store, taken back if the web view's store was emptied. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `native.js` | For the store apps: is this one (`NATIVE_APP`), and calling the phone's own functions through Capacitor (`hasPlugin`, `callPlugin`). |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
@@ -51,7 +52,7 @@
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, native.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, ui_move.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, native.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, ui_move.js, native_copy.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 

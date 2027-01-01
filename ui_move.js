@@ -128,8 +128,9 @@ function decode(pasted) {
 const isClean = value => isText(value) ? !MARKUP.test(value)
   : typeof value !== "object" || value === null || Object.entries(value).every(([key, inside]) => key !== "__proto__" && !MARKUP.test(key) && isClean(inside));
 
-// Read a pasted text: { progress }, checked and ready to be stored, or { failed }, the key of the text that says why not
-function readCode(pasted) {
+// Read a pasted text: { progress }, checked and ready to be stored, or { failed }, the key of the text that says why not.
+// With `withoutGames`, an unfinished game that cannot be used (too old, for instance) is left out, and the rest still counts.
+function readCode(pasted, withoutGames = false) {
   const found = decode(pasted), bad = { failed: "move.bad" };
   if (!isObject(found)) return bad;
   if (found.saveVersion > SAVE_VERSION) return { failed: "move.newer" };                     // (an icon that has not been updated yet)
@@ -139,6 +140,7 @@ function readCode(pasted) {
     for (const [key, { check }] of Object.entries(MOVED)) {
       if (!Object.hasOwn(found, key)) continue;
       progress[key] = check(found[key]);
+      if (progress[key] === null && withoutGames && [GAME_STORAGE_KEY, RUN_STORAGE_KEY].includes(key)) { delete progress[key]; continue; }
       if (progress[key] === null) return bad;
     }
     return CHALLENGES_KEY in progress && STATS_STORAGE_KEY in progress ? { progress } : bad;    // (every code has these)
