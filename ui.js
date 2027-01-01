@@ -993,10 +993,19 @@ function resultGroup(cards, label, cls, laidBy = []) {
   return box;
 }
 
-// Manual lay-off: the leftover card you picked in the results panel (an index into
-// your leftover cards), waiting for you to pick the meld it goes on. null = none picked.
+// Manual lay-off: the leftover card you picked in the results panel (its cardKey, not its position:
+// online the cards can move up after you picked one), waiting for you to pick the meld it goes on.
+// null = none picked.
 // Screen-only, like dragFrom, so it lives here and not in `state`.
 let layoffPick = null;
+const pickedCard = () => state.roundDetail[0].unmatched.find(card => cardKey(card) === layoffPick);
+
+// Forget the picked card, and redraw at once so that no meld on the page still waits for it: a card that does not
+// fit changes nothing in the game, and online the answer takes a moment.
+function dropLayoffPick() {
+  layoffPick = null;
+  render();
+}
 
 // One meld on the results screen, with the cards laid off on it sorted in among its own.
 // While you lay off by hand: on another player's row, a click on the meld puts your picked
@@ -1014,12 +1023,12 @@ function resultMeld(d, m, index) {
   if (layoffPick !== null) {
     box.classList.add("target");
     // Hints on: show which melds your picked card fits (with Hints off you work it out yourself)
-    if (state.showHints && fits(state.roundDetail[0].unmatched[layoffPick])) {
+    if (state.showHints && fits(pickedCard())) {
       box.classList.add("fits");
     }
     box.addEventListener("click", () => {
-      const card = state.roundDetail[0].unmatched[layoffPick];
-      layoffPick = null;
+      const card = pickedCard();
+      dropLayoffPick();
       // A card that does not fit is refused here, with a message, before asking the game
       if (fits(card)) act("layOff", cardKey(card), d.p, index);
       else setStatus(msg("msg.layoffNoFit", { card }), msg("msg.layoff", { who: 0 }));
@@ -1030,7 +1039,7 @@ function resultMeld(d, m, index) {
     el.classList.add("clickable");
     el.addEventListener("click", (e) => {
       e.stopPropagation();                        // only take the card back, don't also lay one off
-      layoffPick = null;
+      dropLayoffPick();
       act("takeBack", d.p, index, all[i].laidIndex);
     });
   });
@@ -1068,10 +1077,11 @@ function resultRow(d) {
     // Laying off by hand: a click on one of your leftover cards picks it (a second click drops it)
     if (d.p === 0 && awaitingLayoff(0)) {
       box.querySelectorAll(".card").forEach((el, i) => {
+        const key = cardKey(d.unmatched[i]);
         el.classList.add("clickable");
-        el.classList.toggle("picked", i === layoffPick);
+        el.classList.toggle("picked", key === layoffPick);
         el.addEventListener("click", () => {
-          layoffPick = layoffPick === i ? null : i;
+          layoffPick = layoffPick === key ? null : key;
           render();
         });
       });
@@ -1091,7 +1101,8 @@ function renderResults() {
   const detail = state.roundDetail;
   const show = state.phase === "roundOver" && state.showResults && detail;
   overlay.hidden = !show || revealing();         // (effects.js: first a moment to see everybody's cards)
-  if (!awaitingLayoff(0)) layoffPick = null;     // a pick only lasts while you are laying off
+  // A pick only lasts while you are laying off, and while the card is still one of your leftovers
+  if (!awaitingLayoff(0) || !pickedCard()) layoffPick = null;
   if (!show) return;
 
   const rr = state.roundResult;

@@ -73,6 +73,34 @@ const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
   await yourLeftover(0).click();                     // 3 of bastos fits nowhere
   await copasRun.click();
   check(await read(() => state.status.some(m => m.key === 'msg.layoffNoFit')), 'D manual: a card that does not fit is refused');
+  check(await page.locator('.res-group.target, .res-group .card.picked').count() === 0, 'D manual: after that no card is picked and no meld waits for one');
+  await copasRun.click();                            // (a second tap once gave an error, which finish() reports)
+  check(await read(() => state.roundDetail[0].laidOff.length === 2 && awaitingLayoff(0)), 'D manual: a second tap on the meld does nothing');
+  // Online the move is sent and the answer takes a moment: until then the meld must not wait for a card either
+  await yourLeftover(0).click();
+  await page.evaluate(() => { window.realAct = act; act = () => {}; });
+  await copasRun.locator('.card.laid').first().click();
+  check(await page.locator('.res-group.target').count() === 0, 'D manual: taking a card back drops the pick at once');
+  // You lay off a card and pick another one before the answer: the answer takes the first card out of the row,
+  // and the pick must stay on the same card (the last one here: its old position no longer exists)
+  await page.evaluate(() => {
+    act = window.realAct;
+    state.showHints = true;
+    act("takeBack", 1, 1, state.roundDetail[1].melds[1].laid.length - 1);      // (the 10 of copas is in your hand again)
+    window.late = [];
+    act = (...move) => window.late.push(move);
+  });
+  const pickedKey = () => page.evaluate(() => layoffPick);
+  await yourLeftover(3).click();
+  await copasRun.click();
+  await yourLeftover(5).click();
+  const before = await pickedKey();
+  await page.evaluate(() => { act = window.realAct; window.late.forEach(move => act(...move)); });
+  check(await read(() => window.late.length === 1 && state.roundDetail[0].laidOff.length === 2), 'D manual: the late answer lays off the first card');
+  check(before !== null && await pickedKey() === before, 'D manual: the pick stays on the card you picked');
+  check(await page.locator('.res-row').count() === 3, 'D manual: and all three rows are there');
+  await yourLeftover(4).click();                     // (drops the pick)
+  await page.evaluate(() => { state.showHints = false; render(); });
   await page.screenshot({ path: OUT + '/layoff-manual.png', fullPage: true });
   await page.click('#res-layoff-done');
   check(await read(() => state.layoff === null && state.totals[0] === 32), 'D manual: Done scores the round');
