@@ -521,6 +521,7 @@ const STRINGS = {
     "online.err.broken": "Something went wrong on the server, so the online game ended. Sorry!",
     "online.err.tooMany": "Too many tries. Wait a minute and try again.",
     "online.err.removed": "The host removed you from the room.",
+    "online.err.keptOut": "You cannot join this room: the host removed you, or somebody on the same connection. The host can let you back in.",
     "online.err.elsewhere": "Your online game is now open in another tab or window. To play it here instead, reload this page.",
     "online.err.seatsTaken": "There are more people in the room than that.",
     "online.err.notNow": "That cannot be changed during a game.",
@@ -926,7 +927,7 @@ const STRINGS = {
     "help.screen.li6": "Sound (the speaker button at the top, or Settings on a phone): turns the card sounds and jingles on or off. They start after your first tap or click.",
     "help.keys": "Keyboard: 1-8 discard that card · D draw pile · T take the discard · C close · S sort · U undo · Enter next round · H help · Escape close this panel.",
     "help.licences.h": "Licences",
-    "help.licences.p": "This app is built with Capacitor, which comes with this licence:",
+    "help.licences.p": "This app is built with these parts by others:",
   },
 
   es: {
@@ -1421,6 +1422,7 @@ const STRINGS = {
     "online.err.broken": "Algo falló en el servidor, así que la partida en línea terminó. ¡Lo sentimos!",
     "online.err.tooMany": "Demasiados intentos. Espera un minuto y vuelve a probar.",
     "online.err.removed": "Quien creó la sala te ha sacado de ella.",
+    "online.err.keptOut": "No puedes unirte a esta sala: quien la creó te sacó, a ti o a alguien con la misma conexión. Esa persona puede dejarte volver.",
     "online.err.elsewhere": "Tu partida en línea está abierta ahora en otra pestaña o ventana. Para jugarla aquí, recarga esta página.",
     "online.err.seatsTaken": "Ya hay más personas que eso en la sala.",
     "online.err.notNow": "Eso no se puede cambiar durante una partida.",
@@ -1820,7 +1822,7 @@ const STRINGS = {
     "help.screen.li6": "Sonido (el botón del altavoz, arriba, o Ajustes en un teléfono): activa o quita los sonidos de las cartas y las melodías. Empiezan tras tu primer toque o clic.",
     "help.keys": "Teclado: 1-8 descartar esa carta · D mazo · T coger descarte · C cerrar · S ordenar · U deshacer · Intro siguiente ronda · H ayuda · Esc cerrar este panel.",
     "help.licences.h": "Licencias",
-    "help.licences.p": "Esta app está hecha con Capacitor, que tiene esta licencia (en inglés):",
+    "help.licences.p": "Esta app usa estas partes hechas por otros (en inglés):",
   },
 };
 

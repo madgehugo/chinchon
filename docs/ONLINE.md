@@ -23,11 +23,13 @@ turn** (no limit (the default), 30 seconds, 1 minute or 2 minutes). The online s
 * **The host's tools,** between games: the number of seats; and at any time: Remove a player (during a game a CPU
   plays their seat to the end) and Make host. If the host leaves, the next person takes over. Whoever was removed cannot
   join that room again. There are no accounts, so they are known by the address of their connection, which everybody in
-  one home shares; that is why the host sees who was removed and can let them back in.
+  one home shares; that is why the host sees who was removed and can let them back in. It is not watertight: from another
+  connection they can join again, and a host who removes somebody in their own home and then loses their seat is kept out too.
 * **Offensive names.** The server refuses nicknames with insults in English or Spanish (`server/names.js`). What gets
   through, anybody can deal with through the "⋯" by a person's name in the room panel: **Hide** replaces their name and
   drops their reactions, on your screen only, and **Report** sends the name and the room code to the developer, by the
   same way as feedback (`[player]` in the issue's title), and hides them too.
+  Hiding goes by the seat, so somebody who leaves and joins again has to be hidden again.
 * **Changing the rules.** The host's **Change the rules** in the room panel opens the room's rules (deck, CPU level,
   reshuffles, re-entries, rounds, laying off, time per turn). Before the first game the change is made at once. After
   that it asks everyone: a bar under the table (and the room panel) shows what would change, with Agree and Keep the old

@@ -10,10 +10,11 @@
    app where people can type something that others read.
 
    No list catches everything, and a strict one refuses innocent names (the
-   well-known example is the town of Scunthorpe). So there are two lists:
-     - ANYWHERE: refused wherever they are, also inside a longer word. Only words
-       that no ordinary name or word contains.
-     - WHOLE: refused only as a word of their own ("puta", but not "Diputada").
+   well-known example is the town of Scunthorpe). So names are looked at word by
+   word, never with the words run together (that would refuse "Mari Conchi"), and
+   there are two lists:
+     - INSIDE: refused wherever they are in a word. Only for what no ordinary name contains.
+     - WHOLE: refused only as a whole word ("puta", but not "Diputada").
    What gets through can be reported and hidden by the other players (ui_online.js),
    and the host can remove the player. Words that are also common names or harmless
    somewhere ("Dick", "Negro") are left out on purpose.
@@ -21,13 +22,18 @@
 
 const MAX_NAME = 16;                         // characters in a nickname
 
-const ANYWHERE = ["fuck", "nigger", "nigga", "faggot", "bullshit", "asshole", "bitch", "whore", "hitler", "pedofil", "pedophil",
-                  "gilipoll", "mierda", "hijoputa", "hijodeputa", "maricon", "cabron", "follamadre", "chingatumadre"];
-const WHOLE = ["shit", "cunt", "cock", "slut", "nazi", "nazis", "kkk", "porn", "porno", "rapist", "fag", "fags", "wanker", "twat", "pussy",
-               "puta", "putas", "puto", "putos", "putita", "putada", "polla", "pollas", "coño", "verga", "culo", "joder", "zorra", "pendejo", "pendeja",
-               "chinga", "chingada", "marica", "maricas", "sudaca", "sudacas", "violador", "subnormal", "follar"];
-// Digits and signs that stand for letters ("m1erda")
-const LOOKALIKES = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t" };
+const INSIDE = ["fuck", "nigger", "nigga", "faggot", "bullshit", "asshole", "bitch", "whore", "hitler", "pedofil", "pedophil",
+                "gilipoll", "mierda", "hijoputa", "hijodeputa", "follamadre", "chingatumadre"];
+const WHOLE = ["shit", "shits", "shitty", "shithead", "cunt", "cunts", "cock", "cocks", "dickhead", "slut", "sluts", "nazi", "nazis", "kkk",
+               "porn", "porno", "rapist", "fag", "fags", "wanker", "wankers", "twat", "twats", "pussy",
+               "puta", "putas", "puto", "putos", "putita", "putada", "polla", "pollas", "coño", "verga", "culo", "joder", "zorra", "zorras",
+               "maricon", "maricona", "maricones", "mariconazo", "marica", "maricas",       // (not inside words: Mariconchi)
+               "cabron", "cabrona", "cabrones", "cabronas", "cabronazo", "cabroncete",      // (not inside words: the surname Cabronero)
+               "pendejo", "pendeja", "pendejos", "pendejas", "chinga", "chingada", "sudaca", "sudacas",
+               "violador", "subnormal", "follar"];
+// Digits that stand for letters ("m1erda"), and Cyrillic letters that look just like ours
+const LOOKALIKES = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t",
+                     "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "к": "k", "і": "i" };
 
 // A nickname as it may be shown to others: letters (any alphabet), digits, spaces and . _ -
 // only, at most MAX_NAME characters. Returns null if nothing is left.
@@ -39,25 +45,37 @@ function cleanName(name) {
   return Array.from(clean).slice(0, MAX_NAME).join("").trim() || null;
 }
 
-// The plain form in which words are compared: small letters without accents ("Cabrón" -> "cabron").
-// NFKD takes an accented letter apart into the letter and its mark, and \p{M} then removes the marks.
-// (It also turns full-width and other fancy letters into ordinary ones.) The same goes for the lists,
-// so "coño" becomes "cono" there: see isRude for why that one is compared with its ñ.
-const plain = text => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+// The plain form in which words are compared: small letters without accents ("Cabrón" -> "cabron"), but
+// with their ñ, because "cono" is only a cone. NFKD takes an accented letter apart into the letter and its
+// mark, and \p{M} then removes the marks. (It also turns full-width and other fancy letters into ordinary ones.)
+const plain = text => Array.from(text.normalize("NFC").toLowerCase(),
+  letter => letter === "ñ" ? letter : letter.normalize("NFKD").replace(/\p{M}/gu, "")).join("");
+
+// The words of a name, as strings to look up. One word can give several: "pu.ta" gives "pu", "ta" and "puta".
+function wordsOf(name) {
+  const words = [];
+  // Single letters in a row count as one word: "p u t a" (the lookarounds (?<!...) and (?!...) say: no letter next to it)
+  const text = plain(name).replace(/(?<![\p{L}\p{N}])[\p{L}\p{N}](?:[ ._-]+[\p{L}\p{N}](?![\p{L}\p{N}]))+/gu,
+    run => run.replace(/[ ._-]+/g, ""));
+  for (const word of text.split(" ")) words.push(...word.split(/[._-]+/), word.replace(/[._-]+/g, ""));
+  return words.filter(Boolean);
+}
+
+// Other ways to read a word: digits as letters or as decoration ("m1erda", "puta1"), and letters typed more often than needed
+function readings(word) {
+  const swap = text => text.replace(/[013457аеорсухкі]/g, sign => LOOKALIKES[sign]);
+  const spelled = [swap(word), swap(word.replace(/^\p{N}+|\p{N}+$/gu, ""))];
+  return spelled.flatMap(text => [text,
+    text.replace(/(.)\1{2,}/gu, "$1$1"),       // "niggger" -> "nigger"
+    text.replace(/(.)\1{2,}/gu, "$1"),         // "shittty" -> "shity", "fuuuck" -> "fuck"
+    text.replace(/(.)\1+/gu, "$1")]);          // "fuuck" -> "fuck"
+}
 
 // Does this (clean) nickname hold a word of the lists?
 function isRude(name) {
-  // "coño" is the one word that needs its ñ: without it, it is a cone ("cono"), or ice cream
-  if (/(^|[^\p{L}])coño([^\p{L}]|$)/iu.test(name.normalize("NFC"))) return true;
-  const spelled = plain(name).replace(/[013457]/g, digit => LOOKALIKES[digit])
-    .replace(/(.)\1{2,}/gu, "$1");                            // "fuuuuck" -> "fuck" (three or more of the same)
-  const words = spelled.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  // Letters with something between them, "p.u.t.a": single letters in a row count as one word
-  const joined = spelled.replace(/(?<![\p{L}\p{N}])[\p{L}\p{N}](?:[ ._-]+[\p{L}\p{N}](?![\p{L}\p{N}]))+/gu,
-    run => run.replace(/[ ._-]+/g, "")).split(/[^\p{L}\p{N}]+/u);
-  const together = words.join("");                            // "hijo de puta" -> "hijodeputa"
-  return ANYWHERE.some(word => together.includes(word)) ||
-         WHOLE.some(word => word !== "coño" && (words.includes(word) || joined.includes(word)));
+  const parts = wordsOf(name);
+  return parts.some(part => readings(part).some(text =>
+    WHOLE.includes(text) || INSIDE.some(word => text.includes(word))));
 }
 
 module.exports = { cleanName, isRude, MAX_NAME };

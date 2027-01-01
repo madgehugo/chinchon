@@ -312,6 +312,7 @@ function renderPeople(lobby, isHost) {
   removed.replaceChildren(...(lobby.removed || []).map(person => {
     const li = document.createElement("li");
     li.append(t("online.wasRemoved", { name: personName(person) }), personButton("online.letIn", () => letBackIn(person.id)));
+    addPersonTools(li, person);                                        // (to report them after removing them)
     return li;
   }));
 }

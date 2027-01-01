@@ -218,11 +218,19 @@ async function main() {
   check(cleanName("José-Luis_2.0") === "José-Luis_2.0", "cleanName keeps accents, digits and . _ -");
   check(cleanName("x".repeat(40)).length === 16, "cleanName cuts at 16 characters");
   check(cleanName("<>") === null && cleanName(5) === null, "cleanName refuses empty and non-text names");
-  const rude = ["Fuck you", "fuuuuck", "F.U.C.K", "m1erda", "Cabrón", "CABRONAZO", "p u t a", "la puta", "Puto_amo", "hijo de puta", "COÑO"];
+  const rude = ["Fuck you", "fuuuuck", "F.U.C.K", "m1erda", "Cabrón", "CABRONAZO", "p u t a", "la puta", "Puto_amo", "hijo de puta", "COÑO",
+                "fuuck", "c o ñ o", "puta1", "1puta", "nazi88", "pu.ta", "put4", "niggger", "shitty", "zorras", "fu\u0441k"];       // (\u0441: a Cyrillic letter)
   const fine = ["Ana María", "Scunthorpe", "Diputada", "Computadora", "Yoshito", "Cono", "Hancock", "Essex", "Dick", "El Negro",
-                "Therapist", "Marco A", "A B C", "Ana 1977", "J. J. Puig", "李小龙"];
+                "Therapist", "Marco A", "A B C", "Ana 1977", "J. J. Puig", "李小龙", "Mari Conchi", "Mari-Conchi", "Mariconchi", "Mari Consuelo", "Erica Bronte",
+                "Bit Chris", "Cabronero", "Pola", "Niger", "Иван"];
   check(rude.every(isRude), `isRude finds insults, also when they are disguised${rude.filter(n => !isRude(n)).map(n => ` (missed: ${n})`).join("")}`);
   check(!fine.some(isRude), `...and leaves ordinary names alone${fine.filter(isRude).map(n => ` (refused: ${n})`).join("")}`);
+  // The list must notice a renamed field at any depth, or the check is worth nothing
+  const now = protocol.currentList(), edited = JSON.parse(JSON.stringify(now));
+  edited.view = edited.view.map(line => line.replace("hands[][].suit", "hands[][].colour"));
+  edited.lobby = edited.lobby.map(line => line.replace("pauseAsk.agreed", "pauseAsk.yes"));
+  edited["page to server"].remove = "target";
+  check(protocol.changes(edited, now).length === 6, "protocol.js notices renamed fields deep inside a view, a lobby and a message");
   // Installed apps are older than the server: see server/protocol.js for what to do when this fails
   const changed = protocol.changes();
   check(changed.length === 0, `what goes over the network is as in protocol.json${changed.map(line => `\n       ${line}`).join("")}`);
@@ -244,7 +252,8 @@ async function main() {
         "malformed message, unknown room, bad name, move outside a room: each gets its error");
 
   send(lone, { type: "create", name: "Puta" });
-  check(await until(() => lone.errors.includes("online.err.rudeName")) && !lone.code, "a room cannot be made with an offensive name");
+  // (this page does not say its version, so it is an old one, and gets an error text that it knows)
+  check(await until(() => lone.errors.includes("online.err.badName")) && !lone.code, "a room cannot be made with an offensive name");
 
   // ---- Origin ----
   const refused = await connect(port, "https://evil.example").then(() => false, () => true);
@@ -628,8 +637,8 @@ async function main() {
   send(host, { type: "remove", seat: 2 });
   check(await until(() => j2.errors.includes("online.err.removed") && host.lobby.people.length === 2), "the host can remove a player");
   const j3 = await connect(port, null, elsewhere);
-  send(j3, { type: "join", code: host.code, name: "Otro" });
-  check(await until(() => j3.errors.includes("online.err.removed")), "...who cannot join again, under any name");
+  send(j3, { type: "join", protocol: 2, code: host.code, name: "Otro" });
+  check(await until(() => j3.errors.includes("online.err.keptOut")), "...who cannot join again, under any name");
   check(host.lobby.removed.length === 1 && host.lobby.removed[0].name === "Dos" && j1.lobby.removed.length === 0 &&
         !JSON.stringify([host.inbox, j1.inbox]).includes("81.2.69"), "...only the host sees who was removed, and nobody the address");
   const removedId = host.lobby.removed[0].id;
@@ -778,6 +787,20 @@ async function main() {
   send(rita, { type: "report", id: trollId });
   await until(() => rita.inbox.filter(m => m.type === "reported").length === 2);
   check(forwarded.length === 1, "...a second one about the same player is not passed on");
+  send(rita, { type: "remove", seat: 1 });
+  await until(() => rita.lobby.removed.length === 1);
+  send(rita, { type: "report", id: trollId });
+  await until(() => rita.inbox.filter(m => m.type === "reported").length === 3);
+  check(forwarded.length === 1, "...also after they were removed from the room");
+  send(troll, { type: "join", code: rita.code, name: "Innocent" });
+  const sam = await connect(port, null, { "cf-connecting-ip": "81.2.69.162" });
+  send(sam, { type: "join", protocol: 2, code: rita.code, name: "Sam" });
+  await until(() => rita.lobby.people.length === 2);
+  send(rita, { type: "remove", seat: 1 });
+  await until(() => rita.lobby.removed.length === 2);
+  send(rita, { type: "report", id: rita.lobby.removed[1].id });
+  check(await until(() => forwarded.length === 2) && forwarded[1].text.endsWith(": Sam"), "...and the host can report somebody they have just removed");
+  forwarded.pop();
   send(rita, { type: "report", id: ritaId });
   send(rita, { type: "report", id: "nobody" });
   check(await until(() => rita.errors.filter(e => e === "online.err.reportFailed").length === 2) && forwarded.length === 1,
@@ -792,7 +815,8 @@ async function main() {
   send(old, { type: "create", name: "Old" });
   send(old, { type: "join", protocol: 1, code: "ZZZZ", name: "Old" });
   send(old, { type: "rejoin", protocol: "9", code: "ZZZZ", token: "x" });
-  check(await until(() => old.errors.length === 3) && old.errors.every(e => e === "online.err.update"), "an app that is too old is told to update");
+  check(await until(() => old.errors.length === 3) && old.errors.join() === "online.err.server,online.err.update,online.err.update",
+        "an app that is too old is told to update (and one from before that text, that something is wrong)");
   send(current, { type: "create", protocol: 2, name: "New" });
   check(await until(() => current.code), "...and one that is new enough plays");
   strict.kill();
@@ -802,7 +826,7 @@ async function main() {
   // ---- The server stops: everyone is told why ----
   await server.shutdown();
   check(pia.errors.includes("online.err.restart") && pia.closedWith === 1012, "when the server stops, every player is told it restarted");
-  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, boss, pest, ghost, guesser, reporter, rita, troll, j3]) c.socket.terminate();
+  for (const c of [lone, big, ana, back, late, solo, other, third, pia, teo, mia, rob, host, j1, j2, boss, pest, ghost, guesser, reporter, rita, troll, j3, sam]) c.socket.terminate();
   console.log(failures ? `${failures} FAILED` : "server tests passed");
   process.exit(failures ? 1 : 0);
 }

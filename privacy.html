@@ -34,10 +34,12 @@ to show your name to the other players in your room. It keeps them in memory onl
 exists (a room is deleted when everybody has left it, when nobody has been connected to it for 30
 minutes, or when the server restarts), and never writes them to disk, shares them or sells them. The company hosting the server
 may keep ordinary connection logs, such as IP addresses, for a short time. To come back to your seat,
-your device keeps the room code and a random seat key until you leave the room. If the host removes a player,
-the server remembers the address of their connection while the room exists, only to keep them out of that room.</p>
+your device keeps the room code and a random seat key until you leave the room. The server also keeps the
+address of your connection in memory: for as long as a room you joined exists, so that a player whom the host removes can
+be kept out of it, and for up to an hour to limit how many rooms, tries and reports come from one
+address. It is not saved to disk and not shown to anybody.</p>
 <p><b>Hiding and reporting players.</b> You can hide another player's name and reactions: your device remembers that
-until you leave the room, and nobody is told. If you report a player, the server sends their name and the
+until you or they leave the room, and nobody is told. If you report a player, the server sends their name and the
 room code to the developer, as it does with feedback (below). It does not say who sent the report.</p>
 <p>The game stores these things on your device only: your settings (such as language and number of
 players), the game in progress, so it can continue where you left off, your record and your
@@ -65,10 +67,12 @@ existe la sala (una sala se borra cuando todos han salido de ella, cuando nadie 
 ella durante 30 minutos, o cuando el servidor se reinicia), y nunca los escribe en disco, ni los comparte ni los vende. La empresa que
 aloja el servidor puede guardar registros de conexión habituales, como direcciones IP, durante poco
 tiempo. Para volver a tu asiento, tu dispositivo guarda el código de la sala y una clave de asiento
-aleatoria hasta que sales de la sala. Si quien creó la sala saca a un jugador, el servidor recuerda la dirección de
-su conexión mientras existe la sala, solo para que no vuelva a entrar en ella.</p>
+aleatoria hasta que sales de la sala. El servidor también guarda en memoria la dirección
+de tu conexión: mientras existe una sala en la que has entrado, para que un jugador al que saca quien la creó no pueda
+volver a entrar, y hasta una hora para limitar cuántas salas, intentos y denuncias vienen de una misma
+dirección. No se guarda en disco ni se muestra a nadie.</p>
 <p><b>Ocultar y denunciar a jugadores.</b> Puedes ocultar el nombre y las reacciones de otro jugador: tu dispositivo
-lo recuerda hasta que sales de la sala, y nadie se entera. Si denuncias a un jugador, el servidor envía su nombre y el
+lo recuerda hasta que tú o esa persona salís de la sala, y nadie se entera. Si denuncias a un jugador, el servidor envía su nombre y el
 código de la sala al desarrollador, igual que los comentarios (más abajo). No dice quién envió la denuncia.</p>
 <p>El juego guarda estas cosas, y solo en tu dispositivo: tus ajustes (como el idioma y el número de
 jugadores), la partida en curso, para poder continuarla donde la dejaste, tu historial y tus logros, y para

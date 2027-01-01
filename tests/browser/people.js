@@ -79,6 +79,27 @@ try {
   await luis.click('.person-tools button >> nth=0');
   check(await seat(3) === 'Ana' && (await luis.textContent('#online-people')).includes('Ana'), 'Show again brings the name back');
 
+  // A new list of people can arrive before its view: until then the names keep to the people they belonged to
+  check(await luis.evaluate(() => {
+    hidePerson(online.lobby.people[0].id, true);
+    const before = [...state.names], lobby = online.lobby;
+    handleServerMessage({ ...lobby, people: [{ ...lobby.people[0], id: 'new', name: 'New' }, ...lobby.people], you: 2 });
+    const during = [...state.names];
+    handleServerMessage(lobby);
+    hidePerson(lobby.people[0].id, false);
+    return before.includes('') && JSON.stringify(before) === JSON.stringify(during);
+  }), 'no name of somebody hidden shows while the seats change');
+  check(await luis.evaluate(() => {
+    const socket = online.socket;
+    online.socket = null;
+    reportPerson(online.lobby.people[0].id);
+    const error = online.error;
+    online.socket = socket;
+    online.error = null;
+    render();
+    return error === 'online.err.reportFailed' && online.hidden.length === 0;
+  }), 'a report without a connection says that it was not sent');
+
   // ---- Reporting ----
   await luis.click('.person-tools button >> nth=1');
   check((await luis.textContent('.person-tools')).includes('Ana') && forwarded.length === 0, 'Report asks first');
@@ -100,11 +121,11 @@ try {
   await luis.fill('#online-code', code);
   await luis.click('#online-join');
   await luis.waitForFunction(() => !online.asking && !online.queued && online.error);
-  check(await luis.evaluate(() => online.error === 'online.err.removed' && !online.code), '...and cannot join again');
+  check(await luis.evaluate(() => online.error === 'online.err.keptOut' && !online.code), '...and cannot join again');
   check((await ana.textContent('#online-removed')).includes('Luis'), 'the host sees who was removed');
   check(await noOverflow(ana), '...and it fits at 390px');
   await ana.screenshot({ path: `${OUT}/people-removed-en-390.png` });
-  await ana.click('#online-removed button');
+  await ana.click('#online-removed button >> nth=0');
   await ana.waitForFunction(() => online.lobby.removed.length === 0);
   check(!(await ana.isVisible('#online-removed')), '...until they are let back in');
   await luis.click('#online-join');

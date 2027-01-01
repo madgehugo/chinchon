@@ -113,7 +113,7 @@ class Room {
     this.flushQueued = false;
     this.emptySince = Date.now(); // when the last connection dropped (null while anyone is connected);
                                   // server.js throws away rooms that stay empty too long
-    this.removed = [];           // the players the host has removed: { id, name, address }
+    this.removed = [];           // the players the host has removed: { id, name, address, reportedBy }
     this.cpuWins = 0;            // games won by CPUs in this room (people's wins are in their seats)
     this.counted = false;        // has the winner of the current game been added to the tally?
     this.waitMoment = null;      // what the turn timer is timing (see watchWaits)
@@ -166,7 +166,7 @@ class Room {
   // Add a person. Returns their seat number, or an error key ("online.err...") if they cannot join.
   // `address`: where they connect from (clientAddress in server.js)
   join(name, socket, address) {
-    if (this.removed.some(person => person.address === address)) return "online.err.removed";
+    if (this.removed.some(person => person.address === address)) return "online.err.keptOut";
     if (this.people().length >= this.settings.players) return "online.err.full";
     const token = crypto.randomBytes(18).toString("base64url");      // 144 random bits
     const id = crypto.randomBytes(6).toString("base64url");
@@ -295,7 +295,7 @@ class Room {
     if (s !== this.host) return "online.err.notHost";
     const seat = this.personAt(target);
     if (!seat || target === s) return "online.err.badMessage";
-    this.removed = [...this.removed, { id: seat.id, name: seat.name, address: seat.address }].slice(-MAX_REMOVED);
+    this.removed = [...this.removed, { id: seat.id, name: seat.name, address: seat.address, reportedBy: seat.reportedBy }].slice(-MAX_REMOVED);
     this.send(seat.socket, { type: "error", key: "online.err.removed" });
     if (seat.socket) seat.socket.close(4001, "removed");
     seat.socket = null;
@@ -716,4 +716,4 @@ class Room {
   }
 }
 
-module.exports = { Room, cleanSettings, AWAY_AFTER_MS, SETTING_CHOICES, RULE_KEYS };
+module.exports = { Room, SETTING_CHOICES, cleanSettings, AWAY_AFTER_MS, SETTING_CHOICES, RULE_KEYS };

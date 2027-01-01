@@ -71,7 +71,8 @@ const online = {
   overTable: false,    // did the online game take the place of a game at your own table? (leaving it leads back there)
   hidden: [],          // the ids of the people whose names and reactions you do not want to see (hidePerson)
   reported: [],        // ...of those you have reported to the developer
-  names: [],           // the nicknames in the last view, by seat, before hiding any
+  names: [],           // the nicknames in the last view, by seat, before hiding any...
+  seatIds: null,       // ...and the ids of those people (kept with the names: a new lobby can come before its view)
   invite: null,        // the room code of the link the page was opened from, while we first try our old room (start.js)
   playing: false,      // true once a view has arrived: the table shows the online game
   tries: 0,            // reconnection attempts since the connection dropped
@@ -299,8 +300,8 @@ const letBackIn     = id     => sendOnline({ type: "letin", id });     // ...a p
    by the id they have in online.lobby, because seat numbers change between games.
    --------------------------------------------------------- */
 const isHidden = person => Boolean(person) && online.hidden.includes(person.id);
-// Who sits in seat p of the table, counted from you (seat 0)? The list in the lobby counts from the room's first seat.
-const personInSeat = p => online.lobby && online.lobby.people[(p + online.lobby.you) % state.numPlayers];
+// The id of whoever sits in seat p of the table, counted from you (seat 0). The list in the lobby counts from the room's first seat.
+const idInSeat = (lobby, p) => (lobby.people[(p + lobby.you) % state.numPlayers] || {}).id;
 
 function hidePerson(id, hide) {
   online.hidden = hide ? [...new Set([...online.hidden, id])] : online.hidden.filter(other => other !== id);   // (Set: no doubles)
@@ -309,13 +310,18 @@ function hidePerson(id, hide) {
   render();
 }
 function reportPerson(id) {
-  online.error = null;
+  // Without a connection it would be lost without a word
+  const connected = online.socket && online.socket.readyState === WebSocket.OPEN;
+  online.error = connected ? null : "online.err.reportFailed";
+  if (!connected) { render(); return; }
   sendOnline({ type: "report", id });
   hidePerson(id, true);
 }
 // Put the nicknames into `state`, with "" for those you have hidden: playerName (i18n.js) says "Hidden player" for that
 function hideNames() {
-  if (online.playing) state.names = online.names.map((name, p) => name && isHidden(personInSeat(p)) ? "" : name);
+  if (!online.playing) return;
+  if (!online.seatIds && online.lobby) online.seatIds = online.names.map((name, p) => idInSeat(online.lobby, p));
+  state.names = online.names.map((name, p) => name && online.seatIds && online.hidden.includes(online.seatIds[p]) ? "" : name);
 }
 
 // Send a report to the developer: { kind, text, contact, details } (see server/feedback.js).
@@ -438,7 +444,7 @@ function handleServerMessage(m) {
       applyView(m.state);
       return;                                      // (applyView draws the table itself)
     case "react":
-      if (isHidden(personInSeat(m.who))) return;
+      if (online.seatIds && online.hidden.includes(online.seatIds[m.who])) return;
       online.reaction = { who: m.who, id: m.id, n: (online.reaction ? online.reaction.n : 0) + 1 };
       break;
     case "pong":
@@ -495,6 +501,7 @@ function applyView(view) {
   const before = { phase: state.phase, deals: state.deals, status: JSON.stringify(state.status) };
   setDeckSize(view.deckSize);
   online.names = view.names;
+  online.seatIds = null;                           // (hideNames looks them up again)
   for (const key of Object.keys(state)) {
     if (key in view && !VIEWER_FIELDS.includes(key) && key !== "status") state[key] = view[key];
   }

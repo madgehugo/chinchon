@@ -91,6 +91,9 @@ const RATE_BURST = 30;                       // ...and in one burst
 const ROOM_TRIES_PER_MINUTE = Number(process.env.ROOM_TRIES_PER_MINUTE) || 30;   // create/join/rejoin from one address per minute
                                              // (room codes are short: this stops anyone trying them all)
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_MS) || 15 * 1000;   // how often to check that each connection is still alive
+// What a page that is older than these error texts gets instead
+const KEYS_FOR_OLD_PAGES = { "online.err.rudeName": "online.err.badName", "online.err.keptOut": "online.err.removed",
+                             "online.err.update": "online.err.server" };
 const FEEDBACK_PER_HOUR = 5;                 // feedback reports from one address per hour
 const FEEDBACK_PER_DAY = 200;                // ...and from everyone together per day (so a flood never reaches GitHub)
 const EMPTY_ROOM_MS = 30 * 60 * 1000;        // a room nobody has been connected to for this long is thrown away
@@ -234,14 +237,15 @@ function startServer(port = PORT) {
     // What this connection is: which room and seat (once it has joined), and its message allowance.
     // The seat is kept as the object in room.seats, not its number: in the lobby the numbers
     // move up when someone leaves. seatNumber() looks the number up when it is needed.
-    const conn = { room: null, seat: null, allowance: RATE_BURST, last: Date.now(), reporting: false };
+    const conn = { room: null, seat: null, allowance: RATE_BURST, last: Date.now(), reporting: false, old: false };
     const seatNumber = () => conn.room.seats.indexOf(conn.seat);
     // Is that seat still ours? Not once the host removed us, or a newer connection took it over.
     // We are told to close then, but a page that was tampered with may stay and go on sending.
     const holdsSeat = () => conn.room !== null && conn.seat.socket === socket && seatNumber() >= 0;
     // (readyState 1 = OPEN: a feedback answer may come after the connection closed)
     const send = message => { if (socket.readyState === 1) socket.send(JSON.stringify(message)); };
-    const fail = key => send({ type: "error", key });
+    // (`old`: a page from before it sent its version. It would show a key that it does not know as it is.)
+    const fail = key => send({ type: "error", key: (conn.old && KEYS_FOR_OLD_PAGES[key]) || key });
     const address = clientAddress(req);
     // One more try at a room from this address: false once it has had its share this minute
     const mayTry = () => {
@@ -306,6 +310,7 @@ function startServer(port = PORT) {
 
     function handle(m) {
       const room = conn.room;
+      if (["create", "join", "rejoin"].includes(m.type)) conn.old = m.protocol === undefined;
       switch (m.type) {
         case "create": {
           if (room) return fail("online.err.inRoom");
@@ -355,14 +360,17 @@ function startServer(port = PORT) {
         case "report": {
           if (!holdsSeat()) return fail("online.err.notInRoom");
           // Everything in it comes from the room, not from the page: nobody can report a name that was never there
-          const reported = room.seats.find(seat => seat.id === m.id && seat !== conn.seat);
+          // (the host can also report somebody they have just removed)
+          const reported = room.seats.find(seat => seat.id === m.id && seat !== conn.seat) ||
+                           (conn.seat === room.seats[room.host] && room.removed.find(person => person.id === m.id));
           if (!reported) return fail("online.err.reportFailed");
           const answer = { type: "reported", id: reported.id };
           if (reported.reportedBy.has(conn.seat)) return send(answer);      // (once is enough)
-          if (conn.reporting || !mayReport()) return fail("online.err.reportFailed");
+          if (!mayReport()) return fail("online.err.reportFailed");
           const reporter = conn.seat;
+          reported.reportedBy.add(reporter);                    // (at once, so that a double tap sends one report)
           passOn(feedback.playerReport(room.code, reported.name), answer, "online.err.reportFailed")
-            .then(worked => { if (worked) reported.reportedBy.add(reporter); });
+            .then(worked => { if (!worked) reported.reportedBy.delete(reporter); });
           return;
         }
         case "leave": {
