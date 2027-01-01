@@ -1,0 +1,29 @@
+# The screenshots for Google Play. They are made here and not on the developer's Mac, because a Mac
+# draws Apple's emoji, which may not be used in another store (see tools/make_store.js).
+# Start it by hand: the repo's Actions tab, "store pictures", Run workflow. The pictures are then at
+# the bottom of the page of that run, as a zip file.
+name: store pictures
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      # The fonts of Android: Roboto for the text and Noto for the emoji
+      - run: sudo apt-get install -y fonts-roboto fonts-noto-color-emoji
+      - run: node tools/make_store.js store-pictures
+      - uses: actions/upload-artifact@v5
+        with:
+          name: google-play
+          path: store-pictures

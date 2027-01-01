@@ -9,6 +9,10 @@
    (the stores refuse transparency, which JPEG cannot have) to app/store/screenshots/, or to
    the folder given: one folder per device, one per language in it. They are not kept in git,
    because this makes them again at any time. Needs Playwright.
+
+   The charms are emoji, and those look different on every system: a Mac draws Apple's, which Apple does not
+   allow in pictures for another store. So on a Mac only the iPhone and iPad pictures are made. The Android ones
+   come from a computer with Linux: GitHub's, with the workflow "store pictures" (docs/APPS.md).
    ========================================================= */
 const fs = require("fs");
 const path = require("path");
@@ -34,11 +38,14 @@ const DEVICES = {
   "android-tablet": { width: 810,  height: 1440, scale: 16 / 9, caption: false },   // 1440 x 2560
 };
 const LANGUAGES = ["en", "es"];
+const forApple = device => !device.startsWith("android");
+const devicesHere = Object.entries(DEVICES).filter(([name]) => forApple(name) === (process.platform === "darwin"));
 
 // The moments: a file name, the caption in both languages, and a function that sets `state`
 // up. That function runs inside the page, so it can use the game's own names but nothing from
 // this file; `card("3 oros")` and `quiet()` are given to it by HELPERS below. Google allows
-// no "best", "new" or "play now" in the pictures.
+// no "best", "new" or "play now" in the pictures, and at most eight of them. Apple shows the first three in its
+// search results, and wants to see what sets the game apart from others: hence La Abuela so early.
 const MOMENTS = [
   {
     name: "1-your-turn",
@@ -52,7 +59,38 @@ const MOMENTS = [
     },
   },
   {
-    name: "2-close",
+    name: "2-abuela",
+    caption: { en: "Beat six rivals in a row. La Abuela waits at the end", es: "Gana a seis rivales seguidos. Al final espera La Abuela" },
+    setUp() {
+      newRun(7); atTable(6, ["openDoor", "pot", "switcheroo", "peephole", "umbrella"]);
+    },
+  },
+  {
+    name: "3-charm",
+    caption: { en: "Win a table, choose a charm, bend the rules", es: "Gana una mesa, elige un amuleto y cambia las reglas" },
+    setUp() {
+      newRun(7); atTable(1, []); startTable(); quiet();
+      // Win the first table with a close, and leave its results
+      state.totals = [18, 92]; state.turns = 8; state.phase = "discard";
+      state.hands[0] = cards("5 oros, 6 oros, 7 oros, 12 copas, 12 espadas, 12 bastos, 1 copas, 11 espadas");
+      state.hands[1] = cards("2 copas, 3 copas, 4 copas, 7 bastos, 10 oros, 6 espadas, 1 oros");
+      closeRound(0, 7);
+      finishCounting(); leaveResults();
+    },
+  },
+  {
+    name: "4-run-table",
+    caption: { en: "Every rival plays by a rule of their own", es: "Cada rival juega con una regla propia" },
+    setUp() {
+      newRun(7); atTable(4, ["openDoor", "pot", "switcheroo"]); startTable(); quiet();
+      state.round = 2; state.totals = [14, 23]; state.turns = 6;
+      state.hands[0] = cards("3 copas, 4 copas, 5 copas, 10 oros, 10 bastos, 1 espadas, 2 oros");
+      state.discardPile = cards("7 copas, 12 espadas, 10 copas");
+      setStatus(msg("msg.turn", { who: 0 }));
+    },
+  },
+  {
+    name: "5-close",
     caption: { en: "Few points left? Close the round", es: "¿Te quedan pocos puntos? Cierra la ronda" },
     setUp() {
       newGame(1); quiet();
@@ -63,7 +101,7 @@ const MOMENTS = [
     },
   },
   {
-    name: "3-three-cpus",
+    name: "6-three-cpus",
     caption: { en: "One, two or three computer opponents", es: "Contra una, dos o tres CPU" },
     setUp() {
       newGame(3); quiet();
@@ -77,7 +115,7 @@ const MOMENTS = [
     },
   },
   {
-    name: "4-friends",
+    name: "7-friends",
     caption: { en: "Online, with up to three friends", es: "En línea, con hasta tres amigos" },
     // What the server would send for a room of three; nothing is connected
     setUp() {
@@ -91,7 +129,7 @@ const MOMENTS = [
     },
   },
   {
-    name: "5-win",
+    name: "8-win",
     caption: { en: "Stay under 100 points and win", es: "No pases de 100 puntos y gana" },
     setUp() {
       newGame(2); quiet();
@@ -109,6 +147,11 @@ const MOMENTS = [
 function helpers() {
   // "5 oros, 12 copas" -> card objects
   window.cards = text => text.split(", ").map(c => { const [value, suit] = c.split(" "); return { value: Number(value), suit }; });
+  window.atTable = (table, charms) => {
+    // A run that has come this far: the table before it is won, and you hold these charms
+    Object.assign(state.run, { table, charms, phase: "rival", offer: null });
+    dealTable();
+  };
   // Your turn, with no CPU move left pending
   window.quiet = () => { clearTimeout(state.timer); state.currentPlayer = 0; state.phase = "draw"; };
 }
@@ -128,7 +171,7 @@ function framePage(device, caption, shot) {
 
 (async () => {
   const browser = await chromium.launch();
-  for (const [deviceName, device] of Object.entries(DEVICES)) {
+  for (const [deviceName, device] of devicesHere) {
     const viewport = { width: device.width, height: device.height };
     for (const lang of LANGUAGES) {
       const folder = path.join(OUT, deviceName, lang);

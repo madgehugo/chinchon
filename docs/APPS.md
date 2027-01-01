@@ -53,10 +53,14 @@ On Android 13 and later the icon can take the colours of the wallpaper (`ic_laun
 of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's
 smallest width is under 600dp, because a lock in the manifest would hold tablets too; looked at again when a foldable opens or closes).
 
-**Store pictures:** `node tools/make_store.js` takes the screenshots for both stores: five moments with fixed cards,
-in both languages, in the sizes the stores ask for, into `app/store/screenshots/` (git-ignored; made again at any time). Moments,
-captions and sizes are lists at the top of that file. Google Play also asks for a 1024x500 banner:
-`app/store/banner-en.png` and `banner-es.png`, drawn from `app/store/banner.html` by `node tools/make_social.js`.
+**Store texts:** `app/store/listing.md` has the name, subtitle, keywords and description in both languages, the notes for Apple's
+reviewers and the answers to the forms. `node tools/check_listing.js` checks the lengths.
+
+**Store pictures:** `node tools/make_store.js` takes the screenshots: eight moments with fixed cards, in both languages, in the
+sizes the stores ask for, into `app/store/screenshots/` (git-ignored; made again at any time). Moments, captions and sizes are lists
+at the top of that file. A Mac makes only those for Apple, because its emoji may not be used in another store. Those for Google Play
+come from GitHub: Actions → "store pictures" → Run workflow, then the zip file at the bottom of that run's page. Google Play also asks for
+a 1024x500 banner: `app/store/banner-en.png` and `banner-es.png`, drawn from `app/store/banner.html` by `node tools/make_social.js`.
 
 **Versions:** `version` (what players see) and `build` (a counter) in `app/package.json`; `npm run sync` writes them into both
 projects. Every upload needs a higher `build`, also after one that was refused.
@@ -76,7 +80,7 @@ the one that Run makes. GitHub builds both apps, unsigned, on every push (`andro
 * Privacy policy URL for both stores: `https://madgehugo.github.io/chinchon/privacy.html` (`privacy.html`).
 * iOS ([Apple Developer Program](https://developer.apple.com/programs/), $99/year): in Xcode set your Team under
   Signing & Capabilities; Product → Archive → Distribute → App Store Connect. In App Store Connect create the app
-  (same bundle id), add screenshots (`iphone-*` and `ipad-13` from `tools/make_store.js`), description, age rating and App Privacy (see "Store privacy answers" below); test with
+  (same bundle id), add screenshots (`iphone-*` and `ipad-13`), the texts of `app/store/listing.md`, age rating and App Privacy (see "Store privacy answers" below); test with
   TestFlight, then submit for review.
 * Android ([Google Play Console](https://play.google.com/console), $25 once): make the signed bundle (see "Android upload key"
   above) and upload it, with Play App Signing on. In the Console: store
