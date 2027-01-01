@@ -38,7 +38,16 @@ const noRoundFeats = () => ({
   passed: null,                       // the fewest loose points of any close you could have made and did not (null: none)
   taken: [],                          // the cards you took from the discard pile (their keys)
 });
-const noFeats = () => ({ done: [], table: noTableFeats(), round: noRoundFeats() });
+// (`resets`: how often the challenges had been reset when `done` was last right; `wasReset`: did that happen during this run? See dropOldFeats)
+const noFeats = (resets = 0) => ({ done: [], resets, wasReset: false, table: noTableFeats(), round: noRoundFeats() });
+
+// The challenges have been reset `resets` times (recordChallenges in run_record.js). If that is more often than this run knows
+// of, what it did before no longer counts, nor what it has counted at this table and in this round: else the next round would
+// complete the same challenge again at once. (Your total at the table stays, so points from before can still help with Órdago's:
+// you have yet to win the table.)
+function dropOldFeats(run, resets) {
+  if (run.feats.resets < resets) run.feats = { ...noFeats(resets), wasReset: true };
+}
 
 // Player p took `card` from the discard pile (drawCard in game.js, Rummage in run.js)
 function noteTaken(p, card) {
@@ -132,6 +141,6 @@ function noteRound() {
 // Are these the feats of a run that this version can go on with? (isValidRun in run.js)
 function areValidFeats(feats) {
   const counts = Boolean(feats?.table) && Object.keys(noTableFeats()).every(key => Number.isFinite(feats.table[key]));
-  return counts && Array.isArray(feats.done) && feats.done.every(id => Object.hasOwn(CHALLENGES, id)) &&
+  return counts && Number.isInteger(feats.resets) && typeof feats.wasReset === "boolean" && Array.isArray(feats.done) && feats.done.every(id => Object.hasOwn(CHALLENGES, id)) &&
          Boolean(feats.round) && (feats.round.passed === null || Number.isFinite(feats.round.passed)) && Array.isArray(feats.round.taken);
 }

@@ -690,6 +690,7 @@ function render() {
   const rebuilt = offTable ? null : renderTable();
   renderRecord();
   renderAchievements();               // (achievements.js) their list, and what this round unlocked
+  renderReset();                      // (record.js) what of all that can be cleared
   renderToggles();
   renderOnline();
   renderReactions();

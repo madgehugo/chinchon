@@ -618,23 +618,11 @@
       <h3 id="record-title" data-i18n="stats.title">Your record</h3>
       <p id="record-uncounted" data-i18n="stats.uncounted" hidden></p>
       <div id="record-body"></div>
-      <div id="record-confirm" hidden>
-        <span data-i18n="stats.resetAsk">Clear your record on this device?</span>
-        <button id="record-yes" data-i18n="stats.resetYes">Clear</button>
-        <button id="record-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
-      </div>
-      <button id="record-reset" class="secondary" data-i18n="stats.reset" hidden>Reset record</button>
     </section>
     <!-- Your achievements on this device (renderAchievements in achievements.js) -->
     <section id="achievements" aria-labelledby="ach-title">
       <h3 id="ach-title"></h3>
       <ul id="ach-list"></ul>
-      <div id="ach-confirm" hidden>
-        <span data-i18n="ach.resetAsk">Clear your achievements on this device?</span>
-        <button id="ach-yes" data-i18n="stats.resetYes">Clear</button>
-        <button id="ach-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
-      </div>
-      <button id="ach-reset" class="secondary" data-i18n="ach.reset" hidden>Reset achievements</button>
     </section>
     <!-- The same two for "Abuela Takes No Prisoners" (renderRunRecords in ui_run.js) -->
     <div id="run-records" hidden>
@@ -646,12 +634,6 @@
           <summary><h3 id="gallery-title"></h3></summary>
           <ul id="gallery" aria-labelledby="gallery-title"></ul>
         </details>
-        <div id="run-record-confirm" hidden>
-          <span data-i18n="stats.resetAsk">Clear your record on this device?</span>
-          <button id="run-record-yes" data-i18n="stats.resetYes">Clear</button>
-          <button id="run-record-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
-        </div>
-        <button id="run-record-reset" class="secondary" data-i18n="stats.reset" hidden>Reset record</button>
       </section>
       <section id="run-challenges" aria-labelledby="challenges-title">
         <h3 id="challenges-title"></h3>
@@ -661,13 +643,25 @@
       <section id="run-achievements" aria-labelledby="run-ach-title">
         <h3 id="run-ach-title"></h3>
         <ul id="run-ach-list"></ul>
-        <div id="run-ach-confirm" hidden>
-          <span data-i18n="runAch.resetAsk">Clear the achievements of this mode? Your challenges and charms stay.</span>
-          <button id="run-ach-yes" data-i18n="stats.resetYes">Clear</button>
-          <button id="run-ach-no" class="secondary" data-i18n="stats.resetNo">Keep</button>
-        </div>
-        <button id="run-ach-reset" class="secondary" data-i18n="ach.reset" hidden>Reset achievements</button>
       </section>
+    </div>
+    <!-- One Reset for all of them: you tick what to clear (see "Reset" in record.js) -->
+    <div id="reset">
+      <p id="reset-done" role="status"></p>
+      <button id="reset-open" class="secondary" data-i18n="reset.open" hidden>Reset…</button>
+      <div id="reset-box" role="group" aria-labelledby="reset-title" hidden>
+        <h3 id="reset-title" data-i18n="reset.title">What do you want to clear on this device?</h3>
+        <label><input type="checkbox" data-reset="record"><span class="reset-name" data-i18n="reset.record">Record</span>
+          <span id="reset-record-about" class="reset-about"></span></label>
+        <label><input type="checkbox" data-reset="challenges"><span class="reset-name" data-i18n="reset.challenges">Challenges</span>
+          <span class="reset-about" data-i18n="reset.challenges.about"></span></label>
+        <label><input type="checkbox" data-reset="achievements"><span class="reset-name" data-i18n="reset.achievements">Achievements</span>
+          <span class="reset-about" data-i18n="reset.achievements.about"></span></label>
+        <div class="reset-buttons">
+          <button id="reset-yes" data-i18n="reset.yes" disabled>Clear</button>
+          <button id="reset-no" class="secondary" data-i18n="reset.no">Cancel</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>

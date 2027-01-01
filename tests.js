@@ -448,7 +448,7 @@ function runTestsChallenges() {
     const good = JSON.stringify(snapshotGame());
     const broken = change => { const copy = JSON.parse(good); change(copy.run); return !restoreGame(copy); };
     check(broken(r => { r.pool = ["nonsense"]; }) && broken(r => { r.pool = []; }) && broken(r => { r.grudges = 3; }) && broken(r => { r.rerolls = -1; }) && broken(r => { r.grudgeOpen = false; }) &&
-          broken(r => { r.feats = {}; }) && broken(r => { r.feats.done = ["nonsense"]; }) && broken(r => { delete r.feats.table.clean; }) && broken(r => { r.feats.round = null; }) &&
+          broken(r => { r.feats = {}; }) && broken(r => { r.feats.done = ["nonsense"]; }) && broken(r => { r.feats.resets = "x"; }) && broken(r => { delete r.feats.table.clean; }) && broken(r => { r.feats.round = null; }) &&
           broken(r => { r.feats.round.taken = null; }) && !broken(() => {}), "a run with a damaged pool, grudges or feats is not continued");
     const spoilt = change => { const copy = JSON.parse(good); change(copy); return !restoreGame(copy); };
     check(spoilt(s => { s.pots = ["x", 0]; }) && spoilt(s => { s.pots = [0]; }), "...nor a game with damaged pots");
@@ -465,6 +465,15 @@ function runTestsChallenges() {
     const sixteen = JSON.parse(good);
     sixteen.version = 16; delete sixteen.run.feats.table.fours; sixteen.run.feats.table.low = 2; sixteen.run.feats.done = ["siesta"];
     check(restoreGame(sixteen) && feats().table.fours === 0 && feats().table.low === 2 && feats().done.join() === "siesta", "a version 16 run goes on, and keeps what it had counted and done");
+    const seventeen = JSON.parse(good);
+    seventeen.version = 17; delete seventeen.run.feats.resets; delete seventeen.run.feats.wasReset; seventeen.run.feats.done = ["siesta"]; seventeen.run.feats.table.low = 2;
+    check(restoreGame(seventeen) && feats().resets === 0 && feats().done.join() === "siesta", "a version 17 run goes on, with what it has done");
+    dropOldFeats(run(), 0);
+    check(feats().done.join() === "siesta" && feats().table.low === 2, "...as long as the challenges have not been reset");
+    feats().round.passed = 5; dropOldFeats(run(), 1);
+    check(feats().done.length === 0 && feats().table.low === 0 && feats().round.passed === null && feats().wasReset && feats().resets === 1 && areValidFeats(feats()), "after a reset it forgets what it has done and counted");
+    feats().done.push("pot"); dropOldFeats(run(), 1);
+    check(feats().done.join() === "pot", "...once: what it does from then on counts");
     restoreGame(JSON.parse(JSON.stringify(old)));
     state.totals = [-200, 200]; endRoundStalemate();
     check(run().offer.length === 3 && !run().offer.includes("pot"), "...and is never offered the Pot");

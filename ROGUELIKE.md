@@ -556,8 +556,10 @@ under the charms on offer spends one, at once and for good.
 A challenge done pops up at the top of the screen, once the points of the round have been counted, and the results say so too. The introduction of the first rival suggests up to
 two unfinished challenges, any two, and the end of a run says what the next one adds. All twelve are in the Scores sheet, above the achievements, with their rewards.
 
-The offers stay random. Neither Reset locks a charm again. A run in progress keeps its charms and the 20 it draws from, and has no Grudge; what is done in it counts. Whoever played
-before starts with the ten charms too, keeps record, levels, gallery and achievements (also Collector, which now takes all 21), and is told once, before their first new run.
+The offers stay random. Clearing the record or the achievements locks no charm again; only resetting the challenges does, which the player ticks by itself and which says so. A run in
+progress then keeps its charms, and what it has done and counted so far no longer counts.
+
+A run from before there were challenges keeps its charms and the 20 it draws from, and has no Grudge; what is done in it counts. Whoever played before starts with the ten charms too, keeps record, levels, gallery and achievements (also Collector, which now takes all 21), and is told once, before their first new run.
 
 ## Stages
 

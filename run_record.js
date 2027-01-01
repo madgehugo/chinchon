@@ -11,8 +11,8 @@
    for the last few runs, how far it has counted them (`seen`), by the run's id. (Classic looks at
    the cards on the table instead; here a table played again would have other cards.)
 
-   The challenges you have done (challenges.js) are in a third place, which neither reset touches: what
-   they unlocked is yours for good. A challenge can only be done once, so there is nothing to count here.
+   The challenges you have done (challenges.js) are in a third place: what they unlocked is yours until you
+   reset the challenges themselves. A challenge can only be done once, so there is nothing to count here.
 
    ui_run.js shows them, in the Scores sheet.
    Loads after achievements.js and before start.js.
@@ -125,13 +125,15 @@ const CHALLENGES_VERSION = 1;
 // `done`: id -> when (a date as text). The id of a challenge is that of its reward: a charm, or "grudge".
 // `untold`: the ids of those whose pop-up has not been shown yet, because the page may be closed before it is
 // `tellEarned`: you played this mode before charms had to be earned, and have not been told yet that they do now
-const emptyChallengesDone = () => ({ version: CHALLENGES_VERSION, done: {}, untold: [], tellEarned: false });
+// `resets`: how often you have reset the challenges. Another tab, and a run in progress, remember challenges too, and would
+// put them back: they compare this number with theirs, and if it is higher here, what they remember is no longer true.
+const emptyChallengesDone = () => ({ version: CHALLENGES_VERSION, done: {}, untold: [], tellEarned: false, resets: 0 });
 
 function readChallengesDone() {
   const saved = readStore(CHALLENGES_KEY, emptyChallengesDone());
   // (copies, and empty ones if they are damaged)
   const untold = Array.isArray(saved?.untold) ? saved.untold.filter(id => Object.hasOwn(CHALLENGES, id)) : [];
-  return saved && { ...saved, done: { ...saved.done }, untold };
+  return saved && { ...saved, done: { ...saved.done }, untold, resets: Number.isInteger(saved.resets) ? saved.resets : 0 };
 }
 let challengesDone = readChallengesDone();
 if (!challengesDone) {
@@ -140,21 +142,48 @@ if (!challengesDone) {
   if (TRYING === "all") for (const id of Object.keys(CHALLENGES)) challengesDone.done[id] = new Date().toISOString();      // (ui.js)
   saveStore(CHALLENGES_KEY, challengesDone);
 }
-// Take in what another tab may have added. (Nothing is ever taken back, so what either of them knows counts.)
+// Take in what another tab may have added. Between two resets nothing is ever taken back, so what either of them knows
+// counts. After a reset in the other tab only what is stored does; and a store from before our own reset counts for nothing.
 function refreshChallengesDone() {
   const saved = readChallengesDone();
-  if (saved) challengesDone = { ...saved, done: { ...challengesDone.done, ...saved.done } };
+  if (!saved || saved.resets < challengesDone.resets) return;
+  if (saved.resets > challengesDone.resets) {
+    challengesDone = saved;
+    dropChallengeNews();
+  } else {
+    challengesDone = { ...saved, done: { ...challengesDone.done, ...saved.done } };
+  }
+}
+// After a reset: the pop-ups still to come, and the line in the results, are about challenges that are no longer done
+function dropChallengeNews() {
+  clearUnlockPops("challenge");                               // (achievements.js)
+  challengesJustDone = { round: "", ids: [] };
+}
+
+// Start again with the ten charms that everybody has. (The run in progress keeps its charms; the next recordChallenges makes it
+// forget what it did. What you have been told stays told.)
+function resetChallenges() {
+  refreshChallengesDone();
+  challengesDone = { ...emptyChallengesDone(), tellEarned: challengesDone.tellEarned, resets: challengesDone.resets + 1 };
+  dropChallengeNews();
+  saveStore(CHALLENGES_KEY, challengesDone);
 }
 
 // Two tabs that store something at the same moment do not see each other's yet, and the later one wins. But the browser
-// tells a tab when another one has stored something ("storage"): if a challenge of ours is missing there, put it back.
-// (Both then have the same, so this ends by itself.)
-window.addEventListener("storage", (e) => {
-  if (e.key !== CHALLENGES_KEY || e.newValue === null) return;
+// tells a tab when another one has stored something ("storage"): if a challenge of ours is missing there, or our reset, put
+// it back. (Both then have the same, so this ends by itself.)
+// (A tab that the browser had put to sleep may have missed that, so it looks again when it is back on the screen.)
+window.addEventListener("storage", (e) => { if (e.key === CHALLENGES_KEY && e.newValue !== null) compareWithOtherTabs(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") compareWithOtherTabs(); });
+function compareWithOtherTabs() {
+  const { resets } = challengesDone;
   refreshChallengesDone();
   const stored = readChallengesDone();
-  if (stored && Object.keys(challengesDone.done).some(id => !(id in stored.done))) saveStore(CHALLENGES_KEY, challengesDone);
-});
+  const missing = stored && (stored.resets < challengesDone.resets || Object.keys(challengesDone.done).some(id => !(id in stored.done)));
+  if (missing) saveStore(CHALLENGES_KEY, challengesDone);
+  // Reset in the other tab: the run here must forget its challenges now (render calls recordRun), before it does another
+  if (challengesDone.resets !== resets) render();
+}
 
 const isChallengeDone = id => id in challengesDone.done;
 const challengesLeft = () => Object.keys(CHALLENGES).filter(id => !isChallengeDone(id));
@@ -162,8 +191,10 @@ const challengesLeft = () => Object.keys(CHALLENGES).filter(id => !isChallengeDo
 // Keep what `run` has done of the challenges. Returns the ids of those that you had not done before.
 // `tell`: will there be a pop-up about them?
 function recordChallenges(run, tell = true) {
+  dropOldFeats(run, challengesDone.resets);                   // (challenges.js)
   if (run.feats.done.every(isChallengeDone)) return [];
   refreshChallengesDone();
+  dropOldFeats(run, challengesDone.resets);                   // (once more: only now do we know of a reset in another tab)
   const fresh = run.feats.done.filter(id => !isChallengeDone(id));
   for (const id of fresh) challengesDone.done[id] = new Date().toISOString();
   if (tell) challengesDone.untold.push(...fresh);
@@ -180,8 +211,9 @@ function noteChallengeTold(id) {
 
 // What your next run has that this one did not: a list of ids, as above
 function rewardsToCome(run) {
-  // A run from before the challenges had charms that are locked now. What it brings for the next is what was done in it.
-  const early = run.pool.some(id => !STARTING_CHARMS.includes(id) && !isChallengeDone(id));
+  // A run from before the challenges, or from before you reset them, had charms that are locked now. What it brings for the
+  // next is what was done in it.
+  const early = run.feats.wasReset || run.pool.some(id => !STARTING_CHARMS.includes(id) && !isChallengeDone(id));
   const had = early ? id => !run.feats.done.includes(id)
                     : id => id === "grudge" ? run.grudgeOpen : run.pool.includes(id);
   return Object.keys(CHALLENGES).filter(id => isChallengeDone(id) && !had(id));

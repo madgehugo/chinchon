@@ -136,7 +136,7 @@ function startRun(level = runRecord.level) {
   if (home.open) closeHome();
   tutorialOffered = false;
   runView.movedOn = false;
-  newRun(undefined, level, { pool, grudgeOpen, grudge: grudgeOpen && wanted });       // (run.js; undefined: any seed)
+  newRun(undefined, level, { pool, grudgeOpen, grudge: grudgeOpen && wanted, resets: challengesDone.resets });       // (run.js; undefined: any seed)
   showRunScreen();
 }
 
@@ -695,19 +695,19 @@ const runUnlockedLabels = () =>
 
 // At a table the sheet shows the records of its own mode. The title screen has a tab for each mode; `recordsTab` is the
 // one you chose, until the page is closed (null: none yet). Then it is the mode that you have played, `usualTab`: worked out
-// when the sheet opens and not on every render, or Reset record would switch to the other tab under your eyes.
+// when the sheet opens and not on every render, or clearing your record would switch to the other tab under your eyes.
 let recordsTab = null, usualTab = "classic";
 const recordsMode = () => home.open ? recordsTab ?? usualTab : state.run ? "run" : "classic";
 // Called when the sheet opens or closes (setScoresOpen in ui.js)
 function settleRecordsTab() {
   usualTab = runRecord.furthest > 0 && Object.keys(stats.levels).length === 0 ? "run" : "classic";
-  dropResetQuestions();
+  setResetOpen(false);                                       // (record.js)
 }
 document.getElementById("records-tabs").addEventListener("click", (e) => {
   const tab = e.target.closest("button");
   if (!tab) return;
   recordsTab = tab.dataset.mode;
-  dropResetQuestions();
+  setResetOpen(false);
   render();
   document.querySelector("#scores .panel").scrollTop = 0;
 });
@@ -724,7 +724,6 @@ function renderRunRecords() {
   document.getElementById("run-record-body").innerHTML = !played ? t("runRecord.none") :
     `<table><tr><th>${t("runRecord.won")}</th><th>${t("runRecord.tables")}</th><th>${t("runRecord.furthest")}</th>${levels ? `<th>${t("runRecord.level")}</th>` : ""}</tr>` +
     `<tr><td>${r.wins} / ${r.runs}</td><td>${r.tables}</td><td>${r.furthest} / ${TABLES.length}</td>${levels ? `<td>${r.levelWon} / ${LEVELS.length}</td>` : ""}</tr></table>`;
-  document.getElementById("run-record-reset").hidden = !played;
 
   // The gallery: everybody you can meet. Whom you have not beaten yet is a dark shape without a name.
   const everyone = [...rivalIds(), BOSS], beaten = everyone.filter(id => r.rivals[id]?.won);
@@ -741,11 +740,12 @@ function renderRunRecords() {
 
   const a = runAchievements, done = RUN_ACHIEVEMENTS.filter(x => x.id in a.unlocked).length;
   document.getElementById("run-ach-title").textContent = t("ach.title", { n: done, total: RUN_ACHIEVEMENTS.length });
-  document.getElementById("run-ach-reset").hidden = done === 0 && a.tables === 0;
   document.getElementById("run-ach-list").replaceChildren(...RUN_ACHIEVEMENTS.map(x =>
     achievementItem(x, a.unlocked[x.id], x.count ? x.count(a) : 0, "runAch")));
 }
 
-// The two Reset buttons (wireReset: record.js)
-wireReset("run-record", () => resetRunRecord());           // (run_record.js, which loads after this file)
-wireReset("run-ach", () => resetRunAchievements());
+// What Reset can clear of this mode (RESETS: record.js). (The functions are in run_record.js, which loads after this file:
+// `() => resetRunRecord()` looks the name up when it is called, not now.)
+RESETS.run.record = { any: () => runRecord.furthest > 0, clear: () => resetRunRecord() };
+RESETS.run.challenges = { any: () => Object.keys(challengesDone.done).length > 0, clear: () => resetChallenges() };
+RESETS.run.achievements = { any: () => Object.keys(runAchievements.unlocked).length > 0 || runAchievements.tables > 0, clear: () => resetRunAchievements() };

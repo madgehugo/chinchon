@@ -1,10 +1,10 @@
 /* =========================================================
    record.js: "Your record", and what it shares with the other two records
    ---------------------------------------------------------
-   Three things are counted on this device, each apart from the others and with its own reset:
+   Three things are counted on this device, each apart from the others; Reset (below) can clear each by itself:
      - your record: rounds and games against the CPUs (this file);
      - the achievements (achievements.js);
-     - the record and the achievements of the runs (run_record.js).
+     - the record, the achievements and the challenges of the runs (run_record.js).
    All of them are kept in localStorage, belong to the screen and not to the game, and are never sent
    anywhere. Each must count a thing once only, also when the page is reloaded or the game is open in
    two tabs. The first section has the tools for that, so that there is one way of doing it.
@@ -38,18 +38,67 @@ const emptySeen = () => ({ rounds: [], games: [] });
 // The same from the time when only the last one of each was remembered (either may be missing)
 const seenOnce = (round, game) => ({ rounds: round ? [round] : [], games: game ? [game] : [] });
 
-// A Reset button asks first, with a bar in the Scores sheet (no browser pop-ups; see #deck-confirm).
-// `name` is the start of the ids of the button, the bar and its two answers.
-const resetBars = [];                                   // the bars of all of them
-function wireReset(name, reset) {
-  const bar = document.getElementById(`${name}-confirm`);
-  resetBars.push(bar);
-  document.getElementById(`${name}-reset`).addEventListener("click", () => { bar.hidden = false; });
-  document.getElementById(`${name}-no`).addEventListener("click", () => { bar.hidden = true; });
-  document.getElementById(`${name}-yes`).addEventListener("click", () => { bar.hidden = true; reset(); render(); });
+/* ---------------------------------------------------------
+   Reset
+   ---------------------------------------------------------
+   One button at the end of the Scores sheet, for the records of the mode that the sheet shows. It opens a list in which
+   you tick what to clear (no browser pop-ups; see #deck-confirm). Each record says here what there is to clear of it:
+     RESETS[mode][what] = { any: is there anything to clear?   clear: clear it }
+   where `what` is the data-reset of its line in index.html. To add one: an entry, a line there, and its texts in i18n.js.
+   --------------------------------------------------------- */
+const RESETS = { classic: {}, run: {} };
+const resetTicks = [...document.querySelectorAll("#reset-box input")];       // ([...list] makes a real array of it, which has .filter)
+let resetMode = null;                                    // the mode that the list was opened for (null: it is closed)
+let resetDone = [];                                     // what was just cleared, for the line that says so
+const canReset = tick => Boolean(RESETS[recordsMode()][tick.dataset.reset]?.any());      // (recordsMode: ui_run.js)
+const ticked = () => resetTicks.filter(tick => tick.checked && canReset(tick));
+
+// Called by render()
+function renderReset() {
+  if (!state.showScores) return;
+  const mode = recordsMode();
+  // The sheet can change to the other mode by itself, when the game of an online room starts under it. What you ticked was about the first one
+  if (resetMode !== null && resetMode !== mode) setResetOpen(false);
+  const open = resetMode !== null;
+  for (const tick of resetTicks) tick.closest("label").hidden = !canReset(tick);        // (closest: the element around it)
+  document.getElementById("reset-record-about").textContent = t(`reset.record.${mode}`);
+  document.getElementById("reset-open").hidden = open || !resetTicks.some(canReset);
+  document.getElementById("reset-yes").disabled = ticked().length === 0;
+  const line = document.getElementById("reset-done");
+  const text = resetDone.length ? t("reset.done", { what: resetDone.map(what => t(`reset.${what}`)).join(", ") }) : "";
+  if (line.textContent !== text) line.textContent = text;        // (only if it is new: a screen reader reads out every change)
 }
-// An unanswered "Clear your record?" goes away when the sheet closes or shows another tab
-function dropResetQuestions() { for (const bar of resetBars) bar.hidden = true; }
+
+// Open or close the list, always with nothing ticked. It also closes with the sheet, and when you go to its other tab.
+function setResetOpen(open) {
+  resetMode = open ? recordsMode() : null;
+  document.getElementById("reset-box").hidden = !open;
+  for (const tick of resetTicks) tick.checked = false;
+  resetDone = [];
+}
+
+document.getElementById("reset-open").addEventListener("click", () => {
+  setResetOpen(true);
+  render();
+  document.getElementById("reset-box").scrollIntoView();                           // (on a low screen it may be taller than the sheet: then from its top)
+  resetTicks.find(canReset)?.focus({ preventScroll: true });                       // the button you were on is gone: the keyboard goes on here
+});
+document.getElementById("reset-no").addEventListener("click", () => {
+  setResetOpen(false);
+  render();
+  document.getElementById("reset-open").focus({ preventScroll: true });
+});
+document.getElementById("reset-box").addEventListener("change", renderReset);
+document.getElementById("reset-yes").addEventListener("click", () => {
+  const chosen = ticked().map(tick => tick.dataset.reset), resets = RESETS[resetMode];
+  setResetOpen(false);
+  for (const what of chosen) resets[what].clear();
+  resetDone = chosen;
+  render();
+  // The button you were on is gone, so the keyboard goes on at Reset, or at Close if there is nothing left to clear
+  const next = document.getElementById("reset-open");
+  (next.hidden ? document.getElementById("scores-close") : next).focus({ preventScroll: true });
+});
 
 /* ---------------------------------------------------------
    YOUR RECORD: your results over many games, by CPU level, kept on this device
@@ -156,7 +205,6 @@ function recordStats() {
 function renderRecord() {
   document.getElementById("record-uncounted").hidden = !(state.uncounted && undoOffered() && !home.open);
   const levels = Object.keys(CPU_MODES).filter(level => stats.levels[level]);   // in the Settings order
-  document.getElementById("record-reset").hidden = levels.length === 0 && stats.undos === 0;
   const box = document.getElementById("record-body");
   const undos = stats.undos ? `<p id="record-undos">${t("stats.undos", { n: stats.undos })}</p>` : "";
   if (levels.length === 0) { box.innerHTML = t("stats.none") + undos; return; }
@@ -176,9 +224,12 @@ function renderRecord() {
     `<p>${t("stats.closes", { n: all.closes, perfect: all.perfect, chinchons: all.chinchons })}</p>${undos}`;
 }
 
-wireReset("record", () => {
-  // Keep the fingerprints, so the round on the table now is not counted again
-  refreshStats();
-  stats = { ...emptyStats(), seen: stats.seen };
-  saveStats();
-});
+RESETS.classic.record = {
+  any: () => Object.keys(stats.levels).length > 0 || stats.undos > 0,
+  clear() {
+    // Keep the fingerprints, so the round on the table now is not counted again
+    refreshStats();
+    stats = { ...emptyStats(), seen: stats.seen };
+    saveStats();
+  },
+};

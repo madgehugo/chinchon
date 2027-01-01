@@ -253,10 +253,11 @@ function drawRivals(seed, level = 0) {
 
 // A run at its beginning, as it goes into state.run. `pool`: the ids of the charms it may offer; `grudge`: is it
 // played with grudges? `grudgeOpen`: may that still be changed before the first table?
+// `resets`: how often have the challenges been reset so far?
 // (`{ pool = ..., grudge = ... } = {}` are named arguments with defaults, as in Python.)
-const makeRun = (id, seed, level, { pool = charmIds(), grudge = false, grudgeOpen = grudge } = {}) => ({
+const makeRun = (id, seed, level, { pool = charmIds(), grudge = false, grudgeOpen = grudge, resets = 0 } = {}) => ({
   id, seed, level, ...drawRivals(seed, level), table: 1, phase: "rival", charms: [], confiscated: null, offer: null, helped: false,
-  pool: [...pool], grudgeOpen, grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats(), theft: null });
+  pool: [...pool], grudgeOpen, grudges: grudge ? 0 : null, rerolls: 0, feats: noFeats(resets), theft: null });
 
 // Start a new run, at the first table. Whatever was in `state` is replaced, so save it first.
 // `seed` is only given by the tools and tests, to get the same rivals and offers again.
@@ -340,6 +341,7 @@ const FIRST_CHARMS = charmIds().filter(id => id !== "pot");
 // never learned one. Before version 15 every run could offer all the charms there were, nobody held a grudge, and
 // nothing counted towards a challenge. A run saved then goes on like that, but from now on its challenges count.
 // Before version 16 no rival was a thief. Before version 17 your closes with a group of four were not counted.
+// Before version 18 the challenges could not be reset.
 // (upgradeSave in game.js; null when there is no run)
 // (`total`: yours at the table in the save. The highest so far cannot be told any more, but it was at least this.)
 const upgradeRun = (run, total) => run && { ...run,
@@ -347,7 +349,7 @@ const upgradeRun = (run, total) => run && { ...run,
   strong: run.strong ?? [], learned: run.learned ?? ["cura", "alcaldesa"], mastered: run.mastered ?? [],
   level: run.level ?? 0, second: run.second ?? null, confiscated: run.confiscated ?? null,
   pool: run.pool ?? FIRST_CHARMS, grudgeOpen: run.grudgeOpen ?? false, grudges: run.grudges ?? null, rerolls: run.rerolls ?? 0, theft: run.theft ?? null,
-  feats: run.feats ? { ...run.feats, table: { ...run.feats.table, fours: run.feats.table?.fours ?? 0 } } : { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
+  feats: run.feats ? { ...run.feats, resets: run.feats.resets ?? 0, wasReset: run.feats.wasReset ?? false, table: { ...run.feats.table, fours: run.feats.table?.fours ?? 0 } } : { ...noFeats(), table: { ...noTableFeats(), highest: Math.max(0, total) } } };
 
 // Is `run`, from a saved game, one that this version of the game can go on with?
 function isValidRun(run) {

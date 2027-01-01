@@ -1,8 +1,8 @@
 // Browser test: the challenges of "Abuela Takes No Prisoners" and what they unlock (needs Playwright; see
 // README). When a challenge counts is tested in tests.js; here it is about what is kept, when it helps, and what
-// you are told: new and returning players, runs in progress, both Resets, two tabs, and ?unlocks=.
+// you are told: new and returning players, runs in progress, Reset, two tabs, and ?unlocks=.
 const { chromium } = require('playwright');
-const { OUT, makeChecker, GAME_URL } = require('./helpers');
+const { OUT, makeChecker, GAME_URL, resetRecords } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -111,16 +111,14 @@ const { OUT, makeChecker, GAME_URL } = require('./helpers');
   await page.click('#res-run');
   check(await page.isHidden('#run-rewards'), '...and the end of that run adds nothing');
 
-  // ---- Neither Reset locks anything ----
+  // ---- Clearing the record or the achievements locks nothing ----
   const before = JSON.stringify(await kept(page));
   await page.evaluate(() => { openHome(); setScoresOpen(true); });
   await page.click('#records-tabs [data-mode="run"]');
-  await page.click('#run-record-reset'); await page.click('#run-record-yes');
-  await page.evaluate(() => { document.getElementById('run-ach-reset').hidden = false; });
-  await page.click('#run-ach-reset');
-  check(await says(page, '#run-ach-confirm', 'charms stay'), 'the question says that your charms stay');
-  await page.click('#run-ach-yes');
-  check(JSON.stringify(await kept(page)) === before, 'neither Reset takes a challenge back');
+  await page.evaluate(() => { runAchievements.tables = 1; saveStore(RUN_ACH_KEY, runAchievements); render(); });
+  await resetRecords(page, 'record', 'achievements');
+  check(await page.evaluate(() => runRecord.furthest === 0 && runAchievements.tables === 0) && await page.textContent('#reset-done') === 'Cleared: Record, Achievements', 'two records cleared at once');
+  check(JSON.stringify(await kept(page)) === before, '...and no challenge is taken back');
   await page.reload();
   check(JSON.stringify(await kept(page)) === before, '...nor does a reload after it, and nobody is taken for a returning player');
 
@@ -158,6 +156,89 @@ const { OUT, makeChecker, GAME_URL } = require('./helpers');
   await page.evaluate(() => { state.run.feats.done.push('tipJar'); keep(RUN_STORAGE_KEY, JSON.stringify({ ...snapshotGame(), savedAt: Date.now() })); state.run = null; openHome(); });
   await newRunFromTitle(page);
   check((await run(page)).pool.includes('tipJar') && 'tipJar' in (await kept(page)).done, 'a run given up for a new one: its challenge counts at once');
+
+  // ---- Resetting the challenges: nothing brings them back, neither the run on the table, nor the other tab, nor a saved run ----
+  const doneNow = async () => Object.keys((await kept(page)).done).sort().join();
+  const settle = () => page.waitForTimeout(300);               // (for the other tab to hear of it, and to answer)
+  await page.click('#run-go');
+  await page.evaluate(() => { clearTimeout(state.timer); });
+  await endRound(page, ['roundTrip']);
+  await page.evaluate(() => { state.run.feats.table.low = 2; state.showResults = false; setScoresOpen(true); });      // (the results are closed first, or they cover the sheet)
+  const inRun = await run(page), shownBefore = await page.textContent('#results-challenges');
+  check(shownBefore.includes('End to End') && Object.keys(await other.evaluate(() => state.run.feats.done)).length > 0, 'a challenge in the results, and a run in the other tab that has done some');
+  await page.click('#reset-open');
+  check(await says(page, '#reset-box', 'locked until you earn them again'), 'the list says what resetting the challenges means');
+  await page.locator('#reset-box').screenshot({ path: `${OUT}/challenges-reset.png` });
+  await page.click('#reset-no');
+  await resetRecords(page, 'challenges');
+  await settle();
+  check(await doneNow() === '' && (await kept(page)).resets === 1, 'the challenges are reset, and the run on the table does not bring them back');
+  check(await page.locator('#challenge-list li.locked').count() === 12 && await page.evaluate(() => document.getElementById('results-challenges').hidden) && await page.textContent('#unlock-pop') === '', '...nor does the page still speak of them');
+  const after = await run(page);
+  check(after.pool.join() === inRun.pool.join() && after.charms.join() === inRun.charms.join() && after.grudgeOpen === inRun.grudgeOpen && after.feats.table.low === 0, 'the run keeps its charms, and counts afresh');
+  check(await other.evaluate(() => Object.keys(challengesDone.done).length === 0 && state.run.feats.done.length === 0), 'the other tab knows of it');
+  await other.evaluate(() => { render(); saveGame(); });
+  await settle();
+  check(await doneNow() === '', '...and does not bring them back either');
+  await page.evaluate(() => { setScoresOpen(false); act('next'); clearTimeout(state.timer); });
+  await endRound(page);
+  check(await doneNow() === '', 'a round with nothing done in it unlocks nothing');
+  await page.evaluate(() => { act('next'); clearTimeout(state.timer); });
+  await endRound(page, ['roundTrip']);
+  check(await doneNow() === 'roundTrip' && await says(page, '#unlock-pop', 'End to End'), 'a challenge can be done again, in the same run');
+  check(await page.evaluate(() => rewardsToCome(state.run).join()) === 'roundTrip', '...and its end will say that the next run has the charm, although this one had it too');
+  // A run saved before the reset, from the title screen, also when it is given up for a new one
+  const stale = await page.evaluate(() => JSON.stringify({ ...snapshotGame(), savedAt: Date.now() }));
+  for (const how of ['goes on', 'is given up']) {
+    await page.evaluate(stale => { openHome(); keep(RUN_STORAGE_KEY, stale); recordsTab = 'run'; setScoresOpen(true); }, stale);
+    if (await doneNow() === '') await page.evaluate(() => { challengesDone.done.pot = 'x'; saveStore(CHALLENGES_KEY, challengesDone); render(); });
+    await resetRecords(page, 'challenges');
+    await page.evaluate(() => setScoresOpen(false));
+    if (how === 'goes on') { await page.reload(); await page.click('#home-continue-run'); } else await newRunFromTitle(page);
+    await settle();
+    check(await doneNow() === '', `a run saved before a reset ${how}: nothing comes back`);
+  }
+  check(sorted((await run(page)).pool) === STARTERS && (await run(page)).grudges === null, 'the next run has the ten charms again, and no Grudge');
+  // A tab that was asleep during the reset hears of it only when it looks (no "storage" event)
+  await other.evaluate(() => { challengesDone.resets = 0; challengesDone.done = { pot: 'x' }; state.run.feats = { ...state.run.feats, done: ['pot', 'siesta'], resets: 0 }; render(); });
+  await settle();
+  check(await doneNow() === '' && await other.evaluate(() => state.run.feats.done.length === 0), 'a tab that knew nothing of the reset finds out before it stores anything');
+  // ...also when it is the one where the challenge is done again: it looks when it is back on the screen
+  await other.evaluate(() => { challengesDone.resets = 0; challengesDone.done = { pot: 'x' }; document.dispatchEvent(new Event('visibilitychange')); });
+  check(await other.evaluate(() => challengesDone.resets > 0 && !isChallengeDone('pot')), '...or as soon as it is back on the screen');
+  // Both tabs store at the same moment: the reset wins, whichever comes last
+  await page.evaluate(() => { challengesDone.done.pot = 'x'; saveStore(CHALLENGES_KEY, challengesDone); });
+  await settle();
+  const then = Date.now() + 300;
+  await Promise.all([page.evaluate(at => { while (Date.now() < at); resetChallenges(); }, then),
+                     other.evaluate(at => { while (Date.now() < at); noteEarnedTold(); }, then)]);
+  await settle();
+  check(await doneNow() === '' && await other.evaluate(() => Object.keys(challengesDone.done).length === 0), 'a reset while the other tab stores something: the reset holds');
+
+  // The list opens with its question in view, also on a low screen, and the keyboard stays in the sheet after Clear
+  for (const [width, height] of [[390, 844], [320, 568], [667, 375], [844, 390]]) for (const lang of ['en', 'es']) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(lang => {
+      setLanguage(lang); openHome(); recordsTab = 'run'; runRecord.furthest = 1; runAchievements.tables = 1; challengesDone.done.pot = new Date().toISOString(); setScoresOpen(true);
+    }, lang);
+    await page.click('#reset-open');
+    check(await page.evaluate(() => document.getElementById('reset-title').getBoundingClientRect().top >= document.getElementById('scores-top').getBoundingClientRect().bottom), `Reset shows its question at ${width}x${height} (${lang})`);
+    await page.click('#reset-no');
+    await resetRecords(page, 'record');
+    check(await page.evaluate(() => document.activeElement.id) === 'reset-open', '...and the keyboard goes on at Reset');
+    await resetRecords(page, 'challenges', 'achievements');
+    check(await page.isHidden('#reset-open') && await page.evaluate(() => document.activeElement.id) === 'scores-close', '...or at Close, with nothing left to clear');
+    await page.evaluate(() => setScoresOpen(false));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The sheet changes to the other mode with the list open (as when the game of an online room starts): the ticks were not about that one
+  await page.evaluate(() => { setLanguage('en'); stats.levels.hard = { ...emptyLevelStats(), games: 3 }; saveStats(); runRecord.furthest = 1; recordsTab = 'run'; setScoresOpen(true); });
+  await page.click('#reset-open'); await page.check('#reset-box [data-reset="record"]');
+  await page.evaluate(() => { newGame(1); clearTimeout(state.timer); home.open = false; state.showScores = true; render(); });
+  check(await page.isVisible('#record') && await page.isHidden('#reset-box') && await page.isVisible('#reset-open'), 'the list closes when the sheet changes to the other mode');
+  await page.evaluate(() => document.getElementById('reset-yes').click());
+  check(await page.evaluate(() => stats.levels.hard.games === 3 && runRecord.furthest === 1), '...and clears neither record');
+  await page.evaluate(() => { setScoresOpen(false); startRun(0); });
 
   // ---- All of them done: no more to try, and all 21 charms ----
   await page.evaluate(() => { for (const id of Object.keys(CHALLENGES)) challengesDone.done[id] = new Date().toISOString(); saveStore(CHALLENGES_KEY, challengesDone); startRun(0); });

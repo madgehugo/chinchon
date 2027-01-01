@@ -1043,7 +1043,7 @@ function playAhead(ms) {
    plain object and back; they never touch the page or the storage, so the Node
    tools can test them (and a future server could use them as they are).
    --------------------------------------------------------- */
-const SAVE_VERSION = 17;   // bump when the shape of `state` changes: older saves are then ignored,
+const SAVE_VERSION = 18;   // bump when the shape of `state` changes: older saves are then ignored,
                           // unless upgradeSave knows how to bring them up to date
                           // (2: laying off, state.layoffMode and state.layoff;
                           //  3: several human seats, state.seats, state.names and state.reentryPending;
@@ -1060,7 +1060,8 @@ const SAVE_VERSION = 17;   // bump when the shape of `state` changes: older save
                           //  14: the steps in state.roundDetail, for the results of a round in a run;
                           //  15: state.pots, and state.run.pool, grudges, rerolls and feats, for the Pot, Grudge and the challenges;
                           //  16: state.guarded and state.run.theft, for a rival who guards discards and one who steals;
-                          //  17: state.run.feats.table.fours, for the challenge of Hands Off)
+                          //  17: state.run.feats.table.fours, for the challenge of Hands Off;
+                          //  18: state.run.feats.resets and wasReset, for resetting the challenges)
 // Fields of `state` that describe this moment on screen rather than the game, so are not saved
 const UNSAVED_FIELDS = ["timer", "closing", "showSettings", "showHelp", "showScores", "showOnline"];
 
@@ -1081,7 +1082,7 @@ function snapshotGame() {
 
 const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to date
 
-// Bring a save from version 5 to 16 up to date (returns a new object; anything else comes back as it is).
+// Bring a save from version 5 to 17 up to date (returns a new object; anything else comes back as it is).
 // Version 5 had no `rules` because everybody played by DEFAULT_RULES, so those games can carry on
 // with them. The same line fills in a rule that was added after the game was saved, and so does
 // the one for the rules per seat.
@@ -1098,7 +1099,7 @@ const OLDEST_SAVE = 5;    // the oldest version that upgradeSave can bring up to
 // Before version 14 the results of a round did not say step by step how the points came about. The points
 // themselves are there, and the results show only those (d.steps is missing: ui_score.js).
 // Before version 15 nobody had a pot (and see upgradeRun).
-// Before version 16 nobody guarded a discard. (For version 17 see upgradeRun.)
+// Before version 16 nobody guarded a discard. (For versions 17 and 18 see upgradeRun.)
 // (`a ?? b` is b when a is missing or null.)
 function upgradeSave(saved) {
   if (!saved || !(saved.version >= OLDEST_SAVE && saved.version <= SAVE_VERSION)) return saved;

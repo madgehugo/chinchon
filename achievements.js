@@ -9,7 +9,7 @@
    Differences from the record:
      - online games count too (and some achievements are only for them), but only rounds and
        games you finished yourself, not ones a CPU finished for you while you were away;
-     - it has its own counters, so Reset record does not touch it (it has its own reset).
+     - it has its own counters, so clearing your record does not touch it.
        The first time, the counters start from the record you already have;
      - the number of undos goes up in every game, even one that does not count (recordUndo).
      - runs do not count: they have achievements of their own (run_record.js).
@@ -270,7 +270,6 @@ function renderAchievements() {
   if (!state.showScores) return;
   const done = ACHIEVEMENTS.filter(a => a.id in achievements.unlocked).length;
   document.getElementById("ach-title").textContent = t("ach.title", { n: done, total: ACHIEVEMENTS.length });
-  document.getElementById("ach-reset").hidden = done === 0;
   document.getElementById("ach-list").replaceChildren(...ACHIEVEMENTS.map(a =>
     achievementItem(a, achievements.unlocked[a.id], achievements.counts[a.count])));
 }
@@ -300,12 +299,15 @@ function achievementItem(a, when, count, group = "ach") {
 const achDate = when => new Date(when).toLocaleDateString(currentLang === "en" ? "en-GB" : currentLang,
                                                           { day: "numeric", month: "short", year: "numeric" });
 
-wireReset("ach", () => {                                       // (record.js)
-  // Keep the fingerprints, so the round on the table now is not counted again
-  refreshAchievements();
-  achievements = { ...emptyAchievements(), seen: achievements.seen };
-  justUnlocked = { mark: null, ids: [] };
-  unlockedEarly = [];
-  clearUnlockPops("ach");
-  saveAchievements();
-});
+RESETS.classic.achievements = {                                // (record.js)
+  any: () => Object.keys(achievements.unlocked).length > 0,
+  clear() {
+    // Keep the fingerprints, so the round on the table now is not counted again
+    refreshAchievements();
+    achievements = { ...emptyAchievements(), seen: achievements.seen };
+    justUnlocked = { mark: null, ids: [] };
+    unlockedEarly = [];
+    clearUnlockPops("ach");
+    saveAchievements();
+  },
+};

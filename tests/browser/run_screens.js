@@ -2,7 +2,7 @@
 // A whole run by pressing what a player presses, with reloads on the way, then a lost one, and the way
 // between the two modes on the title screen. (What a run counts for is tested in run.js.)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
+const { GAME_URL, OUT, makeChecker, noCpuClose, resetRecords } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -276,16 +276,16 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
   // (nobody has chosen a tab yet: it is Classic for whoever has played both, and a reset does not change that)
   const classicBefore = await page.evaluate(() => JSON.stringify(stats));
   await page.evaluate(() => { setScoresOpen(false); stats.levels.hard ??= emptyLevelStats(); setScoresOpen(true); });
-  await page.click('#record-reset'); await page.click('#record-yes');
+  await resetRecords(page, 'record');
   check(await page.evaluate(() => recordsTab === null && Object.keys(stats.levels).length === 0) && await seen('record') && !(await seen('run-records')), 'Reset record stays on its tab');
   await page.evaluate(() => { setScoresOpen(false); setScoresOpen(true); });
   check(await seen('run-record'), '...and the next time the sheet opens on the only mode with a record');
-  await page.click('#run-record-reset');
+  await page.click('#reset-open');
   await page.click('#records-tabs [data-mode="classic"]'); await page.click('#records-tabs [data-mode="run"]');
-  check(!(await seen('run-record-confirm')), 'a question that you did not answer goes away with its tab');
-  await page.click('#run-ach-reset');
+  check(!(await seen('reset-box')), 'a question that you did not answer goes away with its tab');
+  await page.click('#reset-open');
   await page.evaluate(() => { setScoresOpen(false); setScoresOpen(true); });
-  check(!(await seen('run-ach-confirm')), '...and with the sheet');
+  check(!(await seen('reset-box')), '...and with the sheet');
   await page.evaluate(text => { stats = JSON.parse(text); saveStats(); }, classicBefore);
   await page.click('#records-tabs [data-mode="classic"]');
   check(await seen('record') && await seen('achievements') && !(await seen('run-records')), 'the title screen has a tab for each mode: the records of Classic');
@@ -302,8 +302,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose } = require('./helpers');
         sheet.includes('6 / 6') && sheet.includes('Part of the Family'), 'the records of the runs');
   check((await text('gallery-title')) === 'Rivals beaten: 6 of 18' && await page.locator('#gallery li').count() === 18 &&
         await page.locator('#gallery .unknown').count() === 12 && !sheet.includes('El Taxista'), 'the gallery: six faces, and twelve shapes without a name');
-  await page.click('#run-record-reset');
-  await page.click('#run-record-yes');
+  await resetRecords(page, 'record');
   check(!(await text('run-record')).includes('6 / 6') && await page.evaluate(() => 'family' in runAchievements.unlocked), 'its record can be reset by itself');
   check(await page.locator('#gallery .unknown').count() === 18, '...and the gallery with it');
   await page.keyboard.press('Escape');

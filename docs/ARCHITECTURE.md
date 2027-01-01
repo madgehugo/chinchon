@@ -27,7 +27,7 @@
 | `sound.js` | Sound effects made in code with the Web Audio API (no audio files); only the screen files call it. |
 | `tutorial.js` | The tutorial: the fixed deal, the scripted CPU (`STRATEGIES.tutorial`), the coach's steps, which moves are allowed, and the first-visit offer. Screen only, like `ui.js`. |
 | `ui.js` | Drawing the table (`render()`), clicks, touch and mouse dragging, the panels, toasts, saving settings and the game. |
-| `record.js` | Your record (the results of your Classic games, by CPU level), and what the three records share: reading and saving a store, remembering what was counted already, the Reset buttons that ask first. |
+| `record.js` | Your record (the results of your Classic games, by CPU level), and what the three records share: reading and saving a store, remembering what was counted already, and Reset, which asks what to clear (`RESETS`). |
 | `effects.js` | Card animations, the moment before the results open, sounds at the right moments, score pop-ups and the Chinchón fireworks (`animateChanges`, called at the end of `render()`). |
 | `ui_score.js` | The points of a round in a run, counted step by step in the results panel. It only shows the steps that `scoreSteps` (`rules.js`) worked out. |
 | `ui_online.js` | The online screens: the online sheet (create or join a room, the room's rules, the people in it), the turn countdown, the pause bar, reactions, the tab title. |
@@ -80,7 +80,9 @@ the game also works from `file://`, where browsers block modules.
   people and CPUs alike, and fills it; `scoreSteps` counts it. `potIfPlayedOn(p)` says what would be in it, for `playOn` as well as for the screen.
 * **Challenges** (`challenges.js`). The id of a challenge is that of its reward. `noteTaken`, `notePassedUp` and `noteRound` are called by the engine and
   only do something in a run. A challenge done is in `state.run.feats.done`; what it unlocks is a matter for the next run. `recordRun()` copies it to a store of its own at once
-  (`challengesDone` in `run_record.js`, `chinchon-challenges` in localStorage), which neither Reset touches, and `startRun()` (`ui_run.js`) gives the next run its `pool` from there.
+  (`challengesDone` in `run_record.js`, `chinchon-challenges` in localStorage), and `startRun()` (`ui_run.js`) gives the next run its `pool` from there.
+  Only resetting the challenges themselves empties that store (`resetChallenges()`). It counts the resets in `resets`, and every run notes that number in `feats.resets` (and in `feats.wasReset` that it happened during the run): a run, or another tab, that knows of
+  fewer resets forgets what it had done (`dropOldFeats`, `refreshChallengesDone`) instead of putting it back.
   To try the mode with nothing or everything unlocked, open the game on your own computer with `?unlocks=none` or `?unlocks=all`. It then keeps everything apart, in `sessionStorage`
   (`TRYING` in `ui.js`), so your own games and records stay as they are; closing the tab ends it. It does nothing on the public page or in the store apps.
 * **The rivals of a run.** `TABLES` in `run.js` says how well whoever sits at a table plays, and `RIVALS` what is special about each person's rules. `RIVAL_GROUPS` sorts them by how hard they are to beat, and

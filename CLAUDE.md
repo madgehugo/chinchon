@@ -73,7 +73,8 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   Classic and the server refuse them. `playCharm` counts them in `state.charmsUsed`. They need simple play for the bot in `runbench.js` (`beforeDraw`).
 * **What a run may offer** is `state.run.pool`, fixed when it begins: ask `charmsLeft(run)`, not `charmIds()`. Ten charms are there from the start (`STARTING_CHARMS`),
   the others and Grudge are rewards of `CHALLENGES` (`challenges.js`: data, one entry per reward; the facts they need go into `state.run.feats`). A new charm needs a challenge.
-  What you have unlocked is in `challengesDone` (`run_record.js`), a store that no Reset touches and whose version must never be bumped (that would lock everybody's charms): `recordRun` copies `feats.done` there at once, and only `startRun` reads it, for the next run.
+  What you have unlocked is in `challengesDone` (`run_record.js`), a store that only resetting the challenges empties, and whose version must never be bumped (that would lock everybody's charms): `recordRun` copies `feats.done` there at once, and only `startRun` reads it, for the next run.
+  A reset raises `challengesDone.resets`; runs (`feats.resets`) and other tabs that know of fewer forget what they remember. Whatever else remembers finished challenges must compare it too, or they come back.
   `state.run.grudges` is null in a run without Grudge, and then nothing about it may show. Spending one is saved at once (`#grudge-spend` in `ui_run.js`).
   A score of a close on the page must include the pot: take it from `closeOptions`.
 * **`?unlocks=none|all`** (`TRYING` in `ui.js`) starts with nothing or everything unlocked, on this computer only. It must never touch the real records: store things with `keep`, `kept` and `forget`,
@@ -119,7 +120,8 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
 * At least 15 rivals, other ones in every run, from gentle to tough, the tough ones with stronger rules at tables 4 and 5; La Abuela always last, with the special rules of two rivals you beat in that run (the stronger version, if they played by it). Skill and mistakes
   belong to the table. The choice of a charm shows the next rival and their rule. La Abuela shows that she is proud only once the run is won.
 * The next version (the Pot, Grudge, challenges that unlock charms) is designed in `ROGUELIKE.md`, "The next version", and built in stages. Do not change its numbers without asking.
-* Everybody starts with ten charms, and each of the other eleven and Grudge is the reward for a challenge that has to do with it. There is no way to unlock everything at once, and no Reset takes anything back.
+* Everybody starts with ten charms, and each of the other eleven and Grudge is the reward for a challenge that has to do with it. There is no way to unlock everything at once.
+* One Reset per mode, at the end of the Scores sheet: the player ticks what to clear (`RESETS` in `record.js`), with nothing ticked at first. Only Challenges takes charms and Grudge back, and says so. Levels always stay open.
 * The Pot stays at 3 points a turn, up to 12, although waiting is seldom right for the bot (13% of the positions; the first aim was 35 to 65%): it goes with
   other charms, using it is the player's choice, and the risk should stay small.
 * An achievement pops up at the top of the screen for 4 seconds, in every mode; the line in the results stays.

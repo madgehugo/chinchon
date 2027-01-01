@@ -86,13 +86,15 @@
   you closed (with -10, with a Chinchón), over every game against the CPUs on this device. A game in which the level
   was changed counts for the easiest one it was played at (`recordLevel` in `record.js`). Online games and the
   tutorial do not count, and a Chinchón of yours, which scores no points, is left out of the average and best. It is kept in `localStorage` apart from `state` (see `record.js`), and each
-  round is counted once, even after a reload; Reset record clears it. Under the table it says how many times you have used Undo, in any game (also
+  round is counted once, even after a reload. Under the table it says how many times you have used Undo, in any game (also
   the ones that do not count).
 * **Achievements** (under the record in the Scores sheet, `achievements.js`): 18 goals, such as a first win, a Chinchón,
   beating Hard CPUs with Hints off, using Undo 50 times, or beating three friends online. A pop-up at the top of the screen (`renderUnlockPop`) and the round results say when one is unlocked. Online games
   count, unless a CPU was playing your seat when the round ended (`state.roundResult.seats`); the last five need a friend
-  at the table. The level ones need the whole game at that level (`state.levelsUsed`). They are kept in `localStorage`, never sent, and have their own reset.
+  at the table. The level ones need the whole game at that level (`state.levelsUsed`). They are kept in `localStorage` and never sent.
   The first time, the counters start from Your record.
+* **Reset** (at the end of the Scores sheet, `record.js`): one button for the mode that the sheet shows. It opens a list in which you tick what to clear: the record, the achievements and,
+  for Abuela Takes No Prisoners, the challenges, which locks the charms they added and Grudge again. Nothing is ticked at first, and the list says what each one means. Levels stay open.
 * A game in progress is saved whenever you leave it (the title screen, another app, closing the tab), and Continue goes on
   where it was, even mid-way through a CPU's turn. An app that is still in memory simply stays at the table.
 * Installable on a phone, with offline play (see [APPS.md](APPS.md)).

@@ -1321,7 +1321,6 @@ body.off-table :is(#record, #run-record) { margin-top: 0; border-top: 0; }     /
 :is(#record, #run-record) p { margin: 8px 0 0; color: var(--text-dim); }
 :is(#record-body, #run-record-body) { color: var(--text-dim); }
 :is(#record-body, #run-record-body) table { color: var(--text); }
-:is(#record-reset, #run-record-reset) { margin-top: 12px; }
 /* The gallery of the rivals of a run: a dark shape for whom you have not beaten yet */
 #gallery-box { margin-top: 12px; padding: 10px 12px; background: var(--glass-soft); border-radius: var(--r-md); }
 #gallery-box summary { cursor: pointer; }
@@ -1331,19 +1330,30 @@ body.off-table :is(#record, #run-record) { margin-top: 0; border-top: 0; }     /
 #gallery .portrait { width: 60px; height: 60px; margin-bottom: 5px; }
 .gallery-name { font-size: var(--fs-xs); font-weight: 700; }
 #gallery .unknown .gallery-name, .gallery-count { font-size: var(--fs-xs); font-weight: 400; color: var(--text-dim); }
-:is(#record-confirm, #run-record-confirm), :is(#ach-confirm, #run-ach-confirm) {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-  margin-top: 12px; padding: 10px 14px;
+/* Reset, at the end of the sheet: the button, and the list it opens, where you tick what to clear */
+#reset { margin-top: 22px; font-size: var(--fs-sm); }
+#reset button { margin: 0; white-space: nowrap; }
+#reset-done { margin: 0; color: var(--text-dim); }
+#reset-done:not(:empty) { margin-bottom: 12px; }
+#reset-box {
+  display: flex; flex-direction: column; gap: 4px;
+  scroll-margin-top: 130px;            /* when scrolled to: below the strip with the title and the tabs (#scores-top) */
+  padding: 12px 14px;
   background: var(--gold-soft);
   border: 1px solid var(--gold-line);
   border-radius: var(--r-md);
 }
-:is(#record-confirm, #run-record-confirm) button, :is(#ach-confirm, #run-ach-confirm) button { margin: 0; white-space: nowrap; }
+#reset-box h3 { margin: 0 0 4px; font-size: var(--fs-sm); }
+/* One line: the box to tick, its name, and under that what clearing it means. All of it can be tapped */
+#reset-box label { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; padding: 6px 0; line-height: 1.3; cursor: pointer; }
+#reset-box input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; box-shadow: none; accent-color: var(--gold); }   /* (without what a text box gets) */
+.reset-name { font-weight: 700; }
+.reset-about { grid-column: 2; color: var(--text-dim); }
+.reset-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 
 /* ---------- Achievements (achievements.js): the list in the Scores sheet, and the line in the results ---------- */
 :is(#achievements, #run-achievements, #run-challenges) { margin-top: 22px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: var(--fs-sm); }
 :is(#achievements, #run-achievements, #run-challenges) h3 { margin: 0; font-size: var(--fs-sm); }
-:is(#ach-reset, #run-ach-reset) { margin-top: 12px; }
 /* As many columns as fit, each at least 230px wide (one on a phone) */
 :is(#ach-list, #run-ach-list, #challenge-list) { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px;
             grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }

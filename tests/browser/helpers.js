@@ -59,4 +59,12 @@ async function reloadFinished(page) {
   await page.evaluate(() => { closeHome(); loadGame(); resumeTurn(); });
 }
 
-module.exports = { GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes, openTable, newGameFromTitle, reloadTable, reloadFinished };
+// Clear records the way a player does, in the open Scores sheet: tick them in the list that Reset opens.
+// `what`: "record", "achievements" or "challenges" (the data-reset of its line in index.html)
+async function resetRecords(page, ...what) {
+  await page.click('#reset-open');
+  for (const one of what) await page.check(`#reset-box [data-reset="${one}"]`);
+  await page.click('#reset-yes');
+}
+
+module.exports = { resetRecords, GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes, openTable, newGameFromTitle, reloadTable, reloadFinished };

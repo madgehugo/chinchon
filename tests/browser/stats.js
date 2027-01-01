@@ -1,6 +1,6 @@
 // Browser test: "Your record" in the Scores sheet counts each round and game once (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { makeChecker, noCpuClose, cpu1Closes, openTable, reloadTable, reloadFinished } = require('./helpers');
+const { makeChecker, noCpuClose, cpu1Closes, openTable, reloadTable, reloadFinished, resetRecords } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -86,9 +86,19 @@ const { makeChecker, noCpuClose, cpu1Closes, openTable, reloadTable, reloadFinis
   }
 
   // Reset asks first, then clears; the round on the table is still not counted again
-  await page.click('#record-reset');
-  check(await page.isVisible('#record-confirm'), 'Reset asks first');
-  await page.click('#record-yes');
+  await page.click('#reset-open');
+  check(await page.isVisible('#reset-box') && await page.isHidden('#reset-open') && await page.isDisabled('#reset-yes'), 'Reset asks first what to clear, with nothing ticked');
+  check(await page.isVisible('#reset-box [data-reset="record"]') && await page.isHidden('#reset-box [data-reset="challenges"]'), '...and offers what this mode has');
+  await page.check('#reset-box [data-reset="record"]');
+  await page.evaluate(() => render());
+  check(await page.isChecked('#reset-box [data-reset="record"]') && await page.isEnabled('#reset-yes'), 'what you tick stays ticked while the game goes on');
+  await page.click('#reset-no');
+  check(Object.keys((await record()).levels).length === 1 && await page.isHidden('#reset-box'), 'Cancel clears nothing');
+  await page.click('#reset-open');
+  check(!(await page.isChecked('#reset-box [data-reset="record"]')), '...and the next time nothing is ticked');
+  await page.check('#reset-box [data-reset="record"]');
+  await page.click('#reset-yes');
+  check(await page.textContent('#reset-done') === 'Borrado: Historial' && await page.isHidden('#reset-box'), 'it says what was cleared (in Spanish, as chosen above)');
   check(Object.keys((await record()).levels).length === 0, 'the record is cleared');
   await reload();
   check(Object.keys((await record()).levels).length === 0, 'and the finished game is not counted again after a reload');
@@ -99,9 +109,8 @@ const { makeChecker, noCpuClose, cpu1Closes, openTable, reloadTable, reloadFinis
   await page.evaluate(() => { localStorage.setItem('chinchon-undo-asked', 'asked'); practiceOn = true; act('draw', 'deck'); undoMove(); undoMove(); practiceOn = false; });
   check((await record()).undos === 3 && await page.evaluate(() => state.uncounted), 'three undos are counted, the Practice one too, and not a fourth with nothing to undo');
   await page.evaluate(() => { newGame(1); setScoresOpen(true); });
-  check((await page.textContent('#record-undos')).includes('3') && await page.isVisible('#record-reset'), 'the record shows them, with no round in it yet');
-  await page.click('#record-reset');
-  await page.click('#record-yes');
+  check((await page.textContent('#record-undos')).includes('3') && await page.isVisible('#reset-open'), 'the record shows them, with no round in it yet');
+  await resetRecords(page, 'record');
   check(!(await page.isVisible('#record-undos')) && (await record()).undos === 0, 'Reset record clears them');
   check(await page.evaluate(() => achievements.counts.undos) === 3, '...but not the counter of the achievement');
   await page.evaluate(() => {

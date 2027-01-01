@@ -1,6 +1,6 @@
 // Browser test: achievements are unlocked once, by the right rounds and games (needs Playwright; see README)
 const { chromium } = require('playwright');
-const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFinished } = require('./helpers');
+const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFinished, resetRecords } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -26,7 +26,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFi
   const counts = () => page.evaluate(() => JSON.parse(localStorage.getItem('chinchon-achievements')).counts);
   const has = async id => (await unlocked()).split(',').includes(id);
   // Start from nothing (but remember which round is on the table)
-  const clear = () => page.evaluate(() => document.getElementById('ach-yes').click());
+  const clear = () => page.evaluate(() => { RESETS.classic.achievements.clear(); render(); });
 
   // End the round at once with nobody closing, so that player `winner` wins the game: everybody
   // else goes over the limit. The totals are set first; the hands stay as they were dealt.
@@ -58,13 +58,11 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, openTable, reloadTable, reloadFi
   check((await counts()).wins === 10 && (await counts()).streak === 1, 'nor does a reload');
 
   // ---- Reset record leaves the achievements alone, and the other way round ----
-  await page.evaluate(() => document.getElementById('record-yes').click());
+  await page.evaluate(() => { RESETS.classic.record.clear(); render(); });
   check(await unlocked() === 'chinchon,firstWin,wins10', 'Reset record keeps the achievements');
   await page.evaluate(() => { state.showResults = false; setScoresOpen(true); });
-  await page.click('#ach-reset');
-  check(await page.isVisible('#ach-confirm'), 'Reset achievements asks first');
-  await page.click('#ach-yes');
-  check(await unlocked() === '' && (await counts()).wins === 0, '...and clears them');
+  await resetRecords(page, 'achievements');
+  check(await unlocked() === '' && (await counts()).wins === 0, 'clearing the achievements');
   await reloadFinished(page);
   await noCpuClose(page);
   check(await unlocked() === '' && (await counts()).wins === 0, 'the finished game does not bring them back after a reload');
