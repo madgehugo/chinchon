@@ -175,7 +175,11 @@ function storeProgress(progress) {
     put(MOVED_IN_KEY, String(now + 1));
     return true;
   } catch (err) {
-    try { for (const [key, text] of Object.entries(before)) put(key, text); } catch (err2) { /* nothing can be stored at all */ }
+    // (first make room: the old texts fitted together, but one of them may not fit beside what is there of the new ones)
+    try {
+      for (const key of Object.keys(before)) put(key, null);
+      for (const [key, text] of Object.entries(before)) put(key, text);
+    } catch (err2) { /* nothing can be stored at all */ }
     return false;
   }
 }
@@ -285,9 +289,11 @@ function bringIn(progress) {
   loadAgain();
 }
 
-// (If you had left an online game for the title screen, you stay there: `resting` goes to resumeRoom in net.js)
+// What start.js has to know to put the page back where it was: was it in an online room, or had it left the game of one for the title
+// screen? (The seat is stored for all tabs, so a page that was not in the room would else take it.) And was the sheet to join one open, with your name?
 function loadAgain() {
-  try { sessionStorage.setItem(MOVED_FLAG, JSON.stringify({ resting: online.resting })); } catch (err) { /* then nothing says that it worked, but it did */ }
+  const noted = { inRoom: Boolean(online.code), resting: online.resting, joining: state.showOnline, name: document.getElementById("online-name").value };
+  try { sessionStorage.setItem(MOVED_FLAG, JSON.stringify(noted)); } catch (err) { /* then nothing says that it worked, but it did */ }
   location.reload();
 }
 

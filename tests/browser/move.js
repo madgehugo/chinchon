@@ -143,6 +143,9 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     'a player who is not there': await forged(p => { p['chinchon-game'].currentPlayer = 3; }),
     'a message that is none': await forged(p => { p['chinchon-run'].status = [null]; }),
     'a level of the CPUs that does not exist': await forged(p => { p['chinchon-game'].cpuMode = 'toString'; }),
+    'a message with the name of something else': await forged(p => { p['chinchon-run'].status = [{ key: 'toString', vars: {} }]; }),
+    'somebody asked to re-enter in a run': await forged(p => { p['chinchon-run'].reentryPending = [0]; }),
+    'a round that you are not in': await forged(p => { p['chinchon-game'].inGame[0] = false; }),
     'far too long': await forged(p => { p['chinchon-stats'].junk = 'x'.repeat(1e6); }),
     'nothing in it': await from.evaluate(() => makeCode({})),
     'a list': await from.evaluate(() => makeCode([])),
@@ -227,6 +230,17 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   await paste(resting, code);
   await arrived(resting);
   check(await resting.evaluate(() => online.resting && online.code === 'WXYZ' && !window.dialled) && await resting.isVisible('#home-room'), 'you stay out of the online game that you had left, and keep the seat');
+  // Another tab, which is not in that room, must not go and take the seat when it loads again
+  const other = await resting.context().newPage();
+  await other.addInitScript(() => { window.WebSocket = class { constructor() { window.dialled = true; } close() {} send() {} }; });
+  await other.goto(GAME_URL + '?room=K7QF');
+  await other.evaluate(() => { exitRoom(true); setOnlineOpen(true); document.getElementById('online-name').value = 'Ana'; render(); });
+  await openSheet(resting);
+  await paste(resting, code);
+  await resting.click('#move-yes');
+  await arrived(other);
+  check(await other.evaluate(() => online.code === null), 'another tab that was not in that game stays out of it too');
+  check(await other.evaluate(() => !serverUrl() || state.showOnline && document.getElementById('online-name').value === 'Ana' && document.getElementById('online-code').value === 'K7QF'), '...and a form to join a room that was open is open again');
   await resting.context().close();
 
   // A store that is full: all or nothing. (First with something in it: that has to come back.)
@@ -242,6 +256,32 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   await target.click('#move-yes');
   await target.evaluate(() => restoreStore());
   check((await target.textContent('#move-error')).includes('Nothing has changed') && JSON.stringify(await stored(target)) === JSON.stringify(clean), 'if the browser stores only a part, everything goes back to what it was');
+
+  // The same with a store that is really full: what was there is bigger than what comes in some places, and smaller in others
+  const full = await open();
+  const lost2 = await full.evaluate(code => {
+    answerTutorialOffer();
+    achievements.seen.local.rounds = Array(10).fill('c5'.repeat(150)); achievements.counts.rounds = 1600; saveAchievements();
+    startClassic(); leaveTable();
+    const all = () => JSON.stringify(Object.keys(MOVED).map(key => localStorage.getItem(key)));
+    const fill = free => {                                 // leave room for `free` more characters
+      localStorage.removeItem('filler');
+      let size = 0;
+      for (let step = 4e6; step >= 1; step = Math.floor(step / 2)) { try { localStorage.setItem('filler', 'x'.repeat(size + step)); size += step; } catch (err) { /* too much */ } }
+      localStorage.setItem('filler', 'x'.repeat(size - free));
+    };
+    const { progress } = readCode(code), before = all(), wrong = [];
+    let refused = 0;
+    for (const free of [0, 100, 300, 1000, 2000, 3000]) {
+      fill(free);
+      if (storeProgress(progress)) break;                  // (it fits from here on)
+      refused++;
+      if (all() !== before || progressReplaced()) wrong.push(free);
+    }
+    return { refused, wrong };
+  }, code);
+  check(lost2.refused >= 3 && lost2.wrong.length === 0, `...also when it is really full (${lost2.refused} sizes)${lost2.wrong.length ? ': not with ' + lost2.wrong : ''}`);
+  await full.context().close();
 
   // ---- The clipboard, where there is one ----
   await target.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } }, configurable: true }); });

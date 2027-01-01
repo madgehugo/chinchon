@@ -30,9 +30,10 @@ document.getElementById("analysis").open = window.matchMedia("(min-width: 721px)
 // With both, the old room comes first (you may be in the middle of its game); if it turns out
 // to be gone, net.js opens the join form (online.invite).
 try { document.getElementById("online-name").value = localStorage.getItem(NAME_STORAGE_KEY) || ""; } catch (err) { /* fine */ }
-resumeRoom(movedIn?.resting);      // (`?.` gives undefined if movedIn is null: a normal visit)
+if (movedIn?.name) document.getElementById("online-name").value = movedIn.name;      // (`?.` gives undefined if movedIn is null: a normal visit)
+if (!movedIn || movedIn.inRoom) resumeRoom(movedIn?.resting);
 const linkedRoom = (new URLSearchParams(location.search).get("room") || "").toUpperCase().slice(0, 4);
-if (linkedRoom && serverUrl() && !movedIn) {      // (movedIn: the page had asked that before it loaded again)
+if (linkedRoom && serverUrl() && (!movedIn || movedIn.joining)) {      // (not if you had closed the form before the page loaded again)
   document.getElementById("online-code").value = linkedRoom;
   if (online.code) online.invite = linkedRoom; else setOnlineOpen(true);
 }

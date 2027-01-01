@@ -1169,11 +1169,12 @@ function isSoundSave(saved) {
   // (every rule is a number or yes/no, or null for "no limit")
   const isRules = rules => isObject(rules) && Object.entries(DEFAULT_RULES).every(([rule, usual]) =>
     isYesNo(usual) ? isYesNo(rules[rule]) : orNull(Number.isFinite)(rules[rule]));
+  const isKey = key => isText(key) && !(key in {});               // (every object has a few names of its own, like "toString": t() would find those)
   // What a message may hold, by name, as in FORMATTERS (i18n.js)
   const isRow = row => isSeat(row?.p) && Number.isFinite(row.pts) && isYesNo(row.chinchon);
   const VARS = { who: isSeat, winner: isSeat, names: listOf(isSeat), card: isCardLike, took: isCardLike, left: isCardLike,
-                 reason: isText, list: listOf(isRow), limit: Number.isFinite, score: Number.isFinite };
-  const isMessage = m => isText(m?.key) && isObject(m.vars) && Object.entries(m.vars).every(([name, value]) => Object.hasOwn(VARS, name) && VARS[name](value));
+                 reason: isKey, list: listOf(isRow), limit: Number.isFinite, score: Number.isFinite };
+  const isMessage = m => isKey(m?.key) && isObject(m.vars) && Object.entries(m.vars).every(([name, value]) => Object.hasOwn(VARS, name) && VARS[name](value));
   const isMeldShown = m => ["group", "run"].includes(m?.type) && listOf(isCardLike)(m.cards) && listOf(l => isSeat(l?.by) && isCardLike(l.card))(m.laid);
   const isStep = s => isText(s?.rule) && Number.isFinite(s.change) && Number.isFinite(s.total);
   const isDetail = d => isSeat(d?.p) && isYesNo(d.closer) && isYesNo(d.chinchon) && Number.isFinite(d.points) && listOf(isMeldShown)(d.melds) &&
@@ -1193,10 +1194,17 @@ function isSoundSave(saved) {
     ready: listOf(isYesNo), gameOver: isYesNo, winner: orNull(isSeat), status: listOf(isMessage), summary: listOf(isMessage), notice: listOf(isMessage),
     roundDetail: orNull(perSeat(orNull(isDetail))), showResults: isYesNo,
   };
+  // Until the game is over at least two are in it, or may still re-enter. While a round is being played one of them is on the move, only they have cards, and nobody is asked to re-enter (in a run nobody ever is)
+  const fitsTogether = () => {
+    const over = saved.phase === "roundOver";
+    return (saved.gameOver || saved.inGame.filter(Boolean).length + saved.reentryPending.length >= 2) &&
+      (over ? saved.roundResult !== null && saved.roundDetail !== null : saved.inGame[saved.currentPlayer] &&
+        saved.hands.every((hand, p) => saved.inGame[p] === hand.length > 0)) &&
+      (saved.reentryPending.length === 0 || over && saved.run === null) && (!saved.gameOver || saved.winner !== null);
+  };
   try {
     return Object.keys(state).every(key => UNSAVED_FIELDS.includes(key) || SHAPE[key](saved[key])) &&
-           (saved.savedAt === undefined || Number.isFinite(saved.savedAt)) &&
-           (saved.phase !== "roundOver" || saved.roundResult !== null && saved.roundDetail !== null) && (!saved.gameOver || saved.winner !== null);
+           (saved.savedAt === undefined || Number.isFinite(saved.savedAt)) && fitsTogether();
   } catch (err) {
     return false;                                                // (a field that is not in SHAPE, or a run without its feats)
   }
