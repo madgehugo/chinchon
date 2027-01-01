@@ -35,4 +35,6 @@ for (const f of files) {
   fs.mkdirSync(path.dirname(path.join(WWW, f)), { recursive: true });
   fs.copyFileSync(path.join(ROOT, f), path.join(WWW, f));
 }
+// The licences of what the apps are built with, which Help shows there (the web page has no such parts)
+fs.copyFileSync(path.join(__dirname, "licences.txt"), path.join(WWW, "licences.txt"));
 console.log(`copied ${files.length} files into www/`);

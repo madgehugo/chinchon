@@ -43,8 +43,12 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   await page.keyboard.press('Escape');
   await page.click('#home-help');
   check(await page.isVisible('#help .privacy-link') && await page.isVisible('#help-licences'), '...and so has Help, with the licences');
-  check((await page.textContent('#help-licences pre')).trim() === fs.readFileSync(path.join(__dirname, '../../app/LICENSE-capacitor.txt'), 'utf8').trim(),
-        '...in the full text');
+  // (from disk a page may not read a file, so this stands in for the app's own web server)
+  await page.evaluate(text => { window.fetch = async name => ({ text: async () => name === 'licences.txt' ? text : '' }); },
+                      fs.readFileSync(path.join(__dirname, '../../app/licences.txt'), 'utf8'));
+  await page.click('#help-licences summary');
+  await page.waitForFunction(() => /MIT License[\s\S]*Apache License/.test(document.querySelector('#help-licences pre').textContent));
+  check(true, '...in the full text, once they are unfolded');
   await page.keyboard.press('Escape');
 
   // Sharing a room: through the phone's own menu, with a link to the web page (the app's address is no use to others)

@@ -103,3 +103,6 @@ app/src/main/res/xml/config.xml
 # Android Studio's own settings for this computer (created when the project is opened)
 .idea/
 gradle/gradle-daemon-jvm.properties
+
+# Where the upload key is, and its passwords (see app/build.gradle)
+keystore.properties

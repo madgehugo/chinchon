@@ -27,16 +27,17 @@ itself still has none, and never loads anything from `app/`.
 
 | In `app/` | What it is |
 | --- | --- |
-| `package.json` | Capacitor and its `App` plugin (Android's back button), pinned to exact versions, and the commands below. |
+| `package.json` | Capacitor 9 and its plugins `App` (Android's back button), `Share`, `Haptics` and `Preferences`, pinned to exact versions; the version of both apps; and the commands below. |
+| `version.js` | Writes that version into both native projects. |
+| `licences.txt` | The licences of what the apps are built with, shown in Help there. After adding a library, add its licence. |
 | `capacitor.config.json` | App id `io.github.madgehugo.chinchon` (permanent once published), name, launch colour, Android system bars. |
 | `copy_web.js` | Copies the game into `www/` (git-ignored). The file list is `APP_FILES` in `sw.js`, so there is one list to keep. |
 | `ios/`, `android/` | The native projects for Xcode and Android Studio, made by Capacitor. Committed: signing and version numbers live there. |
 
 **Once:** install Xcode (Mac App Store; then `sudo xcode-select -s /Applications/Xcode.app` and open it once) and
 Android Studio (it brings its own Java; open it once to install the SDK and an emulator). Then `cd app && npm install`.
-(`app/android` uses Gradle 9.5.1 instead of the 8.14.3 Capacitor sets up, because the Java that comes with Android
-Studio, version 25, is too new for 8.14. Gradle 9.6 and later do not work with the Android plugin in use, so stay on 9.5
-until Capacitor moves to a newer one.)
+Capacitor 9 needs Node 24 and Xcode 27, and the apps need iOS 16 or Android 8. For Gradle in the terminal, use the Java
+of Android Studio: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 
 **After changing the game:** `cd app && npm run sync` (copies the files into both native projects), then build:
 `npm run ios` opens Xcode (choose a simulator or your phone, press Run); `npm run android` opens Android Studio (Run).
@@ -45,15 +46,25 @@ Inside the app `native.js` sees `window.Capacitor` (`NATIVE_APP`). `start.js` th
 
 **Upright on phones:** the apps lock phones to portrait and let tablets turn. iOS does it in `Info.plist` (the iPhone list
 of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's
-smallest width is under 600dp, because a lock in the manifest would hold tablets too).
+smallest width is under 600dp, because a lock in the manifest would hold tablets too; looked at again when a foldable opens or closes).
 
 **Store pictures:** `node tools/make_store.js` takes the screenshots for both stores: five moments with fixed cards,
 in both languages, in the sizes the stores ask for, into `app/store/screenshots/` (git-ignored; made again at any time). Moments,
 captions and sizes are lists at the top of that file. Google Play also asks for a 1024x500 banner:
 `app/store/banner-en.png` and `banner-es.png`, drawn from `app/store/banner.html` by `node tools/make_social.js`.
 
-**Versions:** each upload needs a higher build number. iOS: Xcode → the App target → General → Version and Build.
-Android: `versionName` and `versionCode` in `app/android/app/build.gradle`.
+**Versions:** `version` (what players see) and `build` (a counter) in `app/package.json`; `npm run sync` writes them into both
+projects. Every upload needs a higher `build`, also after one that was refused.
+
+**Android upload key:** make it once, outside this public repo:
+`keytool -genkeypair -keystore ~/keys/chinchon-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`.
+**Back up that file and its passwords**, apart from this computer. Then say where it is in `app/android/keystore.properties`
+(git-ignored): four lines, `storeFile=` (the full path), `storePassword=`, `keyAlias=upload` and `keyPassword=`.
+`cd app/android && ./gradlew bundleRelease` then makes the signed `app/build/outputs/bundle/release/app-release.aab`;
+without the file it is unsigned. With Play App Signing, Google keeps the key that phones check, so that a lost upload key can be replaced.
+
+**Release builds on Android** go through R8, which removes code that seems unused: try a release build before every upload, not only
+the one that Run makes. GitHub builds both apps, unsigned, on every push (`android` and `ios` in `.github/workflows/test.yml`).
 
 **Publishing checklist**
 
@@ -62,8 +73,8 @@ Android: `versionName` and `versionCode` in `app/android/app/build.gradle`.
   Signing & Capabilities; Product → Archive → Distribute → App Store Connect. In App Store Connect create the app
   (same bundle id), add screenshots (`iphone-*` and `ipad-13` from `tools/make_store.js`), description, age rating and App Privacy (see "Store privacy answers" below); test with
   TestFlight, then submit for review.
-* Android ([Google Play Console](https://play.google.com/console), $25 once): Build → Generate Signed App Bundle
-  (.aab). **Back up the keystore and its passwords**: every update must be signed with it. In the Console: store
+* Android ([Google Play Console](https://play.google.com/console), $25 once): make the signed bundle (see "Android upload key"
+  above) and upload it, with Play App Signing on. In the Console: store
   listing (the `android-*` screenshots and the banner), Data safety (see "Store privacy answers" below), content rating, then a closed test (new personal
   accounts need 12 testers for 14 days) before production.
 
@@ -71,8 +82,8 @@ Android: `versionName` and `versionCode` in `app/android/app/build.gradle`.
 type and your **moves**. The server only uses them to run the game, keeps them in memory while the room exists
 (at most 30 minutes after everyone has left, or until a restart), never saves them to disk, and shares them with
 nobody. There are no accounts, adverts, analytics or tracking. The stores reword their forms now and then, so
-match these answers to the current wording. They must agree with `privacy.html`; if the game ever sends something
-new, update all three.
+match these answers to the current wording. They must agree with `privacy.html` and with Apple's
+`app/ios/App/App/PrivacyInfo.xcprivacy`; if the game ever sends something new, update them all.
 
 * **App Store Connect → App Privacy:**
   * "Do you or your third-party partners collect data from this app?" **Yes.**

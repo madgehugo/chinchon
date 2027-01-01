@@ -33,6 +33,7 @@ using that version under those terms. Everything since is under the terms above.
 These keep their own licences:
 
 * `app/ios/` and `app/android/` began as the project templates of [Capacitor](https://capacitorjs.com) (MIT License, in
-  [app/LICENSE-capacitor.txt](app/LICENSE-capacitor.txt)). The store apps also contain Capacitor and the libraries it uses.
+  [app/LICENSE-capacitor.txt](app/LICENSE-capacitor.txt)). The store apps also contain Capacitor and
+  the libraries it uses; their licences are in [app/licences.txt](app/licences.txt), and in Help inside the apps.
 * `app/android/gradlew`, `gradlew.bat` and `gradle/wrapper/` are part of [Gradle](https://gradle.org) (Apache License 2.0).
 * The online server uses [`ws`](https://github.com/websockets/ws) (MIT License), which npm installs; it is not in this repository.

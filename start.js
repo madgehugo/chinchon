@@ -43,7 +43,14 @@ if (linkedRoom && serverUrl() && (!movedIn || movedIn.joining)) {      // (not i
 if (!readSavedGame(GAME_STORAGE_KEY) && runRecord.seen.length === 0 && !linkedRoom && !online.code) offerTutorial();
 
 // The licences of what the store apps are built with (in Help) are for the apps only: the web page has no such parts
-document.getElementById("help-licences").hidden = !NATIVE_APP;
+if (NATIVE_APP) {
+  const licences = document.getElementById("help-licences");
+  licences.hidden = false;
+  // (the file is inside the app, so this works offline; it is read when somebody unfolds them for the first time)
+  licences.addEventListener("toggle", async () => {
+    licences.querySelector("pre").textContent = await (await fetch("licences.txt")).text();
+  }, { once: true });
+}
 
 // Offline play once the game is installed on a phone: register sw.js, the "service
 // worker" (a script the browser keeps running in the background that answers the

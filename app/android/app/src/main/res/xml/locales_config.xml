@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages of the game: Android offers them under Settings, Apps, Chinchón, Language. The web view
+     reports the choice as navigator.language, which i18n.js follows until a player picks one in the game. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="es" />
+</locale-config>

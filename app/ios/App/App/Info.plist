@@ -4,6 +4,15 @@
   <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+    <!-- The languages of the game, for the App Store and for the Language setting of the app in iOS -->
+    <key>CFBundleLocalizations</key>
+    <array>
+      <string>en</string>
+      <string>es</string>
+    </array>
+    <!-- The only encryption is the https/wss of iOS itself, which needs no export papers -->
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>CFBundleDisplayName</key>
     <string>Chinchón</string>
     <key>CFBundleExecutable</key>
@@ -31,7 +40,7 @@
     <string>LaunchScreen</string>
     <key>UIRequiredDeviceCapabilities</key>
     <array>
-      <string>armv7</string>
+      <string>arm64</string>
     </array>
     <key>UIStatusBarStyle</key>
     <string>UIStatusBarStyleLightContent</string>

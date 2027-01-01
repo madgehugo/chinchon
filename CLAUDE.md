@@ -107,7 +107,7 @@ The licence is PolyForm Noncommercial, without the name, icon and characters (`N
 * **Store apps (`app/`):** dependencies (Capacitor); the game files never load anything from it.
   Code for the native shell only runs behind `NATIVE_APP` in `start.js` and talks to plugins through the bridge functions on
   `window.Capacitor` (no Capacitor JS library in the game). `tests/browser/native.js` fakes the shell. After changing
-  game files run `cd app && npm run sync` before a native build. Do not edit `app/www/` (refilled from `sw.js`'s list).
+  game files run `cd app && npm run sync` before a native build. Versions are set in `app/package.json`. Do not edit `app/www/` (refilled from `sw.js`'s list).
 
 ## Decisions the owner made (do not undo without asking)
 
