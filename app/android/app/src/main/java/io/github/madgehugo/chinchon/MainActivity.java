@@ -2,6 +2,7 @@ package io.github.madgehugo.chinchon;
 
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -18,5 +19,6 @@ public class MainActivity extends BridgeActivity {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         }
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
     }
 }
