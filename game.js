@@ -1148,6 +1148,60 @@ function checkedSave(saved) {
   }
 }
 
+// A save that somebody brought along (ui_move.js) may have been made up to do harm. checkedSave trusts that a save of the right
+// version was written by this game; this one looks at every field, so that nothing in it can stop the page later on.
+// A field of `state` that is not listed here fails the check, and so does one that holds something new: stress.js notices.
+const isObject = value => typeof value === "object" && value !== null && !Array.isArray(value);
+const isText = value => typeof value === "string";
+const isYesNo = value => typeof value === "boolean";
+const isCount = value => Number.isSafeInteger(value) && value >= 0;
+const isCardLike = card => SUITS.includes(card?.suit) && VALUES_48.includes(card.value);
+// These four make a check from another one
+const orNull = isGood => value => value === null || isGood(value);
+const oneOf = values => value => values.includes(value);
+const listOf = isGood => value => Array.isArray(value) && value.every(isGood);
+const mapOf = isGood => value => isObject(value) && Object.values(value).every(isGood);      // (any keys, but every value has to be good)
+
+function isSoundSave(saved) {
+  const isSeat = value => isCount(value) && value < saved.numPlayers;
+  const perSeat = isGood => list => listOf(isGood)(list) && list.length >= saved.numPlayers;
+  const isLevel = level => Object.hasOwn(STRATEGIES, level), isMode = mode => Object.hasOwn(CPU_MODES, mode);
+  // (every rule is a number or yes/no, or null for "no limit")
+  const isRules = rules => isObject(rules) && Object.entries(DEFAULT_RULES).every(([rule, usual]) =>
+    isYesNo(usual) ? isYesNo(rules[rule]) : orNull(Number.isFinite)(rules[rule]));
+  // What a message may hold, by name, as in FORMATTERS (i18n.js)
+  const isRow = row => isSeat(row?.p) && Number.isFinite(row.pts) && isYesNo(row.chinchon);
+  const VARS = { who: isSeat, winner: isSeat, names: listOf(isSeat), card: isCardLike, took: isCardLike, left: isCardLike,
+                 reason: isText, list: listOf(isRow), limit: Number.isFinite, score: Number.isFinite };
+  const isMessage = m => isText(m?.key) && isObject(m.vars) && Object.entries(m.vars).every(([name, value]) => Object.hasOwn(VARS, name) && VARS[name](value));
+  const isMeldShown = m => ["group", "run"].includes(m?.type) && listOf(isCardLike)(m.cards) && listOf(l => isSeat(l?.by) && isCardLike(l.card))(m.laid);
+  const isStep = s => isText(s?.rule) && Number.isFinite(s.change) && Number.isFinite(s.total);
+  const isDetail = d => isSeat(d?.p) && isYesNo(d.closer) && isYesNo(d.chinchon) && Number.isFinite(d.points) && listOf(isMeldShown)(d.melds) &&
+    listOf(isCardLike)(d.unmatched) && listOf(isCardLike)(d.laidOff) && (d.steps === undefined || listOf(isStep)(d.steps));
+  const isResult = r => orNull(isSeat)(r?.closer) && isYesNo(r.chinchon) && perSeat(Number.isFinite)(r.points) && perSeat(isText)(r.seats);
+  const SHAPE = {
+    drawPile: listOf(isCardLike), discardPile: listOf(isCardLike), hands: perSeat(listOf(isCardLike)), numPlayers: isCount, currentPlayer: isSeat,
+    phase: oneOf(["draw", "discard", "roundOver"]), revealed: isYesNo, roundResult: orNull(isResult), reshuffles: isCount, turns: isCount,
+    charmsUsed: perSeat(mapOf(isCount)), peeking: isYesNo, skipNext: isYesNo, stakes: isCount, pots: perSeat(Number.isFinite),
+    guarded: perSeat(listOf(orNull(isText))), lastDrawn: orNull(isCardLike), sortMode: oneOf(["number", "suit"]), cpuMode: isMode,
+    levelsUsed: listOf(isMode), helped: isYesNo, uncounted: isYesNo, showHints: isYesNo, rules: isRules, seatRules: orNull(perSeat(isRules)),
+    run: run => run === null || typeof run.helped === "boolean" && listOf(isText)(run.feats.round.taken), maxReshuffles: orNull(isCount), roundLimit: orNull(isCount),
+    maxReentries: orNull(isCount), layoffMode: oneOf(["auto", "manual", "none"]), layoff: orNull(l => listOf(isSeat)(l?.order) && isCount(l.next)),
+    known: perSeat(listOf(isCardLike)), cpuLevels: perSeat(orNull(isLevel)), seats: perSeat(oneOf(["human", "cpu", "away"])), names: perSeat(orNull(isText)),
+    round: isCount, deals: isCount, totals: perSeat(Number.isFinite), inGame: perSeat(isYesNo), outRound: perSeat(orNull(isCount)), startPlayer: isSeat,
+    roundPoints: perSeat(orNull(Number.isFinite)), entryScore: Number.isFinite, reentries: perSeat(isCount), reentryPending: listOf(isSeat),
+    ready: listOf(isYesNo), gameOver: isYesNo, winner: orNull(isSeat), status: listOf(isMessage), summary: listOf(isMessage), notice: listOf(isMessage),
+    roundDetail: orNull(perSeat(orNull(isDetail))), showResults: isYesNo,
+  };
+  try {
+    return Object.keys(state).every(key => UNSAVED_FIELDS.includes(key) || SHAPE[key](saved[key])) &&
+           (saved.savedAt === undefined || Number.isFinite(saved.savedAt)) &&
+           (saved.phase !== "roundOver" || saved.roundResult !== null && saved.roundDetail !== null) && (!saved.gameOver || saved.winner !== null);
+  } catch (err) {
+    return false;                                                // (a field that is not in SHAPE, or a run without its feats)
+  }
+}
+
 // Put a saved game into `state`. Returns false, changing nothing, if the save is not usable.
 function restoreGame(saved) {
   saved = checkedSave(saved);

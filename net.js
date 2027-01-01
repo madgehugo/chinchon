@@ -344,12 +344,14 @@ function showOnlineError(key) {
 
 // Was this page in a room when it was last closed (a reload, the app killed in the
 // background)? Then go back in. Called once at startup by start.js.
-function resumeRoom() {
+// `rest`: you had left its game for the title screen (restOnline), so only remember the seat.
+function resumeRoom(rest = false) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(ROOM_STORAGE_KEY)); } catch (err) { /* none */ }
   if (!saved || typeof saved.code !== "string" || typeof saved.token !== "string" || !serverUrl()) return;
   online.code = saved.code;
   online.token = saved.token;
+  if (rest) { online.resting = true; render(); return; }
   online.returning = true;
   connectOnline();
 }

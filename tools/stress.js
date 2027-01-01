@@ -62,6 +62,7 @@ for (const size of [40, 48]) {
   const roundTrip = (label) => {
     const before = JSON.stringify(g.snapshotGame());
     g.clearQueue();                                   // a closed app keeps no timers
+    if (!g.isSoundSave(JSON.parse(before))) fail("isSoundSave refused a good save", label);      // (for ui_move.js)
     if (!g.restoreGame(JSON.parse(before))) { fail("restore refused a good save", label); return; }
     if (JSON.stringify(g.snapshotGame()) !== before) fail("restore changed the game", label);
     // Cards are compared as objects, so a known card must be the very object in that hand

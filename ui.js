@@ -1564,6 +1564,7 @@ function optionToLimit(value) { return value === "none" ? null : Number(value); 
    --------------------------------------------------------- */
 const keptHere = {};      // key -> text: only what localStorage would not take
 function keep(key, text) {
+  if (progressReplaced()) return;
   try { shelf().setItem(shelfKey(key), text); delete keptHere[key]; } catch (err) { keptHere[key] = text; }
 }
 // What was kept under `key`, as an object, or null if there is nothing (or it is damaged)
@@ -1571,6 +1572,7 @@ function kept(key) {
   try { return JSON.parse(keptHere[key] ?? shelf().getItem(shelfKey(key))); } catch (err) { return null; }
 }
 function forget(key) {
+  if (progressReplaced()) return;
   delete keptHere[key];
   try { shelf().removeItem(shelfKey(key)); } catch (err) { /* nothing is stored there then */ }
 }
@@ -1585,6 +1587,15 @@ const TRYING = ON_THIS_COMPUTER && !window.Capacitor
   ? ["none", "all"].find(value => value === new URLSearchParams(location.search).get("unlocks")) : undefined;      // (undefined: a normal visit)
 const shelf = () => TRYING ? sessionStorage : localStorage;
 const shelfKey = key => TRYING ? `trying-${TRYING}-${key}` : key;      // (so that the two do not mix in one tab either)
+
+// When progress was last brought in from another device (ui_move.js). Another tab may have done that since this page was loaded.
+// Then the game, the records and the settings on this page belong to what was replaced, and keep() stores nothing more of them.
+const MOVED_IN_KEY = "chinchon-moved-in";   // localStorage key: a time, in milliseconds
+const movedInAtStart = kept(MOVED_IN_KEY);
+function progressReplaced() {
+  const movedIn = kept(MOVED_IN_KEY);
+  return movedIn !== null && movedIn !== movedInAtStart;
+}
 
 const SETTINGS_STORAGE_KEY = "chinchon-settings";   // localStorage key for the settings object
 
@@ -1807,6 +1818,7 @@ document.addEventListener("keydown", (e) => {
   // (in a run Enter is for the results while they are open, also when the button of the table that you used last still has the focus)
   const toResults = key === "enter" && state.run && state.phase === "roundOver" && state.showResults && !e.target.closest(".overlay");
   if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ") && !toResults) return;
+  if (key === "h" && move.open) return;                          // (the help would open on top of it, and Escape close the wrong one)
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
   if (home.open || runScreenOpen() || runView.infoOpen || runView.digging || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen || move.open) return;
   if (key >= "1" && key <= "9" && key.length === 1) {

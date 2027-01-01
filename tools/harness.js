@@ -41,7 +41,7 @@ globalThis.__game = {
   setRandom, setDecisionRandom, makeSeededRandom, setDeckSize, deckSize: () => DECK_SIZE,
   newGame, startRound, nextRound, playAhead, roundCanAdvance, REACTIONS, humanReenter,
   drawCard, discardCard, playOn, endTurn, closeRound, closedPerfectly, closeOptions, sortedHand, cardKey,
-  cpuWantsReentry, snapshotGame, restoreGame, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
+  cpuWantsReentry, snapshotGame, restoreGame, checkedSave, isSoundSave, resumeTurn, seatAway, seatBack, runAction, ACTIONS,
   awaitingLayoff, layoffTargets, isMeld, cardPoints,
   guardOf, mayTakeTop, theftDue, stealCard, theftPlan, rivalTurns, rivalIds, cardsToDig,
   mayPlayCharm, CHARM_MOVES, diggableCards, unseenCards, bestAfterDiscard, expectedCostAfterDraw, pointsOf, topDiscard,

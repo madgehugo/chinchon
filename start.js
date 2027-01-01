@@ -19,7 +19,7 @@ if (TRYING) console.info(`?unlocks=${TRYING}: only for trying things out. Nothin
 // The dropdowns with few choices are drawn as buttons (ui.js); by now ui_online.js has made its copies too
 document.querySelectorAll("select.segmented").forEach(makeSegments);
 popChallenges(challengesDone.untold);      // (ui_run.js) challenges done just before the page was closed last time
-tellMoved();               // (ui_move.js) after progress was brought in from somewhere else
+const movedIn = tellMoved();       // (ui_move.js) after progress was brought in from somewhere else
 openHome();                // (ui_home.js) the title screen, with last visit's settings (or the defaults written in index.html)
 
 // The Hints panel (a <details>, see renderAnalysis) starts unfolded where there is room for it
@@ -30,9 +30,9 @@ document.getElementById("analysis").open = window.matchMedia("(min-width: 721px)
 // With both, the old room comes first (you may be in the middle of its game); if it turns out
 // to be gone, net.js opens the join form (online.invite).
 try { document.getElementById("online-name").value = localStorage.getItem(NAME_STORAGE_KEY) || ""; } catch (err) { /* fine */ }
-resumeRoom();
+resumeRoom(movedIn?.resting);      // (`?.` gives undefined if movedIn is null: a normal visit)
 const linkedRoom = (new URLSearchParams(location.search).get("room") || "").toUpperCase().slice(0, 4);
-if (linkedRoom && serverUrl()) {
+if (linkedRoom && serverUrl() && !movedIn) {      // (movedIn: the page had asked that before it loaded again)
   document.getElementById("online-code").value = linkedRoom;
   if (online.code) online.invite = linkedRoom; else setOnlineOpen(true);
 }

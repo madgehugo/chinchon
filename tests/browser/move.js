@@ -17,7 +17,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     return page;
   };
   const openSheet = async page => { await page.click('#home-settings'); await page.click('#move-open'); };
-  // Everything stored, but for the time of day at which a game was saved
+  // Everything stored that a code moves, as texts
   const stored = page => page.evaluate(() => Object.fromEntries(Object.keys(MOVED).map(key => [key, localStorage.getItem(key)])));
   const paste = async (page, code) => { await page.fill('#move-text', code); await page.click('#move-take'); };
   const arrived = page => page.waitForSelector('#feedback-toast .toast');
@@ -27,7 +27,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   const keys = fs.readdirSync(ROOT).filter(file => file.endsWith('.js')).flatMap(file =>
     [...fs.readFileSync(path.join(ROOT, file), 'utf8').matchAll(/_KEY\s*=\s*"(chinchon-[a-z-]+)"/g)].map(m => m[1]));
   // (what stays behind: your seat in a room, and small things that are asked once or chosen with one tap)
-  const STAYS = ['chinchon-room', 'chinchon-name', 'chinchon-lang', 'chinchon-tutorial', 'chinchon-undo-asked'];
+  const STAYS = ['chinchon-room', 'chinchon-name', 'chinchon-lang', 'chinchon-tutorial', 'chinchon-undo-asked', 'chinchon-moved-in'];
   const from = await open();
   const moved = await from.evaluate(() => Object.keys(MOVED));
   const lost = keys.filter(key => !moved.includes(key) && !STAYS.includes(key));
@@ -54,6 +54,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     act('draw', 'deck');
     setFastRuns(true); saveSettings();
     leaveTable();
+    achievements.room = 'WXYZ'; saveAchievements();        // (the room of the last game with friends)
     unlockPops.length = 0; render();
   });
   const before = await stored(from);
@@ -66,19 +67,30 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   const code = await from.evaluate(() => makeCode(progressHere()));
   console.log(`     (the code has ${code.length} characters)`);
   check(code === (await from.evaluate(() => document.getElementById('move-code').value)), 'Copy gives the code');
-  check(!/mySeatToken|WXYZ/.test(Buffer.from(code.split(':')[2], 'base64').toString()), 'your seat in an online room is not in it');
+  check(!/mySeatToken|WXYZ/.test(Buffer.from(code.split(':')[3], 'base64').toString()), 'your seat in an online room is not in it');
   check(JSON.stringify(await stored(from)) === JSON.stringify(before), 'copying changes nothing');
 
   // ---- To a new place, with line breaks and words around it ----
   const to = await open();
   await openSheet(to);
   check(await to.isDisabled('#move-take'), 'nothing to bring in yet');
+  const around = {
+    'a signature after it': `${code}\n\nSent from my iPhone`,
+    'as quoted in a mail': `On Friday Ana wrote:\n> ${code.replace(/.{76}/g, '$&\r\n> ')}\n> Ana`,
+    'pasted twice': code + code,
+    'after half of another one': code.slice(0, 500) + '\n' + code,
+    'with a capital': code.replace('chinchon1', 'Chinchon1'),
+    'with an invisible character in it': code.slice(0, 300) + '\u200b' + code.slice(300),
+  };
+  const unread = await to.evaluate(texts => Object.keys(texts).filter(what => !readCode(texts[what]).progress), around);
+  check(unread.length === 0, `a code is found with other text around it${unread.length ? ': not ' + unread.join(', ') : ''}`);
   await paste(to, `Here it is:\n${code.replace(/.{76}/g, '$&\r\n')}\n`);
   await arrived(to);
   check((await to.textContent('#feedback-toast')) === 'Your progress is here now.', 'it says so when it is done');
   const after = await stored(to);
   // (the pop-ups that had not been shown in the old place, `untold`, have just been shown in the new one)
-  const same = text => JSON.stringify({ ...JSON.parse(text), untold: null });
+  // (and the reset count is one higher, in the challenges and in the run: asLatest. The room's code stays behind.)
+  const same = text => JSON.stringify({ ...JSON.parse(text), untold: null, room: null }).replace(/"resets":\d+/, '');
   const differs = Object.keys(before).filter(key => same(before[key]) !== same(after[key]));
   check(differs.length === 0, `every store is the same as in the old place${differs.length ? ': not ' + differs : ''}`);
   check(await to.isVisible('#home-continue') && await to.isVisible('#home-continue-run') && !(await to.isVisible('#tutorial-offer')), 'both unfinished games are there, and no offer of the tutorial');
@@ -95,6 +107,7 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   const held = await stored(to);
   await paste(to, small);
   check(await to.isVisible('#move-ask') && (await to.textContent('#move-theirs')).startsWith('Classic games: 0 ') && (await to.textContent('#move-yours')).startsWith('Classic games: 1 '), 'with progress here it asks first, and shows both');
+  check((await to.textContent('#move-yours')).includes('Unfinished: ') && !(await to.textContent('#move-theirs')).includes('Unfinished'), '...also which unfinished games you would lose');
   await to.screenshot({ path: path.join(OUT, 'move-ask-390.png') });
   await to.click('#move-no');
   check(!(await to.isVisible('#move-ask')) && JSON.stringify(await stored(to)) === JSON.stringify(held), 'Keep what is here: nothing has changed');
@@ -119,31 +132,114 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
     'HTML in a saved game': await forged(p => { p['chinchon-game'].names = ['<img src=x>', null]; }),
     'HTML as the name of a field': await forged(p => { p['chinchon-run-record'].rivals['<b>'] = { won: 1, lost: 0, last: 'won' }; }),
     'a text for a number': await forged(p => { p['chinchon-stats'].levels.medium.games = 'many'; }),
-    'no number at all': await forged(p => { delete p['chinchon-stats'].levels.medium.rounds; }),
+    'fewer than no rounds': await forged(p => { p['chinchon-stats'].levels.medium.rounds = -1; }),
     'a level that does not exist': await forged(p => { p['chinchon-run-record'].level = p['chinchon-run-record'].unlocked = 99; }),
     'a date that is none': await forged(p => { p['chinchon-challenges'].done.pot = 'yesterday'; }),
     'a rival of the wrong shape': await forged(p => { p['chinchon-run-record'].rivals.primo = null; }),
     'another version': await forged(p => { p['chinchon-challenges'].version = 2; }),
     'a card twice': await forged(p => { p['chinchon-game'].hands[0][0] = p['chinchon-game'].hands[0][1]; }),
+    'an object for the round': await forged(p => { p['chinchon-game'].round = { toString: 1 }; }),
+    'an object for the time of saving': await forged(p => { p['chinchon-run'].savedAt = { toString: 1 }; }),
+    'a player who is not there': await forged(p => { p['chinchon-game'].currentPlayer = 3; }),
+    'a message that is none': await forged(p => { p['chinchon-run'].status = [null]; }),
+    'a level of the CPUs that does not exist': await forged(p => { p['chinchon-game'].cpuMode = 'toString'; }),
+    'far too long': await forged(p => { p['chinchon-stats'].junk = 'x'.repeat(1e6); }),
     'nothing in it': await from.evaluate(() => makeCode({})),
     'a list': await from.evaluate(() => makeCode([])),
   };
   const taken = [];
   for (const [what, text] of Object.entries(bad)) {
     await paste(target, text);
+    if (!(await target.isVisible('#move-sheet'))) { taken.push(what); break; }               // (it was taken, and the page has loaded again)
     if (!(await target.isVisible('#move-error')) || JSON.stringify(await stored(target)) !== JSON.stringify(clean)) taken.push(what);
   }
   check(taken.length === 0, `${Object.keys(bad).length} codes that cannot be used are refused, and nothing is stored${taken.length ? ': not ' + taken.join(', ') : ''}`);
   await target.fill('#move-text', 'x');
   check(!(await target.isVisible('#move-error')), 'the message goes when you type');
 
-  // A store that is full: all or nothing
+  await paste(target, await forged(p => { p.saveVersion = SAVE_VERSION + 1; }));
+  check((await target.textContent('#move-error')).includes('newer version'), 'a code from a newer version of the game: it says so');
+
+  // What is missing, because the code comes from an older version, gets its starting value
+  check(await from.evaluate(() => {
+    const old = JSON.parse(JSON.stringify(progressHere()));
+    delete old[ACH_STORAGE_KEY].counts.undos; delete old[STATS_STORAGE_KEY].levels.medium.perfect; delete old[RUN_RECORD_KEY].speedKnown;
+    const { progress } = readCode(makeCode(old));
+    return progress?.[ACH_STORAGE_KEY].counts.undos === 0 && progress[STATS_STORAGE_KEY].levels.medium.perfect === 0 && progress[RUN_RECORD_KEY].speedKnown === false;
+  }), 'a code without the newest counters is taken');
+
+  // ---- With the game open in a second tab ----
+  // `here`: what was done in the place that the code comes to, `other`: what the second tab has on the table meanwhile
+  const secondTab = async (here, other) => {
+    const first = await open();
+    await first.evaluate(here => { answerTutorialOffer(); (0, eval)(here); }, here);
+    const second = await first.context().newPage();
+    second.on('pageerror', e => errors.push(e.message));
+    await second.goto(GAME_URL);
+    await second.evaluate(other => { (0, eval)(other); saveGame(); }, other);
+    await openSheet(first);
+    await paste(first, code);
+    if (await first.isVisible('#move-yes')) await first.click('#move-yes');
+    await arrived(first);
+    await arrived(second);                                 // (the second tab loads again by itself, and says why)
+    const atTitle = await second.evaluate(() => home.open);
+    await second.close({ runBeforeUnload: true });
+    await first.waitForTimeout(300);
+    const now = await first.evaluate(() => ({ done: Object.keys(readChallengesDone().done).sort().join(), run: kept(RUN_STORAGE_KEY).run, tables: readStore(RUN_RECORD_KEY, emptyRunRecord()).tables, hand: kept(GAME_STORAGE_KEY).hands[0].map(cardKey).join() }));
+    await first.context().close();
+    return { ...now, atTitle };
+  };
+  const wanted = await from.evaluate(() => ({ done: Object.keys(challengesDone.done).sort().join(), feats: kept(RUN_STORAGE_KEY).run.feats.done.join(), hand: kept(GAME_STORAGE_KEY).hands[0].map(cardKey).join() }));
+  const arrivedWhole = got => got.atTitle && got.done === wanted.done && got.run.table === 3 && got.tables === 2 && got.run.feats.done.join() === wanted.feats && got.hand === wanted.hand;
+  check(arrivedWhole(await secondTab('resetChallenges()', '')), 'a second tab that knows of a reset does not take the challenges away again');
+  check(arrivedWhole(await secondTab('challengesDone.done.siesta = new Date().toISOString(); saveStore(CHALLENGES_KEY, challengesDone)', '')), '...nor add one of its own');
+  check(arrivedWhole(await secondTab('', 'startClassic()')), 'a second tab at a Classic game does not save it over the one that came');
+  check(arrivedWhole(await secondTab('', 'startRun(0); runGo(); clearTimeout(state.timer); state.totals = [-60, 200]; endRoundStalemate(); finishCounting(); render()')), '...nor one in a run, and the table it has won is not added to the record');
+
+  // ---- Counted, but nothing unlocked: it asks ----
+  const counted = await open();
+  await counted.evaluate(() => { answerTutorialOffer(); achievements.counts.rounds = 80; saveAchievements(); });
+  await openSheet(counted);
+  await paste(counted, code);
+  check(await counted.isVisible('#move-ask'), 'it also asks when only the counters of the achievements would be lost');
+  await counted.context().close();
+
+  // ---- Trying things out (?unlocks=) ----
+  const trying = await open();
+  await trying.click('#tutorial-no');
+  const real = await stored(trying);
+  await trying.goto(GAME_URL + '?unlocks=none');
+  await openSheet(trying);
+  await paste(trying, code);
+  await arrived(trying);
+  check(await trying.evaluate(() => isChallengeDone('pot')) && JSON.stringify(await stored(trying)) === JSON.stringify(real), 'with ?unlocks= a code does not touch the real records');
+  await trying.context().close();
+
+  // ---- A seat in an online room that you had left for the title screen ----
+  const resting = await open();
+  await resting.evaluate(() => {
+    answerTutorialOffer();
+    window.serverUrl = () => 'ws://localhost:1';           // (nobody there: it must not even try)
+    online.code = 'WXYZ'; online.token = 'mySeatToken'; rememberRoom(); online.resting = true; render();
+  });
+  await resting.addInitScript(() => { window.WebSocket = class { constructor() { window.dialled = true; } close() {} send() {} }; });
+  await openSheet(resting);
+  await paste(resting, code);
+  await arrived(resting);
+  check(await resting.evaluate(() => online.resting && online.code === 'WXYZ' && !window.dialled) && await resting.isVisible('#home-room'), 'you stay out of the online game that you had left, and keep the seat');
+  await resting.context().close();
+
+  // A store that is full: all or nothing. (First with something in it: that has to come back.)
+  await target.evaluate(() => { startClassic(); leaveTable(); });
+  await openSheet(target);
+  Object.assign(clean, await stored(target));
   await target.evaluate(() => {
     const real = Storage.prototype.setItem; let n = 0;
     window.restoreStore = () => { Storage.prototype.setItem = real; };
     Storage.prototype.setItem = function (key, text) { if (++n === 4) throw new Error('full'); real.call(this, key, text); };
   });
   await paste(target, code);
+  await target.click('#move-yes');
   await target.evaluate(() => restoreStore());
   check((await target.textContent('#move-error')).includes('Nothing has changed') && JSON.stringify(await stored(target)) === JSON.stringify(clean), 'if the browser stores only a part, everything goes back to what it was');
 
@@ -151,7 +247,10 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   await target.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } }, configurable: true }); });
   await target.click('#move-copy');
   await target.waitForSelector('#move-copied:not([hidden])');
-  check(await target.evaluate(() => readCode(window.copied) !== null) && !(await target.isVisible('#move-code')) && (await target.textContent('#move-copied')).startsWith('Copied.'), 'the code is on the clipboard, and a first visit has one too');
+  check(await target.evaluate(() => Boolean(readCode(window.copied).progress)) && !(await target.isVisible('#move-code')) && (await target.textContent('#move-copied')).startsWith('Copied.'), 'the code is on the clipboard, and a first visit has one too');
+  await target.focus('#move-copy');
+  await target.keyboard.press('h');
+  check(!(await target.isVisible('#help')), 'H does not open the help on top of it');
   await target.keyboard.press('Escape');
   check(!(await target.isVisible('#move-sheet')) && await target.isVisible('#home-title'), 'Escape closes the sheet only');
 

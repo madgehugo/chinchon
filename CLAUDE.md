@@ -79,6 +79,8 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   A score of a close on the page must include the pot: take it from `closeOptions`.
 * **Move your progress** (`ui_move.js`) copies what is kept on the device as a code and takes one in. A new store, or a new field of one, needs its entry or its check in `MOVED` there
   (`tests/browser/move.js` fails for a store that is not listed). A code is text from anybody: store nothing that has not been checked. Never put the seat in an online room in it.
+  A new field of `state` needs its check in `isSoundSave` (`game.js`), or every code with a game in it is refused (`stress.js` fails).
+  To other tabs, progress that was brought in looks like a reset of the challenges (`asLatest`), and they load again (`MOVED_IN_KEY`); until they have, `keep` and `forget` store nothing.
 * **`?unlocks=none|all`** (`TRYING` in `ui.js`) starts with nothing or everything unlocked, on this computer only. It must never touch the real records: store things with `keep`, `kept` and `forget`,
   which then use `sessionStorage`, never with `localStorage` directly.
 * **Discarding without closing** goes through `playOn` (`game.js`), for people, CPUs and the tools: it fills The Pot (`state.pots`) and notes a close passed up.

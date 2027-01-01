@@ -150,7 +150,7 @@ the game also works from `file://`, where browsers block modules.
   (`#game-settings`) are in the page once, and move between the Settings sheet and the step for a new game.
   Leaving an online game this way (`restOnline()` in `net.js`) closes the connection but keeps the room, and `resumeOnline()` takes the seat back.
 * **Moving progress** (`ui_move.js`). Each browser, device and iPhone icon has a localStorage of its own. The sheet makes one text of all stores (`MOVED`, `makeCode`): a checksum and the stores as JSON in base64, about 10,000 characters.
-  `readCode` checks all of a pasted one before `storeProgress` replaces what is there, all or nothing, and the page loads again. It replaces and does not add up, because the same games would count twice.
+  `readCode` checks all of a pasted one (the games with `isSoundSave` in `game.js`) before `storeProgress` replaces what is there, all or nothing, and the page loads again. It replaces and does not add up, because the same games would count twice. Other tabs with the game open notice it and load again too.
 * **Installing and offline.** `index.html` links `manifest.webmanifest` and the iOS icon; `start.js` registers `sw.js` on
   https or localhost only, and not in the store app. Every file the page loads must also be in `APP_FILES` in `sw.js`
   (`tests/browser/pwa.js` checks); `app/copy_web.js` uses the same list.
