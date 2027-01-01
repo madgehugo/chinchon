@@ -12,7 +12,7 @@ This is a personal project, made for fun and to learn from. Bug reports and idea
 
 The code is for non-commercial use only (see [NOTICE.md](NOTICE.md)), while the owner also publishes the game in the app
 stores. So, by opening a pull request, you confirm that the work is yours, and you allow the owner of this project to use,
-change and publish it under any licence, also commercially, for free and for good. You keep your own rights to it.
+change and publish it under any licence, also commercially, and to let others do so, for free and for good. You keep your own rights to it.
 
 ## Before you change the code
 
