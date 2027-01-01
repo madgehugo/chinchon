@@ -62,29 +62,45 @@ const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
   check(await page.locator('#next-btn').isDisabled(), 'D manual: the Next round button under the table is off');
   const yourLeftover = (n) => page.locator('.res-row').first().locator('.res-group.leftover .card').nth(n);
   const copasRun = page.locator('.res-row').nth(1).locator('.res-group.meld').nth(1);
+  // The line above the buttons says what to do next, or why a tap did nothing (compared with the text of a key)
+  const says = (key, vars) => page.evaluate(([key, vars]) => document.getElementById('res-layoff-note').textContent === t(key, vars), [key, vars]);
+  const noteInView = () => page.evaluate(() => {
+    const note = document.getElementById('res-layoff-note').getBoundingClientRect(), panel = document.querySelector('#results .panel').getBoundingClientRect();
+    const [done, hide] = ['res-layoff-done', 'res-hide'].map(id => document.getElementById(id).getBoundingClientRect().top);
+    return done === hide && note.height > 0 && note.top >= panel.top && note.bottom <= innerHeight && note.left >= panel.left && note.right <= panel.right;
+  });
+  check(await says('res.layoff.pick') && await noteInView(), 'D manual: the results say how to lay off');
   // your leftovers sorted by rank: 3b 4o 5e 7c 10c 11b 12b
   await yourLeftover(3).click();
   check(await page.locator('.res-group.leftover .card.picked').count() === 1, 'D manual: the picked card is marked');
   check(await page.locator('.res-group.meld.target').count() >= 3, 'D manual: other players\' melds become targets');
+  check(await says('res.layoff.place'), 'D manual: with a card picked they ask for the meld');
   await copasRun.click();
+  check(await says('res.layoff.more'), 'D manual: with a card laid off they say how to take it back');
   await yourLeftover(3).click();                     // the 10 of copas, now 4th
-  await copasRun.click();
+  await copasRun.locator('.card.laid').click();      // (on the 7: with a card picked, a tap on any card of the meld lays it off)
   check(await read(() => state.roundDetail[0].laidOff.length === 2 && state.roundDetail[0].points === 32), 'D manual: 7 and 10 laid off');
   await yourLeftover(0).click();                     // 3 of bastos fits nowhere
   await copasRun.click();
-  check(await read(() => state.status.some(m => m.key === 'msg.layoffNoFit')), 'D manual: a card that does not fit is refused');
+  const bastos3 = { value: 3, suit: 'bastos' }, copas7 = { value: 7, suit: 'copas' };
+  check(await says('msg.layoffNoFit', { card: bastos3 }) && await noteInView(), 'D manual: a card that does not fit is refused, and the results say so');
   check(await page.locator('.res-group.target, .res-group .card.picked').count() === 0, 'D manual: after that no card is picked and no meld waits for one');
   await copasRun.click();                            // (a second tap once gave an error, which finish() reports)
   check(await read(() => state.roundDetail[0].laidOff.length === 2 && awaitingLayoff(0)), 'D manual: a second tap on the meld does nothing');
-  // Online the move is sent and the answer takes a moment: until then the meld must not wait for a card either
+  await page.evaluate(() => { setLanguage('es'); render(); });
+  check(await says('msg.layoffNoFit', { card: bastos3 }), 'D manual: ...in the other language too');
+  await page.evaluate(() => { setLanguage('en'); render(); });
+  await copasRun.locator('.card.laid').first().click();      // the 7 of copas: the 10 hangs on it
+  check(await says('msg.takeBackHeld', { card: copas7 }) && await read(() => state.roundDetail[0].laidOff.length === 2),
+        'D manual: a card that another one needs cannot be taken back, and the results say why');
   await yourLeftover(0).click();
-  await page.evaluate(() => { window.realAct = act; act = () => {}; });
-  await copasRun.locator('.card.laid').first().click();
-  check(await page.locator('.res-group.target').count() === 0, 'D manual: taking a card back drops the pick at once');
+  check(await says('res.layoff.place'), 'D manual: the next tap takes the refusal away');
+  await yourLeftover(0).click();
+  // Online the move is sent and the answer takes a moment: until then the meld must not wait for a card either.
   // You lay off a card and pick another one before the answer: the answer takes the first card out of the row,
   // and the pick must stay on the same card (the last one here: its old position no longer exists)
   await page.evaluate(() => {
-    act = window.realAct;
+    window.realAct = act;
     state.showHints = true;
     act("takeBack", 1, 1, state.roundDetail[1].melds[1].laid.length - 1);      // (the 10 of copas is in your hand again)
     window.late = [];
@@ -93,6 +109,7 @@ const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
   const pickedKey = () => page.evaluate(() => layoffPick);
   await yourLeftover(3).click();
   await copasRun.click();
+  check(await page.locator('.res-group.target').count() === 0, 'D manual: laying off drops the pick at once');
   await yourLeftover(5).click();
   const before = await pickedKey();
   await page.evaluate(() => { act = window.realAct; window.late.forEach(move => act(...move)); });
@@ -101,10 +118,37 @@ const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
   check(await page.locator('.res-row').count() === 3, 'D manual: and all three rows are there');
   await yourLeftover(4).click();                     // (drops the pick)
   await page.evaluate(() => { state.showHints = false; render(); });
+  // A refusal goes away with the results
+  await yourLeftover(0).click();
+  await copasRun.click();
+  check(await says('msg.layoffNoFit', { card: bastos3 }), 'D manual: refused again');
+  const rewrites = await page.evaluate(() => {
+    const seen = new MutationObserver(() => {});
+    seen.observe(document.getElementById('res-layoff-note'), { childList: true, characterData: true, subtree: true });
+    render(); render();
+    return seen.takeRecords().length;
+  });
+  check(rewrites === 0, 'D manual: drawing the page again does not write the same line again (a screen reader would repeat it)');
+  await page.click('#res-hide');
+  await page.click('#results-btn');
+  check(await says('res.layoff.more'), 'D manual: hiding the results takes the refusal away');
   await page.screenshot({ path: OUT + '/layoff-manual.png', fullPage: true });
   await page.click('#res-layoff-done');
   check(await read(() => state.layoff === null && state.totals[0] === 32), 'D manual: Done scores the round');
-  check(await vis('#res-next'), 'D manual: Next round after Done');
+  check(await vis('#res-next') && !(await vis('#res-layoff-note')), 'D manual: Next round after Done, and the line is gone');
+
+  // The round ends behind hidden results right after a refusal (online: your time ran out)
+  await page.click('#res-next');
+  await closeWith('manual');
+  await yourLeftover(0).click();
+  await copasRun.click();
+  await page.evaluate(() => { state.showResults = false; humanLayoffDone(0); nextRound(); });
+  await closeWith('manual');
+  check(await says('res.layoff.pick'), 'D manual: the next lay-off does not begin with an old refusal');
+  // Nothing left: only Done, or taking a card back
+  await page.evaluate(() => { const d = state.roundDetail[0]; d.laidOff.push(...d.unmatched.splice(0)); render(); });
+  check(await says('res.layoff.all'), 'D manual: with everything laid off they say so');
+  await page.click('#res-layoff-done');
 
   // --- E: the setting is in Settings, and a close with -10 allows no lay-off ---
   check(await page.locator('#layoff option').count() === 3, 'E three lay-off options');

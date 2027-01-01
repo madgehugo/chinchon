@@ -68,7 +68,7 @@
   top discard, `C` closes, `S` sorts, `U` undoes, `Enter` starts the next round, `H` opens the help, `Escape` closes the open panel or hides the results. Game keys do nothing while a panel is open. The help line is in
   the Settings panel (hidden on touch screens, where the longer messages say "tap" instead of "click").
 * A short status line under the piles says what to do next, on one line in normal play ("Discard a card or close." when you can
-  close).
+  close). While you lay off by hand, a line above the buttons of the results says what to do next, or why a card was refused.
 * The end of a game opens the results with a banner: the winner and the final standings (who was knocked out last ranks highest;
   knocked out in the same round, the lower total does: `finalStandings` in `game.js`), with the round in which each went out. A few suit symbols float up
   when you win or someone makes a Chinchón (not with reduced motion).

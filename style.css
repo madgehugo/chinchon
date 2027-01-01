@@ -1603,6 +1603,15 @@ button, .pile, select, .card { -webkit-tap-highlight-color: transparent; }   /* 
   border-top: 1px solid rgba(255, 255, 255, .08);
 }
 .panel-buttons button { margin: 0; }
+/* What to do while you lay off by hand. flex: it takes the room that the buttons leave (on a phone held upright it
+   has a row of its own, or Hide would not fit beside Done). Always two lines high, so that the cards stay where they are
+   when the text changes; align-content centres a single line in that. */
+#res-layoff-note {
+  flex: 1 1 15em; align-content: center; min-height: 2.7em; margin: 0;
+  font-size: var(--fs-sm); line-height: 1.35;
+}
+#res-layoff-note.refused { color: var(--gold); font-weight: 600; }
+@media (max-width: 720px) and (orientation: portrait) { #res-layoff-note { flex-basis: 100%; } }
 
 /* ---------- Help panel ----------
    Each section is a <details> element: a <summary> line you click to fold it open or shut. */

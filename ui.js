@@ -1000,16 +1000,36 @@ function resultGroup(cards, label, cls, laidBy = []) {
 let layoffPick = null;
 const pickedCard = () => state.roundDetail[0].unmatched.find(card => cardKey(card) === layoffPick);
 
+// Why your last tap did nothing: a message (msg() in i18n.js) for the line above the buttons, or null
+let layoffRefusal = null;
+
 // Forget the picked card, and redraw at once so that no meld on the page still waits for it: a card that does not
-// fit changes nothing in the game, and online the answer takes a moment.
-function dropLayoffPick() {
+// fit changes nothing in the game, and online the answer takes a moment. `refusal`: what to say, if it was refused.
+function dropLayoffPick(refusal = null) {
   layoffPick = null;
+  layoffRefusal = refusal;
   render();
+}
+
+// The line above the buttons of the results while you lay off by hand: what to do next, or why your last tap did
+// nothing. (The status line says it too, but the results cover that.)
+function renderLayoffNote() {
+  const note = document.getElementById("res-layoff-note");
+  note.hidden = !awaitingLayoff(0);
+  if (note.hidden) { note.textContent = ""; return; }
+  note.classList.toggle("refused", layoffRefusal !== null);
+  const { unmatched, laidOff } = state.roundDetail[0];
+  const next = layoffPick !== null    ? "res.layoff.place"
+             : unmatched.length === 0 ? "res.layoff.all"
+             : laidOff.length > 0     ? "res.layoff.more"
+             :                          "res.layoff.pick";
+  const text = statusText(layoffRefusal ?? msg(next));
+  if (note.textContent !== text) note.textContent = text;       // (or a screen reader would read it again at every render)
 }
 
 // One meld on the results screen, with the cards laid off on it sorted in among its own.
 // While you lay off by hand: on another player's row, a click on the meld puts your picked
-// card there, and a click on a card you laid off takes it back.
+// card there, and without a picked card a click on a card you laid off takes it back.
 function resultMeld(d, m, index) {
   // { card, by, laidIndex }: by and laidIndex are only set for laid-off cards
   const order = inMeldOrder(meldCards(m));       // (rules.js)
@@ -1028,19 +1048,22 @@ function resultMeld(d, m, index) {
     }
     box.addEventListener("click", () => {
       const card = pickedCard();
-      dropLayoffPick();
       // A card that does not fit is refused here, with a message, before asking the game
-      if (fits(card)) act("layOff", cardKey(card), d.p, index);
-      else setStatus(msg("msg.layoffNoFit", { card }), msg("msg.layoff", { who: 0 }));
+      const ok = fits(card);
+      dropLayoffPick(ok ? null : msg("msg.layoffNoFit", { card }));
+      if (ok) act("layOff", cardKey(card), d.p, index);
     });
   }
   box.querySelectorAll(".card").forEach((el, i) => {
     if (all[i].by !== 0) return;
     el.classList.add("clickable");
     el.addEventListener("click", (e) => {
-      e.stopPropagation();                        // only take the card back, don't also lay one off
-      dropLayoffPick();
-      act("takeBack", d.p, index, all[i].laidIndex);
+      if (layoffPick !== null) return;            // with a card picked this is a tap on the meld like any other (above)
+      e.stopPropagation();
+      // Refused here too, as takeBack (game.js) would: a 7 that holds your 10 in place has to wait for the 10
+      const ok = isMeld(meldCards(m).filter(card => card !== all[i].card), rulesFor(d.p));
+      dropLayoffPick(ok ? null : msg("msg.takeBackHeld", { card: all[i].card }));
+      if (ok) act("takeBack", d.p, index, all[i].laidIndex);
     });
   });
   return box;
@@ -1082,6 +1105,7 @@ function resultRow(d) {
         el.classList.toggle("picked", key === layoffPick);
         el.addEventListener("click", () => {
           layoffPick = layoffPick === key ? null : key;
+          layoffRefusal = null;
           render();
         });
       });
@@ -1103,6 +1127,7 @@ function renderResults() {
   overlay.hidden = !show || revealing();         // (effects.js: first a moment to see everybody's cards)
   // A pick only lasts while you are laying off, and while the card is still one of your leftovers
   if (!awaitingLayoff(0) || !pickedCard()) layoffPick = null;
+  if (!awaitingLayoff(0) || !state.showResults) layoffRefusal = null;       // (nor does a refusal wait behind hidden results)
   if (!show) return;
 
   const rr = state.roundResult;
@@ -1122,6 +1147,7 @@ function renderResults() {
   if (askMe) notice = `${reentryText()} ${notice}`;   // (a win is announced by the banner)
   document.getElementById("results-notice").textContent = countingPoints() ? "" : [notice, grudgeNote()].filter(Boolean).join(" ");      // (ui_run.js)
 
+  renderLayoffNote();
   document.getElementById("res-layoff-done").hidden = !awaitingLayoff(0);
   // Next round. Online, once you have pressed it, it says who the round is still waiting for.
   const next = document.getElementById("res-next");
