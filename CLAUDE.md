@@ -101,8 +101,8 @@ The licence is PolyForm Noncommercial, without the name, icon and characters (`N
 * **Other people's names** (`server/names.js` has the filter): show them through `personName()` or `playerName()`, which know who is hidden. A report says only what the
   server knows. Pages may know the `id` of a person, never their token or address.
 * **The phone's own functions** (store apps): through `hasPlugin()` and `callPlugin()` in `native.js`, always with something else to do in a browser. Links to share use `SITE_URL` (`net.js`).
-* **The safe copy** (`native_copy.js`, store apps only): `keep` and `forget` start it, so a store that is written in another way is not copied. It is taken out only when
-  `COPY_CHECKED_KEY` is gone and there is no progress here: a Reset must leave that key alone, or an old copy undoes it. Never write over a copy that could not be read.
+* **The safe copy** (`native_copy.js`, store apps only): `keep` and `forget` start it, so a store that is written in another way is not copied. Nothing is written
+  before the copy was looked at (`COPY_CHECKED_KEY`), never over one that could not be read, and with progress on both sides the player chooses. A Reset must leave that key alone, or an old copy undoes it.
 * **Online server (`server/`):** Node, with one pinned dependency (`ws`); it loads the game files through
   `loadEngine` in `tools/harness.js`, one sandbox per room. The game files never load anything from it.
   In `server/room.js` use `this.later()`, never `setTimeout`: an error in a bare timer stops the server and every room.

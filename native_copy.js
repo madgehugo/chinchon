@@ -6,9 +6,13 @@
    things (the "Preferences" plugin, see native.js), which is not cleared like that. It is the same code
    that "Move your progress" makes (ui_move.js), so whatever is read back is checked in the same way.
 
-   The copy is only ever taken out again if this page has never had anything to do with it before
-   (COPY_CHECKED_KEY is gone, so localStorage was emptied) and there is no progress here. A Reset leaves
-   that mark alone, so an old copy can never undo one.
+   Nothing is ever written before we have looked at what is there. COPY_CHECKED_KEY in localStorage says that
+   this was done; if it is gone, localStorage was emptied (or this is the first start). Then:
+     - no copy, or nothing of use in it: begin to copy;
+     - a copy, and no progress here: put it back;
+     - a copy, and progress here too (the last time, the copy could not be read, and you went on playing): ask you;
+     - the copy cannot be read: leave it alone, copy nothing, and look again at the next start.
+   A Reset leaves the mark alone, so an old copy can never undo one.
 
    Loads after ui_move.js and before start.js, which calls startCopying().
    ========================================================= */
@@ -16,7 +20,9 @@
 "use strict";
 
 const COPY_KEY = "chinchon-progress";               // its name in the phone's own store
-const COPY_CHECKED_KEY = "chinchon-copy-checked";   // localStorage: "1" once we have looked whether there is a copy to take out
+const COPY_CHECKED_KEY = "chinchon-copy-checked";   // localStorage: one of these two, or nothing
+const COPY_CHECKED = "1";                           // we have looked at the copy, and it follows what is here
+const COPY_ASK = "ask";                             // not yet, and there was a Reset since
 const COPY_AFTER_MS = 2000;                         // how long after a change the copy is made (several changes come together)
 
 let mayCopy = false;       // not before we know that there is nothing in the copy that we need
@@ -38,33 +44,58 @@ function copyNow() {
   callPlugin("Preferences", "set", { key: COPY_KEY, value: code }).catch(() => { lastCopy = null; });
 }
 
-// Was localStorage emptied since last time? Then put the copy back, and load the page again. Else begin to copy.
+// What is in the phone's copy: { none }, { progress } checked and ready to be stored, or { failed } (then it must stay as it is)
+async function readCopy() {
+  let value;
+  try { ({ value } = await callPlugin("Preferences", "get", { key: COPY_KEY })); } catch (err) { return { failed: true }; }
+  if (value === null) return { none: true };
+  if (!isText(value) || value === "") return { failed: true };    // (not an answer that the plugin should give)
+  const { progress, failed } = readCode(value, true);
+  if (failed === "move.newer") return { failed: true };           // (made by a newer version of the app: of use again after an update)
+  return progress && anythingHere({ ...progressHere(), ...progress }) ? { progress } : { none: true };
+}
+
+// Called once by start.js
 async function startCopying() {
   if (!hasPlugin("Preferences")) return;                         // a browser
-  let checked = true;
-  try { checked = localStorage.getItem(COPY_CHECKED_KEY) !== null; } catch (err) { return; }      // (it stores nothing: nothing to copy either)
-  if (!checked && !anythingHere(progressHere())) {
-    let found;
-    try {
-      found = (await callPlugin("Preferences", "get", { key: COPY_KEY })).value;
-    } catch (err) {
-      return;                                                    // could not look: then do not write over it, and look again next time
-    }
-    const { progress, failed } = found ? readCode(found, true) : {};
-    if (failed === "move.newer") return;                         // (made by a newer version of the app: it will be of use again after an update)
-    // (while we waited, you may have begun a game: then that one stays)
-    if (progress && anythingHere({ ...progressHere(), ...progress }) && !anythingHere(progressHere())) {
-      if (!storeProgress(progress)) return;
-      if (!noteChecked()) return;                                // (or it would load again for ever)
-      answerTutorialOffer();                                     // (tutorial.js) you know the game
-      loadAgain();                                               // (ui_move.js, which then says that your progress is here)
+  let mark;
+  try { mark = localStorage.getItem(COPY_CHECKED_KEY); } catch (err) { return; }      // (it stores nothing: nothing to copy either)
+  if (mark !== COPY_CHECKED) {
+    const found = await readCopy();
+    if (found.failed) return;
+    if (found.progress) {
+      if (mark === null && !anythingHere(progressHere())) takeCopy(found.progress);
+      else if (home.open) askAboutCopy(found.progress);          // (ui_move.js; at a table it waits for the next start)
       return;
     }
   }
-  if (!noteChecked()) return;
+  beginCopying();
+}
+
+// From now on the copy follows what is here
+function beginCopying() {
+  if (!markCopy(COPY_CHECKED)) return;
   mayCopy = true;
   copyNow();
 }
-function noteChecked() {
-  try { localStorage.setItem(COPY_CHECKED_KEY, "1"); return true; } catch (err) { return false; }
+
+// Put the copy in the place of what is here, and load the page again. Returns whether it worked.
+function takeCopy(progress) {
+  if (!markCopy(COPY_CHECKED)) return false;                     // (first, or it could load again for ever)
+  if (!storeProgress(progress)) { markCopy(null); return false; }
+  answerTutorialOffer();                                         // (tutorial.js) you know the game
+  loadAgain();                                                   // (ui_move.js, which then says that your progress is here)
+  return true;
+}
+
+// Called by Reset (record.js). If the copy is still waiting to be looked at, it must not come back by itself any more: you are asked
+function noteResetForCopy() {
+  if (hasPlugin("Preferences") && !mayCopy) markCopy(COPY_ASK);
+}
+
+function markCopy(mark) {
+  try {
+    if (mark === null) localStorage.removeItem(COPY_CHECKED_KEY); else localStorage.setItem(COPY_CHECKED_KEY, mark);
+    return true;
+  } catch (err) { return false; }
 }

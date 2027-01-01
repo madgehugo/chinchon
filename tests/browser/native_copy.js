@@ -2,7 +2,7 @@
 // (needs Playwright; see README). The phone's own store is a variable of this test, so that it
 // survives a reload and an emptied localStorage, as the real one does.
 const { chromium } = require('playwright');
-const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
+const { OUT, makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -17,7 +17,7 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
       if (phone.slow) await new Promise(done => setTimeout(done, phone.slow));
       if (phone.broken) throw new Error('the store of the phone does not answer');
       if (method === 'set') phone.store[options.key] = options.value;
-      return { value: phone.store[options.key] ?? null };
+      return phone.answer ?? { value: phone.store[options.key] ?? null };
     });
     await page.addInitScript(() => {
       window.Capacitor = {
@@ -31,7 +31,7 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
     await page.goto(GAME_URL);
     return page;
   }
-  const ready = page => page.waitForFunction(() => mayCopy);
+  const ready = page => page.waitForFunction(() => typeof mayCopy !== 'undefined' && mayCopy);
   const copied = page => page.waitForFunction(() => copyTimer === null && lastCopy !== null);
   // What the phone's copy holds
   const inCopy = page => page.evaluate(code => decode(code), phone.store['chinchon-progress'] || '');
@@ -98,18 +98,78 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   await ready(page);
   check(await hasIt(page), '...and is taken out the next time');
 
-  // ---- You begin to play before the phone answers ----
+  // ---- ...and you go on playing, so that there is progress on both sides ----
+  const play = async () => {
+    if (await page.isVisible('#tutorial-no')) await page.click('#tutorial-no');
+    await newGameFromTitle(page);
+    await page.evaluate(() => pauseApp());
+    await page.waitForTimeout(200);
+  };
+  const handNow = () => page.evaluate(() => JSON.stringify(state.hands[0]));
+  const asked = () => page.waitForSelector('#move-ask:visible');
   await page.evaluate(() => copyNow());
   await copied(page);
+  const before = phone.store['chinchon-progress'];
+  for (const answer of ['move-yes', 'move-no']) {
+    phone.store['chinchon-progress'] = before;
+    phone.broken = true;
+    await emptied(page);
+    await play();
+    const dealt = await handNow();
+    phone.broken = false;
+    await page.reload();
+    await asked();
+    check(phone.store['chinchon-progress'] === before, `with progress on both sides you are asked, and the copy is still there (${answer})`);
+    check(!(await page.isVisible('#move-copy')) && await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '...and the sheet shows only the question');
+    await page.screenshot({ path: `${OUT}/copy-question-390.png` });
+    await page.click('#move-close');
+    await page.reload();
+    await asked();
+    await page.click(`#${answer}`);
+    await ready(page);
+    check(await hasIt(page) === (answer === 'move-yes'), '...and it is as you chose');
+    if (answer === 'move-no') {
+      await page.click('#home-continue');
+      check(await handNow() === dealt, '...with the game you had begun');
+    }
+    await page.reload();
+    await ready(page);
+    check(!(await page.isVisible('#move-sheet')), '...and not asked again');
+  }
+
+  // ---- A reset while the copy could not be read ----
+  phone.store['chinchon-progress'] = before;
+  phone.broken = true;
+  await emptied(page);
+  await achieve(page);
+  await page.evaluate(() => { openHome(); state.showScores = true; setResetOpen(true); render(); });
+  await page.evaluate(() => { for (const tick of resetTicks) tick.checked = canReset(tick); renderReset(); document.getElementById('reset-yes').click(); });
+  phone.broken = false;
+  await page.reload();
+  await asked();
+  check(!(await hasIt(page)), 'after a reset the old copy does not come back by itself either: you are asked');
+  await page.click('#move-no');
+  await ready(page);
+
+  // ---- You begin to play before the phone answers ----
+  phone.store['chinchon-progress'] = before;
   phone.slow = 1500;
   await emptied(page);
-  await page.click('#tutorial-no').catch(() => {});
-  await newGameFromTitle(page);
-  await page.evaluate(() => saveGame());
-  const dealt = await page.evaluate(() => JSON.stringify(state.hands[0]));
-  await ready(page);
-  check(await page.evaluate(cards => !home.open && JSON.stringify(state.hands[0]) === cards, dealt), 'a game you have begun meanwhile is not taken away');
+  await play();
+  const dealt = await handNow();
+  await page.waitForTimeout(1800);
+  check(await page.evaluate(cards => !home.open && JSON.stringify(state.hands[0]) === cards, dealt) && phone.store['chinchon-progress'] === before,
+        'a game you have begun meanwhile is not taken away, and the copy waits for the next start');
   phone.slow = 0;
+
+  // ---- Answers that the plugin should not give ----
+  for (const answer of [{}, 'text', { value: '' }, { value: 42 }, { value: {} }]) {
+    phone.answer = answer;
+    await emptied(page);
+    await page.waitForTimeout(200);
+    check(phone.store['chinchon-progress'] === before && !(await page.evaluate(() => mayCopy)), `an odd answer (${JSON.stringify(answer)}) leaves the copy alone`);
+  }
+  phone.answer = undefined;
 
   // ---- Damaged, newer, and a game that is too old ----
   const withCode = async (code) => { phone.store['chinchon-progress'] = code; await emptied(page); };
@@ -124,6 +184,13 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   await withCode(await made(page, { 'chinchon-game': { version: 1 } }));
   await ready(page);
   check(await hasIt(page) && !(await page.isVisible('#home-continue')), 'an unfinished game that is too old does not hold back the rest');
+
+  for (const [what, change] of [['a record of another version', { 'chinchon-stats': { version: 99 } }], ['a text that could do harm', { 'chinchon-settings': { sound: '<b>' } }],
+                                ['challenges that are damaged', { 'chinchon-challenges': 7 }]]) {
+    await withCode(await made(page, change));
+    await ready(page);
+    check(await hasIt(page), `${what} is left out, and the rest comes back`);
+  }
 
   // ---- Vibration ----
   await page.evaluate(() => { unlockAudio(); });

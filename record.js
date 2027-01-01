@@ -93,6 +93,7 @@ document.getElementById("reset-yes").addEventListener("click", () => {
   const chosen = ticked().map(tick => tick.dataset.reset), resets = RESETS[resetMode];
   setResetOpen(false);
   for (const what of chosen) resets[what].clear();
+  noteResetForCopy();                                            // (native_copy.js)
   resetDone = chosen;
   render();
   // The button you were on is gone, so the keyboard goes on at Reset, or at Close if there is nothing left to clear

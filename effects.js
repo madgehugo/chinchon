@@ -222,7 +222,8 @@ function animateChanges(rebuilt) {
     playSound("turn");
     // Online, with the game in the background (friends were playing while you looked at
     // something else): a short buzz too, where the phone allows it (renderTitle marks the tab)
-    if (online.playing && document.hidden && navigator.vibrate) navigator.vibrate(TURN_BUZZ_MS);
+    // (not in the store apps, which buzz with the sound, if Vibration is on: sound.js)
+    if (online.playing && document.hidden && navigator.vibrate && !hasPlugin("Haptics")) navigator.vibrate(TURN_BUZZ_MS);
   }
 
   queueScorePops(now.deals !== prev.deals && state.round === 1);   // true when a new game was dealt

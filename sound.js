@@ -50,7 +50,7 @@ function unlockAudio() {
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
-  if (audio.state !== "running") audio.resume();       // ("suspended", or on iPhones "interrupted", after a call)
+  if (audio.state !== "running") audio.resume().catch(() => { /* not now */ });       // ("suspended", or on iPhones "interrupted", by a call)
 }
 
 // Sounds are built from nodes connected in a chain, ending at audio.destination (the

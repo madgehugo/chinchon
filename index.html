@@ -770,13 +770,15 @@
       <button id="move-close" class="secondary icon" data-i18n-aria="btn.closeHelp" data-i18n-title="btn.closeHelp" aria-label="Close" title="Close"><svg class="ui-icon" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div class="online-part">
+      <div id="move-give" class="online-part">
       <p class="online-note" data-i18n="move.intro">Your records, achievements, charms, settings and unfinished games are kept on this device only. With a code you can take them to another device, another browser or a new icon.</p>
       <p id="move-icon-note" class="home-note" data-i18n="move.icon" hidden></p>
       <h3 data-i18n="move.out">Take it from here</h3>
       <button id="move-copy" data-i18n="move.copy">Copy the code</button>
       <p id="move-copied" class="online-note" role="status" hidden></p>
       <textarea id="move-code" rows="3" readonly hidden data-i18n-aria="move.code" aria-label="Your code"></textarea>
-      <h3 data-i18n="move.in">Bring it here</h3>
+      </div>
+      <h3 id="move-in-title" data-i18n="move.in">Bring it here</h3>
       <div id="move-in">
         <label for="move-text" class="feedback-label" data-i18n="move.paste">Paste a code from the other place</label>
         <textarea id="move-text" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
@@ -785,8 +787,8 @@
       </div>
       <!-- Only if there is progress here that it would replace -->
       <div id="move-ask" class="home-note" hidden>
-        <p data-i18n="move.ask">This replaces the progress you have here. It cannot be undone.</p>
-        <p><b data-i18n="move.theirs">In the code</b><br><span id="move-theirs"></span></p>
+        <p id="move-ask-text" data-i18n="move.ask">This replaces the progress you have here. It cannot be undone.</p>
+        <p><b id="move-theirs-title" data-i18n="move.theirs">In the code</b><br><span id="move-theirs"></span></p>
         <p><b data-i18n="move.yours">Here now</b><br><span id="move-yours"></span></p>
         <div class="home-buttons">
           <button id="move-no" class="secondary" data-i18n="move.no">Keep what is here</button>

@@ -129,19 +129,21 @@ const isClean = value => isText(value) ? !MARKUP.test(value)
   : typeof value !== "object" || value === null || Object.entries(value).every(([key, inside]) => key !== "__proto__" && !MARKUP.test(key) && isClean(inside));
 
 // Read a pasted text: { progress }, checked and ready to be stored, or { failed }, the key of the text that says why not.
-// With `withoutGames`, an unfinished game that cannot be used (too old, for instance) is left out, and the rest still counts.
-function readCode(pasted, withoutGames = false) {
+// With `inPart`, for the safe copy of the store apps, a part that cannot be used (an unfinished game that is too old, for instance) is left
+// out, and the rest still counts. Nobody can copy that one again, as they can a code.
+function readCode(pasted, inPart = false) {
   const found = decode(pasted), bad = { failed: "move.bad" };
   if (!isObject(found)) return bad;
   if (found.saveVersion > SAVE_VERSION) return { failed: "move.newer" };                     // (an icon that has not been updated yet)
   try {
-    if (!isClean(found)) return bad;
-    const progress = {};
+    if (!inPart && !isClean(found)) return bad;
+    const progress = inPart ? { [CHALLENGES_KEY]: emptyChallengesDone(), [STATS_STORAGE_KEY]: emptyStats() } : {};
     for (const [key, { check }] of Object.entries(MOVED)) {
       if (!Object.hasOwn(found, key)) continue;
-      progress[key] = check(found[key]);
-      if (progress[key] === null && withoutGames && [GAME_STORAGE_KEY, RUN_STORAGE_KEY].includes(key)) { delete progress[key]; continue; }
-      if (progress[key] === null) return bad;
+      let good = null;
+      try { good = isClean(found[key]) ? check(found[key]) : null; } catch (err) { /* so odd that the check fell over it */ }
+      if (good !== null) progress[key] = good;
+      else if (!inPart) return bad;
     }
     return CHALLENGES_KEY in progress && STATS_STORAGE_KEY in progress ? { progress } : bad;    // (every code has these)
   } catch (err) {
@@ -194,11 +196,12 @@ const move = {
   copied: null,       // what became of Copy: null (not pressed yet), "done", or "byHand" (the browser does not let us)
   failed: null,       // the key of the text that says why a code was not taken, or null
   waiting: null,      // progress from a code, while the sheet asks whether to replace yours
+  fromCopy: false,    // ...that progress comes from the phone's safe copy (native_copy.js), and the sheet only asks this
 };
 const MOVED_FLAG = "chinchon-moved";       // sessionStorage: progress was just brought in, and the page loads again (loadAgain)
 
 function setMoveOpen(open) {
-  Object.assign(move, { open, copied: null, failed: null, waiting: null });
+  Object.assign(move, { open, copied: null, failed: null, waiting: null, fromCopy: false });
   if (open) state.showSettings = false;    // it opens in place of Settings
   document.getElementById("move-code").value = document.getElementById("move-text").value = "";
   render();
@@ -245,6 +248,10 @@ function renderMove() {
   error.hidden = move.failed === null;
   error.textContent = move.failed ? t(move.failed) : "";
   document.getElementById("move-in").hidden = move.waiting !== null;
+  for (const id of ["move-give", "move-in-title"]) document.getElementById(id).hidden = move.fromCopy;
+  document.getElementById("move-title").textContent = t(move.fromCopy ? "copy.title" : "move.open");
+  document.getElementById("move-ask-text").textContent = t(move.fromCopy ? "copy.ask" : "move.ask");
+  document.getElementById("move-theirs-title").textContent = t(move.fromCopy ? "copy.theirs" : "move.theirs");
   document.getElementById("move-ask").hidden = move.waiting === null;
   if (move.waiting) {
     document.getElementById("move-theirs").textContent = progressText(move.waiting);
@@ -278,6 +285,14 @@ function takeCode() {
   } else {
     render();
   }
+}
+
+// There is progress here, and other progress in the phone's safe copy: which one counts? (startCopying in native_copy.js)
+function askAboutCopy(progress) {
+  setMoveOpen(true);
+  Object.assign(move, { waiting: progress, fromCopy: true });
+  render();
+  document.getElementById("move-no").focus();
 }
 
 // Store it, and load the page again, so that every file reads its part anew
@@ -323,8 +338,12 @@ document.getElementById("move-sheet").addEventListener("click", (e) => {
 document.getElementById("move-copy").addEventListener("click", copyCode);
 document.getElementById("move-take").addEventListener("click", takeCode);
 document.getElementById("move-text").addEventListener("input", () => { move.failed = null; renderMove(); });
-document.getElementById("move-yes").addEventListener("click", () => bringIn(move.waiting));
+document.getElementById("move-yes").addEventListener("click", () => {
+  if (!move.fromCopy) bringIn(move.waiting);
+  else if (!takeCopy(move.waiting)) setMoveOpen(false);          // (native_copy.js; nothing has changed then, and the next start asks again)
+});
 document.getElementById("move-no").addEventListener("click", () => {
+  if (move.fromCopy) { setMoveOpen(false); beginCopying(); return; }
   move.waiting = null;
   render();
   document.getElementById("move-text").select();                 // (selected: pasting another code replaces it)
