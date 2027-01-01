@@ -2,11 +2,15 @@
 // desktop sizes, with 1 to 3 CPUs and in both languages: nothing on the table covers anything
 // else, the play buttons are inside the window, and nothing scrolls sideways. The same for the title screen
 // and for the screens of a run ("Abuela Takes No Prisoners") at their fullest.
+// `node tests/browser/layout.js <dir>` also saves a picture of every case in <dir>. Without <dir> it takes none:
+// there are about a thousand, and they take twenty times as long as the checks themselves.
 const { chromium } = require('playwright');
 const path = require('path');
-const { OUT, makeChecker, GAME_URL } = require('./helpers');
+const { OUT, makeChecker, GAME_URL, asIphoneApp } = require('./helpers');
 
-// [name, width, height, touch screen?]
+const picture = async (page, file) => { if (process.argv[2]) await page.screenshot({ path: path.join(OUT, file) }); };
+
+// [name, width, height, touch screen?, installed on an iPhone?]
 const SIZES = [
   ['small phone',       360, 640, true],
   ['iPhone SE',         375, 667, true],
@@ -19,6 +23,7 @@ const SIZES = [
   ['big tablet',        1032, 1376, true],
   ['laptop',            1280, 800, false],
   ['short window',      1280, 620, false],
+  ['installed iPhone SE', 375, 647, true, true],     // (true: with the strip that only the installed app on an iPhone has)
 ];
 
 // The moments to look at. Each sets `state` by hand, with no CPU move left pending, so the
@@ -111,7 +116,7 @@ function measureHome(step) {
 (async () => {
   const browser = await chromium.launch();
   const { errors, check, finish } = makeChecker();
-  for (const [name, width, height, touch] of SIZES) {
+  for (const [name, width, height, touch, installed] of SIZES) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' });
     const page = await context.newPage();
     // WIDE_FONT=1 node tests/browser/layout.js: with a font as wide as those of Android and Linux (as on GitHub's
@@ -121,11 +126,12 @@ function measureHome(step) {
       document.documentElement.style.setProperty('--font-serif', '"DejaVu Serif", Georgia, serif');
     }));
     page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+    if (installed) await asIphoneApp(page);
     await page.goto(GAME_URL);
     // The title screen at its fullest: on a first visit, with a game to continue, and from an online room
     const homeProblems = async (lang, moment, step = 'title') => {
       await page.evaluate(l => setLanguage(l), lang);
-      await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-home-${moment}.png`) });
+      await picture(page, `layout-${name.replace(/ /g, '-')}-${lang}-home-${moment}.png`);
       return (await page.evaluate(measureHome, step)).map(p => `${moment}: ${p}`);
     };
     const report = (lang, problems) =>
@@ -157,7 +163,7 @@ function measureHome(step) {
           await page.evaluate(`(${setUp})(); render();`);
           problems.push(...(await page.evaluate(measure)).map(p => `${moment}: ${p}`));
           const file = `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-${moment}.png`;
-          await page.screenshot({ path: path.join(OUT, file) });
+          await picture(page, file);
         }
         if (cpus > 1) {                               // you are out, and the CPUs play on: Skip to the end
           await page.evaluate(() => {
@@ -166,10 +172,10 @@ function measureHome(step) {
           });
           problems.push(...(await page.evaluate(measure)).map(p => `out: ${p}`));
           if (!(await page.isVisible('#skip-btn'))) problems.push('out: no Skip button');
-          await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-out.png`) });
+          await picture(page, `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-out.png`);
           await page.evaluate(() => { state.phase = 'roundOver'; render(); });       // (after a round, with its results hidden)
           problems.push(...(await page.evaluate(measure)).map(p => `out, round over: ${p}`));
-          await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-outover.png`) });
+          await picture(page, `layout-${name.replace(/ /g, '-')}-${lang}-${cpus}-outover.png`);
         }
         check(problems.length === 0, `${name} (${width}x${height}) ${lang}, ${cpus} CPU(s)${problems.length ? ': ' + problems.join('; ') : ''}`);
       }
@@ -179,7 +185,7 @@ function measureHome(step) {
       const problems = [];
       for (let step = 1; step <= 3; step++) {
         problems.push(...(await page.evaluate(measure)).filter(p => !p.includes('-btn')).map(p => `step ${step}: ${p}`));
-        await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-tutorial-${step}.png`) });
+        await picture(page, `layout-${name.replace(/ /g, '-')}-${lang}-tutorial-${step}.png`);
         await page.evaluate(() => tutorialNext());
       }
       check(problems.length === 0, `${name} (${width}x${height}) ${lang}, tutorial${problems.length ? ': ' + problems.join('; ') : ''}`);
@@ -201,7 +207,7 @@ function measureHome(step) {
       const look = async (moment, step, setUp) => {
         await page.evaluate(`setLanguage('${lang}'); (${setUp})(); render();`);
         problems.push(...(await page.evaluate(step ? measureHome : measure, step)).map(p => `${moment}: ${p}`));
-        await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-run-${moment}.png`) });
+        await picture(page, `layout-${name.replace(/ /g, '-')}-${lang}-run-${moment}.png`);
       };
       await look('rival', 'runScreen', () => { state.run.phase = 'rival'; });
       // (the first rival, with the switch for Grudge and its explanation; a rule of two rivals takes the most room)
@@ -250,7 +256,7 @@ function measureHome(step) {
         const panel = document.querySelector('#dig .panel').getBoundingClientRect();
         return panel.top < 0 || panel.bottom > innerHeight || panel.left < 0 || panel.right > innerWidth ? ['the Rummage panel does not fit'] : [];
       }));
-      await page.screenshot({ path: path.join(OUT, `layout-${name.replace(/ /g, '-')}-${lang}-run-dig.png`) });
+      await picture(page, `layout-${name.replace(/ /g, '-')}-${lang}-run-dig.png`);
       await page.evaluate(() => {
         runView.digging = false; state.drawPile.push(...state.discardPile.splice(1)); state.stakes = 1; state.skipNext = false;
         state.run.charms = ['luckySeven', 'earlyBird', 'lightFigures', 'cleanSweep', 'secondLook'];
@@ -261,6 +267,17 @@ function measureHome(step) {
       const usual = `state.run.level = 0; state.run.learned = ['cura', 'maestro']; state.run.second = state.run.confiscated = null;`;
       await look('strict-rival', 'runScreen', `() => { ${strictest} state.run.confiscated = 'secondLook'; state.run.phase = 'rival'; }`);
       await look('strict-table', null, `() => { state.run.phase = 'playing'; }`);
+      // The tip about the speed, with a tough rival, four charms and the longest rule
+      await look('speed', 'runScreen', `() => {
+        runRecord.rivals = { primo: { won: 4, lost: 0, last: 'won' } }; saveStore(RUN_RECORD_KEY, runRecord);      // (render() reads it again)
+        state.run.confiscatedWas = state.run.confiscated; state.run.charmsWere = state.run.charms; state.run.learned = [];
+        Object.assign(state.run, { table: 5, charms: state.run.charms.slice(0, 4), confiscated: null, phase: 'rival' });
+      }`);
+      if (!(await page.isVisible('#run-speed-tip'))) problems.push('no tip about the speed');
+      await page.evaluate(() => {
+        runRecord.rivals = {}; saveStore(RUN_RECORD_KEY, runRecord);
+        Object.assign(state.run, { table: 6, charms: state.run.charmsWere, confiscated: state.run.confiscatedWas }); delete state.run.charmsWere; delete state.run.confiscatedWas;
+      });
       // ...with the rules of the two animals: their texts, a theft on show, and a guarded discard
       await look('animals-rival', 'runScreen', `() => { ${strictest} state.run.learned = ['chihuahua', 'mapache', 'cura']; state.run.phase = 'rival'; }`);
       await look('animals-theft', null, `() => {

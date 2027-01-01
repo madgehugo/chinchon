@@ -109,6 +109,33 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Installed on an iPhone: since iOS 26 the system blurs the top of the page, below the status bar (the clock) as well, with
+   the title and the pop-ups there. It uses a plain colour instead if it finds an element at the top edge that is fixed, as
+   wide as the screen, more than 10px high and of one solid colour: this strip. (That needs the
+   apple-mobile-web-app-status-bar-style of index.html too. With that the page begins under the status bar, and
+   safe-area-inset-top is 0. An icon from before still has the page behind the status bar, and an inset.)
+   The strip goes over the page, which scrolls away behind it, and under the panels (z-index 40), which darken it with
+   the rest. Only iPhones and iPads know -webkit-touch-callout; everywhere else there is no strip. */
+#status-strip { display: none; }
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    body {
+      --strip-h: max(12px, env(safe-area-inset-top, 0px));
+      padding-top: var(--strip-h);
+      /* the light comes from the middle here, so that the page is as dark at its top as the strip */
+      background: radial-gradient(ellipse 120% 70% at 50% 50%, var(--room-hi), var(--room) 70%) fixed, var(--room);
+    }
+    #topbar { margin-top: min(0px, env(safe-area-inset-top, 0px) - 4px); }      /* (no inset: part of the strip's room comes from the bar's own) */
+    #status-strip {
+      display: block;
+      position: fixed; top: 0; left: 0; right: 0; z-index: 35;
+      height: var(--strip-h);
+      background-color: var(--room);
+      pointer-events: none;
+    }
+  }
+}
+
 /* ---------- Top bar: title, round, panel buttons ---------- */
 #topbar {
   width: min(var(--table-w), 100%);
@@ -169,7 +196,7 @@ h1 {
    render() puts the class off-table on the <body> while one of them is open. Then everything but these two,
    the panels, notes and fireworks over them and the hidden drawing of the icons (an <svg>) is out of sight.
    "body.off-table > :not(...)" = every direct child of the body except these. */
-body.off-table > :not(#home, #run, .overlay, #feedback-toast, #unlock-pop, #fireworks, svg), body.off-table #results { display: none !important; }
+body.off-table > :not(#home, #run, #status-strip, .overlay, #feedback-toast, #unlock-pop, #fireworks, svg), body.off-table #results { display: none !important; }
 #home, #run {
   flex: 1 0 auto;                     /* fill the window; taller if it must be, and then the page scrolls */
   display: flex; justify-content: center; align-items: center;
@@ -291,6 +318,9 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #grudge-choice { display: grid; gap: 8px; }
 #grudge-text { margin: 0; text-align: center; font-size: var(--fs-sm); line-height: 1.4; }
 #grudge-spend { font-size: var(--fs-sm); }
+/* "Shall your rivals play faster?", once (speedTipOpen in ui_run.js) */
+#run-speed-tip { display: grid; gap: 6px; font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; }
+#run-speed-tip p { margin: 0; text-align: center; }
 /* Challenges to try, before the first rival: the icon of the reward, and beside it what to do */
 #run-tips-list { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.4; }
 #run-tips-list li { display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; }
@@ -404,6 +434,8 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
 #run.tight #run-tips h3 { margin-bottom: 4px; }
 #run.tight #run-tips-list { gap: 5px; font-size: .78rem; line-height: 1.3; }
 #run.tight :is(#run-earned, #run-rewards) { padding: 5px 10px; font-size: .78rem; line-height: 1.3; }
+#run.tight #run-speed-tip { gap: 3px; padding: 5px 10px; font-size: .78rem; line-height: 1.3; }
+#run.tight #run-speed-tip .opt { padding-block: 0; }
 #run.tight #run-offer .charm { padding: 6px 10px; }
 #run.tight #run-offer :is(.charm-text, .charm-pair) { font-size: .75rem; line-height: 1.25; }
 #run.tight[data-phase="charm"] .home-buttons button { padding-inline: 8px; font-size: var(--fs-sm); }     /* (side by side, also in Spanish) */
@@ -419,6 +451,9 @@ button.quiet { color: var(--text-felt); background: none; box-shadow: none; }
   #run.tight .tip-icon { font-size: 16px; }
   #run.tight #run-tips h3 { display: none; }              /* (what they are is clear from their rewards) */
   #run.tight #grudge-choice .opt { min-height: 0; padding-block: 1px; }
+  #run.tight #run-speed-tip { grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding-block: 2px; font-size: var(--fs-xs); line-height: 1.25; }
+  #run.tight #run-speed-tip p { text-align: left; }
+  #run.tight #run-speed-tip .opt { min-height: 0; }
   #home-run.tight #level-rules, #home-run.tight #grudge-text, #home-run.tight .home-note { font-size: var(--fs-xs); line-height: 1.25; }
   #run.tight #run-box { gap: 4px; }
   #run.tight #grudge-spend { min-height: 26px; }

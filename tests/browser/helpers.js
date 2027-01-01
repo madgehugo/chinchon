@@ -1,6 +1,7 @@
 // Shared by the browser tests (needs Playwright; see README)
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 
 const GAME_URL = 'file://' + path.join(__dirname, '..', '..', 'index.html');   // the game, opened from disk
 const OUT = process.argv[2] || os.tmpdir();                                // screenshots go here
@@ -59,6 +60,14 @@ async function reloadFinished(page) {
   await page.evaluate(() => { closeHome(); loadGame(); resumeTurn(); });
 }
 
+// Show the page as it is when installed on an iPhone with iOS 26 or later: with the strip at its top (#status-strip in
+// style.css), which no other browser has. It takes the two conditions out of the style sheet on its way to the page. Call it before page.goto.
+const asIphoneApp = page => page.route('**/style.css', route => {
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'style.css'), 'utf8');
+  const open = css.replace('@media (display-mode: standalone)', '@media all').replace('@supports (-webkit-touch-callout: none)', '@supports (display: block)');
+  return route.fulfill({ contentType: 'text/css', body: open });
+});
+
 // Clear records the way a player does, in the open Scores sheet: tick them in the list that Reset opens.
 // `what`: "record", "achievements" or "challenges" (the data-reset of its line in index.html)
 async function resetRecords(page, ...what) {
@@ -67,4 +76,4 @@ async function resetRecords(page, ...what) {
   await page.click('#reset-yes');
 }
 
-module.exports = { resetRecords, GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes, openTable, newGameFromTitle, reloadTable, reloadFinished };
+module.exports = { asIphoneApp, resetRecords, GAME_URL, OUT, makeChecker, noCpuClose, cpu1Closes, openTable, newGameFromTitle, reloadTable, reloadFinished };

@@ -29,7 +29,8 @@ npm install && npx playwright install chromium    # once, for the browser tests
 cd server && npm install && cd ..  # once, for the online tests (the server's one library)
 npm run test:browser              # title screen, phone feel (dropping cards on the pile, the wait before the results, Android's back button), drag, touch, results panel, laying off, 1-3 CPU layouts, 11 screen sizes, phone layout, animations, language switch, toasts and sound, resume, undo, runs and the counting of their points, the rivals who guard and steal, tutorial, offline, store app, online, feedback
 cd server && npm test             # the online server: whole games, the hidden-card check, disconnects, limits
-node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir>
+npm run test:browser -- undo resume   # ...only these; --jobs N: how many at a time (half the CPU cores if you do not say)
+node tests/browser/layout.js <dir>  # only the screen sizes; saves a picture of each case in <dir> (about a thousand, two minutes; without <dir> none, seven seconds)
 node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png and the app/ icons (commit them)
 ```
 
@@ -40,6 +41,9 @@ node tools/make_icons.js          # after changing icon.svg: redraws icons/*.png
   e.g. on GitHub Pages; `DEVELOPING` in `start.js`), but not for players; open the console (F12) and look for
   "All ... tests passed" or "TEST FAILED: ...". Each browser test prints `ok` or `FAIL` per check and exits
   with an error if any check failed.
+* `tests/browser/all.js` (`npm run test:browser`) runs every file in that folder, several at a time, in about a minute, and prints what each one said when it is done.
+  A new test needs no entry there. Each is a process with a browser of its own; one that needs a server takes a free port. What keeps them quick: no pictures that nobody looks at, reduced motion
+  where the movement is not what is tested, and no long games in one `page.evaluate` with animations on (none can finish meanwhile, so they pile up).
 * `bench.js` rotates seats and the starting player, and plays every deal twice from the same seeded shuffle with the two
   sides in swapped seats ("duplicate dealing"), so both sides get identical cards. `<rounds>` counts plays (3200 = 1600
   deals). It prints a standard error computed from the per-deal differences; differences under about two standard

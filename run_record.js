@@ -30,9 +30,10 @@ const RUNS_REMEMBERED = 20;           // how many runs `seen` goes back
 // ("won" or "lost", for you). The gallery shows whom you have beaten, and the rivals remember it too
 // (both in ui_run.js). A rival you have never finished a table with is not in it.
 // `unlocked`: the strictest level you may play (LEVELS in run.js); `level`: the one you chose last; `levelWon`: the strictest you have won
+// `speedKnown`: do you know that there is a Speed setting? (you have seen the tip about it, or changed it yourself)
 // `grudge`: do you play your runs with grudges (your last choice)? `grudgeKnown`: has the switch for it been explained to you?
 const emptyRunRecord = () => ({ version: RUN_STORE_VERSION, seen: [], runs: 0, wins: 0, tables: 0, furthest: 0, rivals: {},
-                                unlocked: 0, level: 0, levelWon: 0, grudge: true, grudgeKnown: false });
+                                unlocked: 0, level: 0, levelWon: 0, grudge: true, grudgeKnown: false, speedKnown: false });
 // `unlocked`: id -> when (a date as text). `charms`: the ids of every charm you have ever owned.
 const emptyRunAchievements = () => ({ version: RUN_STORE_VERSION, seen: [], unlocked: {}, wins: 0, tables: 0, charms: [] });
 
@@ -80,8 +81,8 @@ let runJustUnlocked = [];             // the ids this table unlocked, for the sc
 // levels you have opened (a reset should not lock a part of the game) and what you chose for your runs.
 function resetRunRecord() {
   refreshRunRecord();
-  const { seen, unlocked, level, grudge, grudgeKnown } = runRecord;
-  runRecord = { ...emptyRunRecord(), seen, unlocked, level, grudge, grudgeKnown };
+  const { seen, unlocked, level, grudge, grudgeKnown, speedKnown } = runRecord;
+  runRecord = { ...emptyRunRecord(), seen, unlocked, level, grudge, grudgeKnown, speedKnown };
   saveStore(RUN_RECORD_KEY, runRecord);
 }
 function resetRunAchievements() {
@@ -113,6 +114,16 @@ function noteGrudgeKnown() {
   runRecord.grudgeKnown = true;
   saveStore(RUN_RECORD_KEY, runRecord);
 }
+
+// The same for the Speed setting: the tip about it does not come again
+function noteSpeedKnown() {
+  refreshRunRecord();
+  if (runRecord.speedKnown) return;
+  runRecord.speedKnown = true;
+  saveStore(RUN_RECORD_KEY, runRecord);
+}
+// How many tables you have played to the end, won or lost
+const tablesPlayed = () => Object.values(runRecord.rivals).reduce((sum, met) => sum + met.won + met.lost, 0);       // (reduce adds them up)
 
 /* ---------------------------------------------------------
    The challenges you have done, and so what is unlocked

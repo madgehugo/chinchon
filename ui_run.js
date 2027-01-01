@@ -27,6 +27,7 @@ const runView = {
   infoOpen: false,     // is the panel about the charms and the rival open?
   giving: null,        // "swap" or "steal": you are choosing which card to give away for that charm
   digging: false,      // Rummage: is the panel with the last few discards open?
+  tookSpeed: false,    // have you just used the choice in the tip about the speed? It stays open until you sit down
   spentAt: -Infinity,  // when you last spent a grudge (performance.now(), in milliseconds)
 };
 
@@ -169,6 +170,8 @@ function runGo() {
   if (phase === "rival") {
     if (grudgePlace()) noteGrudgeKnown();         // (run_record.js)
     if (tellsEarned()) noteEarnedTold();
+    if (speedTipOpen()) noteSpeedKnown();         // (run_record.js)
+    runView.tookSpeed = false;
     // The table was set behind this screen. Forget that, so that the cards are dealt before your eyes.
     animSeen.deals = null;                        // (effects.js)
     document.activeElement.blur();                // (so that Enter does not press this button again)
@@ -201,6 +204,7 @@ function renderRun() {
   renderRunRecords();
   renderDig();
   renderGrudgeChoice();
+  renderSpeedTip();
   fitScreen("home-run");
   if (!open) return;
 
@@ -359,6 +363,29 @@ function charmChip(id) {
 document.getElementById("run-go").addEventListener("click", runGo);
 document.getElementById("run-title").addEventListener("click", leaveTable);              // (ui_home.js; it saves the run)
 document.getElementById("res-run").addEventListener("click", leaveResults);
+
+/* ---------------------------------------------------------
+   A tip: the rivals can play faster
+   ---------------------------------------------------------
+   The Speed setting is easy to miss. So once, when you have played a few tables at the normal speed, the introduction
+   of a rival has the choice on it. It goes when you sit down, whatever you chose. Not with the first rival or La Abuela,
+   whose screens are full enough.
+   --------------------------------------------------------- */
+const SPEED_TIP_AFTER = 4;                        // tables played to the end, in all your runs
+function speedTipOpen() {
+  if (!runScreenOpen() || state.run.phase !== "rival" || state.run.table === 1 || state.run.table === TABLES.length) return false;
+  if (runView.tookSpeed) return true;             // (it must not disappear under your finger when you choose)
+  return !fastRuns && !runRecord.speedKnown && tablesPlayed() >= SPEED_TIP_AFTER;           // (run_record.js)
+}
+function renderSpeedTip() {
+  document.getElementById("run-speed-tip").hidden = !speedTipOpen();
+  document.getElementById("run-speed-too").value = fastRuns ? "fast" : "normal";            // (game.js)
+}
+document.getElementById("run-speed-too").addEventListener("change", (e) => {
+  runView.tookSpeed = true;
+  noteSpeedKnown();                               // (run_record.js) it will not come again, also if the page is closed now
+  chooseSpeed(e.target.value);                    // (ui.js)
+});
 
 /* ---------------------------------------------------------
    Grudge (section 3 of run.js)

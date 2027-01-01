@@ -16,9 +16,11 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, resetRecords } = require('./help
   const hand = () => page.evaluate(() => state.hands[0].map(cardKey).join(' '));
   const run = () => page.evaluate(() => state.run);
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-  const goHome = async () => { await page.reload(); await noCpuClose(page); await sameRivals(); };
+  const goHome = async () => { await page.reload(); await noCpuClose(page); await sameRivals(); await countFast(); };
   const face = where => page.getAttribute(`${where} .portrait`, 'data-face');       // "primo calm": who, and in which mood
-  // The points of a round are counted step by step (ui_score.js, tested in scoring.js): wait for the end of that
+  // The points of a round are counted step by step (ui_score.js, tested in scoring.js): wait for the end of that.
+  // This test ends about twenty tables, so here the steps follow each other quickly.
+  const countFast = () => page.evaluate(() => { STEP_MS.normal = 30; REVEAL_MS.normal = 100; });
   const counted = () => page.waitForFunction(() => !countingPoints() && !justCounted());
   // End the table with a round nobody closes: the loser is far over the limit
   const endTable = async won => {
@@ -43,6 +45,7 @@ const { GAME_URL, OUT, makeChecker, noCpuClose, resetRecords } = require('./help
   await page.goto(GAME_URL);
   await noCpuClose(page);
   await sameRivals();
+  await countFast();
   await page.click('#tutorial-no');
 
   // ---- A Classic game first, to come back to ----

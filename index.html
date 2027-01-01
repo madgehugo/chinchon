@@ -27,7 +27,10 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="apple-mobile-web-app-title" content="Chinchón">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Not "black-translucent": since iOS 26 the iPhone blurs the top of an installed page that lies under its status bar.
+     This and #status-strip (style.css) together prevent it. iOS notes it when the icon is added: for an icon that is
+     on the home screen already, a change here does nothing. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 
 <!-- Files in this project (all in one folder; just open index.html):
        style.css  how it looks
@@ -57,6 +60,8 @@
 </head>
 
 <body>
+<!-- Installed on an iPhone: a plain strip behind the status bar (see style.css) -->
+<div id="status-strip" aria-hidden="true"></div>
 <!-- Top bar: the title with the round under it, the buttons that open panels, and Sound on/off.
      The icons are SVG symbols that ui.js puts into the page at load (ICON_SPRITE);
      <use href="#ico-..."> draws one. Icon buttons have no visible text, so their
@@ -190,6 +195,16 @@
       <div><p id="run-next" hidden></p><p id="run-rule-text"></p><p id="run-rule-short"></p></div>
     </div>
     <p id="run-confiscated" hidden></p>
+    <!-- Once, after a few tables: that the rivals can play faster (speedTipOpen). The same choice as in Settings -->
+    <div id="run-speed-tip" class="home-note" hidden>
+      <p data-i18n="run.speedTip">You've got the hang of it. Want your rivals to play faster? You can always change this in Settings.</p>
+      <label class="opt"><span data-i18n="run.speed">Speed</span>
+        <select class="segmented" id="run-speed-too">
+          <option value="normal" data-i18n="set.runSpeed.normal" selected>Normal</option>
+          <option value="fast" data-i18n="set.runSpeed.fast">Fast</option>
+        </select>
+      </label>
+    </div>
     <!-- Before the first rival: for whoever played before, once, that charms are earned now; and challenges to try -->
     <p id="run-earned" class="home-note" hidden></p>
     <div id="run-tips" hidden>

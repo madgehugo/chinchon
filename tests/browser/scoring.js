@@ -275,6 +275,39 @@ const YOU = 4, RIVAL = 4;          // how many steps that makes: cards, Dance Fl
   await speeds.locator('#run-speed-setting .segments button').nth(0).click();
   await speeds.reload();
   check(await speeds.evaluate(() => !fastRuns), 'changed during a run, it is remembered too');
+  check(await speeds.evaluate(() => JSON.parse(localStorage.getItem(RUN_RECORD_KEY)).speedKnown), 'whoever has used the setting needs no tip about it');
+
+  // ---- The tip that there is such a setting: once, on the introduction of a rival, after a few tables ----
+  const tip = await open({ reducedMotion: 'reduce' });
+  // The introduction of table `table`, after `played` tables in all
+  const meet = (table, played) => tip.evaluate(([table, played]) => {
+    if (!state.run) newRun(1);
+    runRecord.rivals = { primo: { won: played - 1, lost: 1, last: 'won' } };
+    saveStore(RUN_RECORD_KEY, runRecord);
+    Object.assign(state.run, { table, phase: 'rival' });
+    dealTable(); clearTimeout(state.timer);
+    state.run.phase = 'rival'; showTable();
+  }, [table, played]);
+  const tipShows = () => tip.isVisible('#run-speed-tip');
+  await meet(2, 3);
+  check(await tip.isVisible('#run') && !(await tipShows()), 'no tip about the speed after three tables');
+  await meet(1, 4);
+  check(!(await tipShows()), '...nor with the first rival of a run');
+  await meet(6, 4);
+  check(!(await tipShows()), '...nor with La Abuela');
+  await meet(2, 4);
+  check(await tipShows(), 'after four tables there is one');
+  await tip.screenshot({ path: `${OUT}/speed-tip-390.png` });
+  await tip.locator('#run-speed-tip .segments button').nth(1).click();
+  check(await tip.evaluate(() => fastRuns) && await tipShows() && await tip.getAttribute('#run-speed-tip .segments button:nth-child(2)', 'aria-pressed') === 'true',
+        'Fast, chosen there, counts at once, and the tip stays until you sit down');
+  check(await tip.evaluate(() => document.getElementById('run-speed').value === 'fast' && JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY))['run-speed'] === 'fast'),
+        '...and Settings says the same');
+  check(await tip.evaluate(() => JSON.parse(localStorage.getItem(RUN_RECORD_KEY)).speedKnown), '...and it will not come again, even if the page is closed now');
+  await tip.click('#run-go');
+  await tip.evaluate(() => { clearTimeout(state.timer); setFastRuns(false); });
+  await meet(3, 5);
+  check(!(await tipShows()) && await tip.evaluate(() => { resetRunRecord(); return runRecord.speedKnown; }), 'it comes only once, also after a reset');
   const classic = await open();
   await openTable(classic);
   await classic.click('#settings-btn');

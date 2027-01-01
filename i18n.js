@@ -316,6 +316,8 @@ const STRINGS = {
     "run.tableLost": "{rival} wins the table",
     "run.seeEnd": "End of the run",
     "run.seeProud": "See what La Abuela says",
+    "run.speed": "Speed",
+    "run.speedTip": "You've got the hang of it. Want your rivals to play faster? You can always change this in Settings.",
     "run.won": "You beat La Abuela!",
     // What La Abuela says then: 1 the first time that you win a run, one of the others after that
     "run.proud.1": "Come here, let me look at you. Forty years at this table, and now I know who gets my deck.",
@@ -1164,6 +1166,8 @@ const STRINGS = {
     "run.tableLost": "{rival} gana la mesa",
     "run.seeEnd": "Fin de la racha",
     "run.seeProud": "A ver qué dice La Abuela",
+    "run.speed": "Velocidad",
+    "run.speedTip": "Ya le has cogido el truco. ¿Quieres que tus rivales jueguen más rápido? Siempre puedes cambiarlo en Ajustes.",
     "run.won": "¡Has ganado a La Abuela!",
     "run.proud.1": "Ven aquí, que te vea bien. Cuarenta años en esta mesa, y ya sé quién se queda con mi baraja.",
     "run.proud.2": "¡Otra vez! Eso te viene de familia. ¿Has comido?",

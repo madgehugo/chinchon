@@ -6,7 +6,9 @@ const { OUT, makeChecker, noCpuClose, openTable } = require('./helpers');
 (async () => {
   const browser = await chromium.launch();
   const { errors, check, finish } = makeChecker();
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // Reduced motion: the rounds at the end are played in one go, without a moment for the browser to finish an animation.
+  // They would pile up, and make every round slower than the one before (100 seconds instead of 7).
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') errors.push('console: ' + m.text()); });

@@ -6,7 +6,7 @@ const http = require('http');
 const path = require('path');
 const vm = require('vm');
 const { chromium } = require('playwright');
-const { makeChecker, newGameFromTitle } = require('./helpers');
+const { makeChecker, newGameFromTitle, asIphoneApp, GAME_URL } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
@@ -30,10 +30,12 @@ function pngSize(file) {
   }
   check(manifest.icons.some(i => i.purpose === 'maskable'), 'manifest has a maskable icon');
   check(pngSize(path.join(ROOT, 'icons', 'apple-touch-icon.png')) === '180x180', 'iOS icon is 180x180');
+  // (what keeps the top of the installed app from being blurred. Only an iPhone or its simulator can show whether it does: docs/APPS.md)
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check(html.includes('name="apple-mobile-web-app-status-bar-style" content="default"') && html.includes('id="status-strip"'), 'iOS: the status bar is not see-through, and there is a strip behind it');
 
   // 2. Everything index.html loads is in the service worker's list, and every listed file exists.
   // (The list is read out of sw.js and evaluated, since sw.js cannot be require()d.)
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const appFiles = vm.runInNewContext(sw.match(/const APP_FILES = (\[[\s\S]*?\]);/)[1]);
   const loaded = [...html.matchAll(/<(?:link [^>]*href|script src)="([^"]+)"/g)].map(m => m[1]);
@@ -110,6 +112,22 @@ function pngSize(file) {
   check((await page.locator('#hand-0 .card').count()) >= 7, '...and can be played');
   check(await page.evaluate(() => typeof runSelfTests === 'function' && document.getElementById('topbar') !== null),
         'all scripts and the page came from the offline copy');
+
+  // 4. Installed on an iPhone: the strip that keeps iOS from blurring the top is there on every screen, and nowhere else
+  const strip = where => where.evaluate(() => {
+    const el = document.getElementById('status-strip'), box = el.getBoundingClientRect(), style = getComputedStyle(el);
+    return style.display === 'block' && style.position === 'fixed' && box.top === 0 && box.width === innerWidth && box.height > 10 && /^rgb\(/.test(style.backgroundColor);     // (rgb, not rgba: solid)
+  });
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage();
+  await asIphoneApp(phone);
+  await phone.goto(GAME_URL);
+  const on = [await strip(phone)];                                              // the title screen,
+  await phone.evaluate(() => { answerTutorialOffer(); startRun(0); });
+  on.push(await phone.isVisible('#run') && await strip(phone));                 // the introduction of a rival,
+  await phone.click('#run-go');
+  on.push(await phone.isVisible('#table') && await strip(phone));               // and the table
+  check(on.join() === 'true,true,true', `iPhone: a solid strip at the top of the title screen, the run screen and the table (${on})`);
+  check(!(await page.isVisible('#status-strip')), '...and none in any other browser');
 
   await browser.close();
   finish();

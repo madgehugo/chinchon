@@ -770,6 +770,7 @@ function renderToggles() {
   // Nor in a run, whose rules are fixed, or in a tutorial that goes back to one.
   document.getElementById("settings-game").hidden = home.open || Boolean(state.run) ||
     (tutorial.active && (tutorial.fromHome || savedIn === RUN_STORAGE_KEY));
+  document.getElementById("run-speed").value = fastRuns ? "fast" : "normal";      // (the tip on the run screen can change it too)
   // The speed of a run is no business of a Classic or an online game
   document.getElementById("run-speed-setting").hidden = !(home.open || state.run);
   document.getElementById("scores-btn").setAttribute("aria-expanded", String(state.showScores));
@@ -1450,11 +1451,15 @@ document.getElementById("practice").addEventListener("change", (e) => {
   render();
 });
 
-// Speed, for runs only: takes effect from the CPU's next move
-document.getElementById("run-speed").addEventListener("change", (e) => {
-  setFastRuns(e.target.value === "fast");     // (game.js)
+// Speed, for runs only: takes effect from the CPU's next move. (The tip on the run screen has the same choice: ui_run.js)
+function chooseSpeed(value) {
+  setFastRuns(value === "fast");              // (game.js)
   saveSettings();
   render();
+}
+document.getElementById("run-speed").addEventListener("change", (e) => {
+  noteSpeedKnown();                           // (run_record.js) whoever finds it here needs no tip
+  chooseSpeed(e.target.value);
 });
 
 // The Sound button and the Sound setting turn sound on or off (sound.js); a card snap confirms that it is on

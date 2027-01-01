@@ -28,6 +28,7 @@ The mode is part of the game for everybody: New game asks which of the two. (It 
   rival's rule that changes them (`scoreSteps` in `rules.js` works them out, `ui_score.js` shows them). A tap ends the counting. Until then
   nothing on the page says how the round ended. A charm that only allows something (Open Door, Round Trip) is not a step.
 * Speed, a setting for this mode only: Fast makes the rival wait 500 ms before drawing and 400 ms before discarding, and counts the points faster.
+  It is easy to miss, so after four tables played to the end the introduction of a rival (tables 2 to 5) has the choice on it, once (`speedTipOpen` in `ui_run.js`).
 
 ### The charms
 

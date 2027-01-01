@@ -13,6 +13,11 @@ browser bars, and it opens without a network once it has been opened online once
 Updates: while online the app always loads the newest files (see `sw.js`), so once a push to `main` has passed the
 tests and is published, it reaches installed copies the next time they open. If the network does not answer within 4 seconds, the saved copy opens instead. Installing needs https, so it does not work from a file opened from disk.
 
+**The blurred top on iPhones.** Since iOS 26 the system blurs the top of an installed page, with the title and the pop-ups there, unless two things are right:
+the page does not ask for a see-through status bar (`apple-mobile-web-app-status-bar-style` in `index.html`), and a fixed element of one solid colour is at its top edge (`#status-strip` in `style.css`).
+The strip must be there on every screen (`tests/browser/pwa.js` checks that). Whether iOS then leaves the top alone, only an iPhone or its simulator shows (tried with iOS 27.2). iOS notes the first of the two when the icon is added, so **an icon from before
+2027 stays blurred** until the game is added to the home screen again. The new icon starts without the records, charms and unfinished games of the old one, which keeps its own: do not remove the old icon before you are sure.
+
 ## Phone app (App Store and Google Play)
 
 The store apps are the same files inside [Capacitor](https://capacitorjs.com), a native shell that shows the game

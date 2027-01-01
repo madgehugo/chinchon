@@ -85,6 +85,8 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   While it is open `state` holds settings and no game: nothing may be dealt, timed or saved. Save before calling `openHome()`. Going there
   from an online game keeps the seat without a connection (`online.resting`); nothing may reconnect until the player goes back.
 * Files must not contain the text `</script` (the single-file bundler refuses it).
+* **The top of the installed app on iPhones** is blurred by iOS unless `#status-strip` (`style.css`) is at the top edge, fixed, full width, at least 11px high and of one solid colour, and the status bar style in `index.html` stays `default`
+  (not `black-translucent`). It must be there on every screen, also the title screen, where `body.off-table` hides most things. No browser test can show the blur itself: see `docs/APPS.md`, and look at it in the iOS simulator, installed on the home screen, after changing either.
 * **Installable app:** a new file the page loads must also go into `APP_FILES` in `sw.js` (`tests/browser/pwa.js` checks).
   A new or renamed field of `state` needs `SAVE_VERSION` in `game.js` bumped, or old saved games load wrongly.
   `upgradeSave` there can bring an older save up to date, so that players keep their game (it does for `state.rules`).
@@ -126,6 +128,7 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   other charms, using it is the player's choice, and the risk should stay small.
 * An achievement pops up at the top of the screen for 4 seconds, in every mode; the line in the results stays.
 * Five levels, one more restriction each, opened by winning the one before; six pairs of charms. (What was measured and left out: "Balance" in `ROGUELIKE.md`.)
+* The tip about the Speed setting comes once, after four tables, on the introduction of a rival; Normal stays the default.
 * After your own discard a CPU waits 2 seconds (`CPU_PAUSE.undo` on top of `draw`), local games only.
 * The Undo counter in Your record and the "Indecisive" achievement (50 undos) count every undo, also in games that do not count.
 * The game opens on the title screen, also with an unfinished game (Continue is one tap). Only an online room or a room link goes past it.
@@ -180,7 +183,7 @@ node tools/properties.js                     # rules.js on random hands, against
 node tools/bench.js 1600 smart greedy        # CPU strength
 node tools/gamebench.js 4000 hard medium 40 4 --jobs 8   # CPU strength over whole games (~5 min)
 node tools/runbench.js 1500 --jobs 8         # how hard a run is (~5 min); --rivals: each rival at each table; --charms, --pairs: what each charm or pair is worth; --pool starting: a new player's ten charms; --level N; --last: strategies as La Abuela
-npm run test:browser                         # needs: npm install && npx playwright install chromium, and cd server && npm install
+npm run test:browser                         # all files of tests/browser/, several at a time (~1 min); `-- undo resume` runs only these. Needs: npm install && npx playwright install chromium, and cd server && npm install
 cd server && npm test                        # online server: whole games, hidden-card audit, disconnects, limits
 ```
 
@@ -188,7 +191,7 @@ cd server && npm test                        # online server: whole games, hidde
   and print to the browser console.
 * UI changes: run the browser tests and look at the page at about 390px width (no horizontal overflow, cards tappable).
 * `tests/browser/layout.js` checks overlaps and off-screen buttons at 11 screen sizes, both languages, 1-3 CPUs, the tutorial and a run;
-  run it alone after a layout change (`node tests/browser/layout.js <dir>` saves pictures of every case).
+  run it alone after a layout change (`node tests/browser/layout.js <dir>` saves pictures of every case, which takes two minutes instead of seconds).
   Run it with `WIDE_FONT=1` too: the fonts of Android and of GitHub's computers are wider than a Mac's, so texts take more lines there.
 * The page opens on the title screen: browser tests sit down with `openTable(page)` and reload with `reloadTable(page)` (`tests/browser/helpers.js`).
 * Tests in `tests.js` that move a CPU by hand must clear `state.timer` first, or the leftover timer goes off in the real game seconds later.
