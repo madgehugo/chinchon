@@ -19,6 +19,7 @@ if (TRYING) console.info(`?unlocks=${TRYING}: only for trying things out. Nothin
 // The dropdowns with few choices are drawn as buttons (ui.js); by now ui_online.js has made its copies too
 document.querySelectorAll("select.segmented").forEach(makeSegments);
 popChallenges(challengesDone.untold);      // (ui_run.js) challenges done just before the page was closed last time
+tellMoved();               // (ui_move.js) after progress was brought in from somewhere else
 openHome();                // (ui_home.js) the title screen, with last visit's settings (or the defaults written in index.html)
 
 // The Hints panel (a <details>, see renderAnalysis) starts unfolded where there is room for it

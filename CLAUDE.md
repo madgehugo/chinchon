@@ -11,7 +11,7 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
 ## Hard constraints
 
 * **Classic `<script>` tags in one shared global scope, no ES modules**, so the game works from `file://`.
-  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`; a file may only use what earlier
+  Script order in `index.html` is `rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, ui_move.js, start.js`; a file may only use what earlier
   files define at load time. `build_single.py` depends on the exact `<link>`/`<script src>` tag shapes in `index.html`.
 * **No libraries, no build step, no external requests** (the game itself; `app/` and `server/` are the exceptions, below).
   The one request the game makes is the online mode's WebSocket to the server (`serverUrl()` in `net.js`), which also
@@ -77,6 +77,8 @@ See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `doc
   A reset raises `challengesDone.resets`; runs (`feats.resets`) and other tabs that know of fewer forget what they remember. Whatever else remembers finished challenges must compare it too, or they come back.
   `state.run.grudges` is null in a run without Grudge, and then nothing about it may show. Spending one is saved at once (`#grudge-spend` in `ui_run.js`).
   A score of a close on the page must include the pot: take it from `closeOptions`.
+* **Move your progress** (`ui_move.js`) copies what is kept on the device as a code and takes one in. A new store, or a new field of one, needs its entry or its check in `MOVED` there
+  (`tests/browser/move.js` fails for a store that is not listed). A code is text from anybody: store nothing that has not been checked. Never put the seat in an online room in it.
 * **`?unlocks=none|all`** (`TRYING` in `ui.js`) starts with nothing or everything unlocked, on this computer only. It must never touch the real records: store things with `keep`, `kept` and `forget`,
   which then use `sessionStorage`, never with `localStorage` directly.
 * **Discarding without closing** goes through `playOn` (`game.js`), for people, CPUs and the tools: it fills The Pot (`state.pots`) and notes a close passed up.

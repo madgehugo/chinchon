@@ -16,7 +16,8 @@ tests and is published, it reaches installed copies the next time they open. If 
 **The blurred top on iPhones.** Since iOS 26 the system blurs the top of an installed page, with the title and the pop-ups there, unless two things are right:
 the page does not ask for a see-through status bar (`apple-mobile-web-app-status-bar-style` in `index.html`), and a fixed element of one solid colour is at its top edge (`#status-strip` in `style.css`).
 The strip must be there on every screen (`tests/browser/pwa.js` checks that). Whether iOS then leaves the top alone, only an iPhone or its simulator shows (tried with iOS 27.2). iOS notes the first of the two when the icon is added, so **an icon from before
-2027 stays blurred** until the game is added to the home screen again. The new icon starts without the records, charms and unfinished games of the old one, which keeps its own: do not remove the old icon before you are sure.
+2027 stays blurred** until the game is added to the home screen again. The new icon starts without the records, charms and unfinished games of the old one, which keeps its own. **Move your progress**, in Settings on the title screen, takes them along:
+copy the code in the old icon, paste it in the new one, and only then remove the old one. In an old icon that sheet explains this (`onOldIcon` in `ui_move.js`).
 
 ## Phone app (App Store and Google Play)
 

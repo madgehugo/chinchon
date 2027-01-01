@@ -97,17 +97,17 @@ function renderFeedback() {
   error.textContent = fb.status === "failed" ? t(fb.error || "feedback.err.failed") : "";
 }
 
-// The "thank you" toast. It has a place of its own at the top of the window, not the one over the piles
+// The "thank you" toast (or another text, by its key: ui_move.js). It has a place of its own at the top of the window, not the one over the piles
 // (showToast in ui.js): the sheet also opens from the title screen, where there is no table, and what a
 // CPU draws must not replace it. It looks the same (.toast in style.css).
-function showThanks() {
+function showThanks(key = "fb.thanks") {
   const box = document.getElementById("feedback-toast");
   clearTimeout(thanksTimer);
   box.innerHTML = "";
   const el = document.createElement("div");
   el.className = "toast";
-  el.dataset.i18n = "fb.thanks";                       // (so that a language switch rewrites it too)
-  el.textContent = t("fb.thanks");
+  el.dataset.i18n = key;                               // (so that a language switch rewrites it too)
+  el.textContent = t(key);
   box.appendChild(el);
   thanksTimer = setTimeout(() => {
     el.classList.add("leaving");                       // fade out, then go

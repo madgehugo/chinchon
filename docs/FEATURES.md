@@ -25,7 +25,7 @@
   X button, Escape or a tap on the background. At the table Settings has Play online, then three groups (on the title screen only App: the
   others are under New game there): Game (CPUs, level,
   deck, Practice mode, and New game, which also closes the sheet), Rules (folded: reshuffles per round, re-entries per player, rounds per
-  game, lay off leftovers) and App (language, sort mode, sound, and Speed: Normal or Fast, only for "Abuela Takes No Prisoners", so it is hidden in other games; after four tables the introduction of a rival offers it once). Settings with few choices show as a row of buttons; the
+  game, lay off leftovers) and App (language, sort mode, sound, and Speed: Normal or Fast, only for "Abuela Takes No Prisoners", so it is hidden in other games; after four tables the introduction of a rival offers it once). On the title screen it also has Move your progress, which copies everything kept on the device as a code and takes one in from elsewhere. Settings with few choices show as a row of buttons; the
   `<select>` behind them still holds the value (`makeSegments` in `ui.js`).
   Most settings have an (i) button that opens a short explanation under it (the `set.info.*` texts;
   the online create form's copies of the dropdowns have them too). Under your hand are only the play

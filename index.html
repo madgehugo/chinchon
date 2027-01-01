@@ -52,6 +52,7 @@
        ui_feedback.js the feedback sheet (bug reports and ideas, sent through the online server)
        achievements.js the achievements, in the Scores sheet and the round results
        run_record.js the record and achievements of that mode
+       ui_move.js the sheet that takes your progress to another device or icon
        sw.js      offline copy for the installed app (not a <script> below; start.js registers it)
        manifest.webmanifest, icons/   the app's name and icons when installed on a phone
      The scripts share one global scope, so the ORDER below matters:
@@ -524,6 +525,8 @@
       </label>
       <p class="opt-info" id="info-run-speed" data-i18n="set.info.runSpeed" hidden></p>
       </div>
+      <!-- Opens the sheet that moves your progress; on the title screen only (renderMove) -->
+      <button id="move-open" class="secondary" data-i18n="move.open">Move your progress</button>
       <!-- Opens the feedback sheet; hidden when there is no server to send reports through -->
       <button id="feedback-open" class="secondary" data-i18n="fb.open">Report a bug or send an idea</button>
       <!-- Keyboard help: style.css hides it on touch-only devices -->
@@ -744,6 +747,40 @@
 <!-- ...and an achievement that was just unlocked (renderUnlockPop in achievements.js). Screen readers say
      it (aria-live), and so the lines in the results and on the run screen, which say the same, are plain text -->
 <div id="unlock-pop" aria-live="polite"></div>
+<!-- "Move your progress" to another device or icon (ui_move.js): a code to copy here, and a box to paste one from there -->
+<div id="move-sheet" class="overlay sheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="move-title">
+    <div class="sheet-head">
+      <h2 id="move-title" data-i18n="move.open">Move your progress</h2>
+      <button id="move-close" class="secondary icon" data-i18n-aria="btn.closeHelp" data-i18n-title="btn.closeHelp" aria-label="Close" title="Close"><svg class="ui-icon" aria-hidden="true"><use href="#ico-close"/></svg></button>
+    </div>
+    <div class="online-part">
+      <p class="online-note" data-i18n="move.intro">Records, achievements, charms, settings and unfinished games are kept on this device only. With a code you can take them to another device, another browser or a new icon.</p>
+      <p id="move-icon-note" class="home-note" data-i18n="move.icon" hidden></p>
+      <h3 data-i18n="move.out">Take it from here</h3>
+      <button id="move-copy" data-i18n="move.copy">Copy the code</button>
+      <p id="move-copied" class="online-note" role="status" hidden></p>
+      <textarea id="move-code" rows="3" readonly hidden data-i18n-aria="move.code" aria-label="Your code"></textarea>
+      <h3 data-i18n="move.in">Bring it here</h3>
+      <div id="move-in">
+        <label for="move-text" class="feedback-label" data-i18n="move.paste">Paste a code from the other place</label>
+        <textarea id="move-text" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <button id="move-take" class="secondary" data-i18n="move.take" disabled>Bring it in</button>
+        <p id="move-error" role="alert" hidden></p>
+      </div>
+      <!-- Only if there is progress here that it would replace -->
+      <div id="move-ask" class="home-note" hidden>
+        <p data-i18n="move.ask">This replaces the progress you have here. It cannot be undone.</p>
+        <p><b data-i18n="move.theirs">In the code</b><br><span id="move-theirs"></span></p>
+        <p><b data-i18n="move.yours">Here now</b><br><span id="move-yours"></span></p>
+        <div class="home-buttons">
+          <button id="move-no" class="secondary" data-i18n="move.no">Keep what is here</button>
+          <button id="move-yes" data-i18n="move.yes">Replace it</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="feedback-sheet" class="overlay sheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
     <div class="sheet-head">
@@ -908,6 +945,7 @@
 <script src="ui_run.js"></script>
 <script src="achievements.js"></script>
 <script src="run_record.js"></script>
+<script src="ui_move.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

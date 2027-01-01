@@ -21,6 +21,7 @@
 | `run.js` | The mode "Abuela Takes No Prisoners": its rivals and charms, the rules they give each seat, the run from table to table (`state.run`), and the moves that some charms allow (`CHARM_MOVES`). |
 | `challenges.js` | The challenges of that mode, which unlock charms: the list, and the facts about a round and a table that count towards them (`state.run.feats`). |
 | `run_record.js` | The record, the achievements and the finished challenges of that mode, apart from the Classic ones. |
+| `ui_move.js` | The sheet "Move your progress": a code with everything that is kept on this device, to copy here and paste on another device or in a new icon. |
 | `ROGUELIKE.md` | The design of that mode: the rules, the charms and how they combine, the balance. |
 | `net.js` | Where your moves go (`act()`): into the game on this device, or to the online server; the connection, and putting the server's views into `state`. |
 | `tests.js` | Unit tests for the rules and CPU logic; they run on page load while developing (from disk, localhost or with `?test`) and report in the console (F12). |
@@ -48,7 +49,7 @@
 | `CLAUDE.md` | Notes for Claude Code (and a useful summary for any contributor). |
 
 The scripts share one global scope, so the order of the `<script>` tags in `index.html` matters: each file may use what
-the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
+the files above it define (`rules.js, i18n.js, hand_values.js, ai.js, game.js, run.js, challenges.js, net.js, tests.js, sound.js, tutorial.js, ui.js, record.js, effects.js, ui_score.js, ui_online.js, ui_feedback.js, ui_home.js, portraits.js, ui_run.js, achievements.js, run_record.js, ui_move.js, start.js`). A file may also call, from inside its functions, what later files define, as long as
 that only happens once `start.js` has run (`render()` in `ui.js` calls `animateChanges` from `effects.js`). They are plain scripts rather than ES modules so
 the game also works from `file://`, where browsers block modules.
 
@@ -148,6 +149,8 @@ the game also works from `file://`, where browsers block modules.
   the saved game back. So whoever calls `openHome()` must have saved the game first, as `leaveTable()` does. The settings of a game
   (`#game-settings`) are in the page once, and move between the Settings sheet and the step for a new game.
   Leaving an online game this way (`restOnline()` in `net.js`) closes the connection but keeps the room, and `resumeOnline()` takes the seat back.
+* **Moving progress** (`ui_move.js`). Each browser, device and iPhone icon has a localStorage of its own. The sheet makes one text of all stores (`MOVED`, `makeCode`): a checksum and the stores as JSON in base64, about 10,000 characters.
+  `readCode` checks all of a pasted one before `storeProgress` replaces what is there, all or nothing, and the page loads again. It replaces and does not add up, because the same games would count twice.
 * **Installing and offline.** `index.html` links `manifest.webmanifest` and the iOS icon; `start.js` registers `sw.js` on
   https or localhost only, and not in the store app. Every file the page loads must also be in `APP_FILES` in `sw.js`
   (`tests/browser/pwa.js` checks); `app/copy_web.js` uses the same list.

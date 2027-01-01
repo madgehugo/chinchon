@@ -699,6 +699,7 @@ function render() {
   renderTutorial();                   // (tutorial.js) after renderControls, whose buttons it may hide
   renderHome();                       // (ui_home.js)
   renderRun();                        // (ui_run.js)
+  renderMove();                       // (ui_move.js)
   renderUnlockPop();                  // (achievements.js)
   syncSegments();                     // after everything that sets or locks a dropdown
   if (rebuilt) animateChanges(rebuilt);   // last, because it needs the new cards to be in the page
@@ -1299,6 +1300,7 @@ function setHelpOpen(open) {
 // Everything that can be open and closed again, the one on top first: [is it open?, close it].
 const PANELS = [
   [() => feedbackOpen,       () => setFeedbackOpen(false)],      // (ui_feedback.js)
+  [() => move.open,          () => setMoveOpen(false)],          // (ui_move.js)
   [() => state.showHelp,     () => setHelpOpen(false)],          // the help opens on top of the others
   [() => state.showOnline,   () => setOnlineOpen(false)],
   [() => state.showSettings, () => setSettingsOpen(false)],
@@ -1806,7 +1808,7 @@ document.addEventListener("keydown", (e) => {
   const toResults = key === "enter" && state.run && state.phase === "roundOver" && state.showResults && !e.target.closest(".overlay");
   if (["BUTTON", "SUMMARY"].includes(e.target.tagName) && (key === "enter" || key === " ") && !toResults) return;
   if (key === "h") { setHelpOpen(!state.showHelp); e.preventDefault(); return; }
-  if (home.open || runScreenOpen() || runView.infoOpen || runView.digging || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen) return;
+  if (home.open || runScreenOpen() || runView.infoOpen || runView.digging || state.showHelp || state.showSettings || state.showScores || state.showOnline || feedbackOpen || move.open) return;
   if (key >= "1" && key <= "9" && key.length === 1) {
     const index = Number(key) - 1;
     const el = document.querySelectorAll("#hand-0 .card")[index];
