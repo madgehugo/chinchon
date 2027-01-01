@@ -52,20 +52,25 @@ async function readCopy() {
   if (!isText(value) || value === "") return { failed: true };    // (not an answer that the plugin should give)
   const { progress, failed } = readCode(value, true);
   if (failed === "move.newer") return { failed: true };           // (made by a newer version of the app: of use again after an update)
-  return progress && anythingHere({ ...progressHere(), ...progress }) ? { progress } : { none: true };
+  // (a store that is not in the copy counts as an empty one, not as what is here)
+  const empty = { [ACH_STORAGE_KEY]: emptyAchievements(), [RUN_RECORD_KEY]: emptyRunRecord() };
+  return progress && anythingHere({ ...empty, ...progress }) ? { progress } : { none: true };
 }
 
 // Called once by start.js
 async function startCopying() {
   if (!hasPlugin("Preferences")) return;                         // a browser
+  const readMark = () => localStorage.getItem(COPY_CHECKED_KEY);
   let mark;
-  try { mark = localStorage.getItem(COPY_CHECKED_KEY); } catch (err) { return; }      // (it stores nothing: nothing to copy either)
+  try { mark = readMark(); } catch (err) { return; }             // (it stores nothing: nothing to copy either)
   if (mark !== COPY_CHECKED) {
     const found = await readCopy();
     if (found.failed) return;
+    mark = readMark();                                           // (again: there may have been a Reset while the phone was reading)
     if (found.progress) {
       if (mark === null && !anythingHere(progressHere())) takeCopy(found.progress);
-      else if (home.open) askAboutCopy(found.progress);          // (ui_move.js; at a table it waits for the next start)
+      // (ui_move.js; at a table, or with a panel open that could cover the question, it waits for the next start)
+      else if (home.open && openPanels().length === 0) askAboutCopy(found.progress);
       return;
     }
   }

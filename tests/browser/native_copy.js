@@ -137,13 +137,16 @@ const { OUT, makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
     check(!(await page.isVisible('#move-sheet')), '...and not asked again');
   }
 
+  const resetAll = async () => {
+    await page.evaluate(() => { openHome(); state.showScores = true; setResetOpen(true); render(); });
+    await page.evaluate(() => { for (const tick of resetTicks) tick.checked = canReset(tick); renderReset(); document.getElementById('reset-yes').click(); });
+  };
   // ---- A reset while the copy could not be read ----
   phone.store['chinchon-progress'] = before;
   phone.broken = true;
   await emptied(page);
   await achieve(page);
-  await page.evaluate(() => { openHome(); state.showScores = true; setResetOpen(true); render(); });
-  await page.evaluate(() => { for (const tick of resetTicks) tick.checked = canReset(tick); renderReset(); document.getElementById('reset-yes').click(); });
+  await resetAll();
   phone.broken = false;
   await page.reload();
   await asked();
@@ -161,6 +164,41 @@ const { OUT, makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   check(await page.evaluate(cards => !home.open && JSON.stringify(state.hands[0]) === cards, dealt) && phone.store['chinchon-progress'] === before,
         'a game you have begun meanwhile is not taken away, and the copy waits for the next start');
   phone.slow = 0;
+
+  // ---- A reset while the phone is still reading ----
+  phone.slow = 1500;
+  await emptied(page);
+  await achieve(page);
+  await resetAll();
+  await page.evaluate(() => setScoresOpen(false));
+  await asked();
+  check(!(await hasIt(page)) && phone.store['chinchon-progress'] === before, 'a reset while the copy is being read is not undone by it: you are asked');
+
+  // ---- Another panel is open when the question comes ----
+  await page.reload();
+  await page.evaluate(() => setHelpOpen(true));
+  await page.waitForTimeout(1800);
+  check(!(await page.isVisible('#move-sheet')) && phone.store['chinchon-progress'] === before, 'the question does not open behind Help');
+  phone.slow = 0;
+  await page.reload();
+  await asked();
+  check(true, '...and comes at the next start');
+  await page.click('#move-no');
+  await ready(page);
+
+  // ---- A copy with nothing in it, and a game here ----
+  phone.broken = true;
+  await emptied(page);
+  phone.store['chinchon-progress'] = await page.evaluate(() => makeCode(progressHere()));
+  await play();
+  const begun = await handNow();
+  phone.broken = false;
+  await page.reload();
+  await ready(page);
+  check(!(await page.isVisible('#move-sheet')), 'nobody is asked about a copy with nothing in it');
+  await page.click('#home-continue');
+  check(await handNow() === begun, '...and the game here stays');
+  phone.store['chinchon-progress'] = before;
 
   // ---- Answers that the plugin should not give ----
   for (const answer of [{}, 'text', { value: '' }, { value: 42 }, { value: {} }]) {

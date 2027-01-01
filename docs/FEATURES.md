@@ -59,6 +59,9 @@
   on, the cards of a meld you just completed glow once. Sound effects (card snaps, a tick when your turn starts,
   jingles for a close, a Chinchón and a win) are made in code in `sound.js`, start after your first tap or click (browsers
   require that), and the speaker button in the top bar (on a phone, Sound in Settings) mutes them (remembered like the settings).
+  The store apps also vibrate briefly at your turn, a close, a Chinchón, a win and an achievement (Vibration in Settings, on by default).
+* The store apps keep a safe copy of your progress in the phone's own storage, and put it back if the system empties the game's. If
+  there is progress in both, you are asked which one stays (`native_copy.js`).
 * Short card animations (260 ms or less each): the deal, drawing from either pile, discarding, and a gentle lift when you hover or press one of your cards. They switch off when the system asks for reduced motion (`prefers-reduced-motion`).
 * Drag cards to rearrange your hand (the others move aside to show where it will land), or drop one on the discard pile to discard it, or to close with it in closing mode; one button sorts by number or by suit. Your hand spreads over the width
   available, so on a phone the cards overlap only as much as they must.
