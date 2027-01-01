@@ -2,6 +2,7 @@
   "name": "chinchon-server",
   "version": "1.0.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "The online server for Chinchón: rooms, seats and the game engine, over WebSockets.",
   "scripts": {
     "start": "node server.js",

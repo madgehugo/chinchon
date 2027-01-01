@@ -76,6 +76,7 @@ than usual. Good places to start are `rules.js` (the rules, no display code) and
 Bug reports and ideas are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, see
 [SECURITY.md](SECURITY.md).
 
-## License
+## Licence
 
-MIT. See [`LICENSE`](LICENSE).
+Source available, for non-commercial use: [PolyForm Noncommercial 1.0.0](LICENSE). The name, the icon and the characters
+are not included. What that means, in plain words: [NOTICE.md](NOTICE.md).

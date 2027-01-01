@@ -8,6 +8,12 @@ This is a personal project, made for fun and to learn from. Bug reports and idea
 * **A pull request:** please open an issue first, so that we can agree on it before you spend time on it. Small fixes
   (a typo, a translation) can come straight away.
 
+## Your contribution and the licence
+
+The code is for non-commercial use only (see [NOTICE.md](NOTICE.md)), while the owner also publishes the game in the app
+stores. So, by opening a pull request, you confirm that the work is yours, and you allow the owner of this project to use,
+change and publish it under any licence, also commercially, for free and for good. You keep your own rights to it.
+
 ## Before you change the code
 
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces connect, and [docs/TESTING.md](docs/TESTING.md) the tests.

@@ -7,6 +7,7 @@ JS/CSS idioms briefly where they are not obvious to a Python/R programmer.
 
 See `docs/ARCHITECTURE.md` for the file map and how the pieces connect, and `docs/RULES.md` for the rules as implemented. Do not duplicate them here.
 `README.md` is for visitors: keep it short, and put details in `docs/`.
+The licence is PolyForm Noncommercial, without the name, icon and characters (`NOTICE.md`): call the project "source available", never "open source". Add no code from elsewhere whose licence does not allow commercial use.
 
 ## Hard constraints
 
