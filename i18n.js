@@ -1278,7 +1278,7 @@ const STRINGS = {
     "level.tutorial": "Tutorial",
 
     // ---- Tutorial (tutorial.js): the coach's steps, the first-visit offer ----
-    "tut.offer": "¿Nuevo en el Chinchón? Aprende a jugar en una ronda corta.",
+    "tut.offer": "¿Nunca has jugado al Chinchón? Aprende en una ronda corta.",
     "tut.start": "Empezar el tutorial",
     "tut.noThanks": "No, gracias",
     "tut.helpButton": "Aprende jugando: empieza el tutorial",
