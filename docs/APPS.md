@@ -54,8 +54,8 @@ of orientations has no landscape, the iPad list does), Android in `MainActivity.
 smallest width is under 600dp, because a lock in the manifest would hold tablets too; looked at again when a foldable opens or closes).
 
 **Links to rooms:** `https://chinchongame.app/r/K7QF` opens the app where it is installed (`followLink` in `ui_online.js`), and the game in
-the browser everywhere else (`site/room.html`). The phones ask the site whether the app may have them, so this works only once
-`tools/make_landing.js` knows your Apple Team ID and, after the first upload to Play Console, the fingerprint of Google's signing key. The apps' side is
+the browser everywhere else (`site/room.html`). The phones ask the site whether the app may have them, so
+`tools/make_landing.js` names the Apple Team ID and (still to do: it exists after the first upload to Play Console) the fingerprint of Google's signing key. The apps' side is
 in `App.entitlements` and `AndroidManifest.xml`. To try one in an emulator: `adb shell am start -a android.intent.action.VIEW -d
 "https://chinchongame.app/r/K7QF" app.chinchongame`; whether Android has agreed: `adb shell pm get-app-links app.chinchongame`.
 
@@ -88,8 +88,8 @@ the one that Run makes. GitHub builds both apps, unsigned, on every push (`andro
 
 * Addresses for both stores: privacy policy `https://chinchongame.app/privacy.html` (`privacy.html`), support
   `https://chinchongame.app/support.html`, website `https://chinchongame.app/`, email `support@chinchongame.app`.
-* iOS ([Apple Developer Program](https://developer.apple.com/programs/), $99/year): in Xcode set your Team under
-  Signing & Capabilities; Product → Archive → Distribute → App Store Connect. In App Store Connect create the app
+* iOS ([Apple Developer Program](https://developer.apple.com/programs/), $99/year): the Team is set in the
+  Xcode project (Signing & Capabilities); Product → Archive → Distribute → App Store Connect. In App Store Connect create the app
   (same bundle id), add screenshots (`iphone-*` and `ipad-13`), the texts of `app/store/listing.md`, age rating and App Privacy (see "Store privacy answers" below); test with
   TestFlight, then submit for review.
 * Android ([Google Play Console](https://play.google.com/console), $25 once): make the signed bundle (see "Android upload key"

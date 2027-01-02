@@ -18,7 +18,7 @@ const APP_ID = JSON.parse(fs.readFileSync(path.join(ROOT, "app", "capacitor.conf
 
 // Neither of these is a secret: they can be read from the published apps and from the two files.
 // Apple: the ten letters and digits under Membership details at https://developer.apple.com/account
-const APPLE_TEAM_ID = null;
+const APPLE_TEAM_ID = "AYV37Y9756";
 // Google: the SHA-256 fingerprint of the key that signs the app on players' phones. That is Google's own ("App signing key
 // certificate" in Play Console, under App signing), not the upload key. It exists once the first bundle was uploaded.
 const ANDROID_FINGERPRINTS = [];

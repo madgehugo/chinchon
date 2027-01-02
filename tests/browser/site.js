@@ -66,6 +66,9 @@ const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
   const { appId } = JSON.parse(read('app/capacitor.config.json'));
   const ids = [...read('app/ios/App/App.xcodeproj/project.pbxproj').matchAll(/PRODUCT_BUNDLE_IDENTIFIER = (.*);/g)].map(m => m[1]);
   check(ids.length === 2 && ids.every(id => id === appId) && read('app/android/app/build.gradle').includes(`applicationId "${appId}"`), 'both apps have the id of capacitor.config.json');
+  const apple = JSON.parse(fs.readFileSync(path.join(folder, '.well-known/apple-app-site-association'), 'utf8')).applinks.details[0];
+  const teams = [...read('app/ios/App/App.xcodeproj/project.pbxproj').matchAll(/DEVELOPMENT_TEAM = (.*);/g)].map(m => m[1]);
+  check(teams.length === 2 && teams.every(team => apple.appIDs.join() === `${team}.${appId}`) && apple.components[0]['/'] === '/r/*', 'the site lets the iPhone app of the same team open links to rooms, and nothing else');
   const host = new URL(SITE).host;
   check(read('app/ios/App/App/App.entitlements').includes(`applinks:${host}<`) && read('app/android/app/src/main/AndroidManifest.xml').includes(`android:host="${host}"`) &&
         read('net.js').includes(`LINK_SITE = "${SITE}/"`), 'both apps and the game know the address of the links');
