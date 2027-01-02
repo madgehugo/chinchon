@@ -1171,15 +1171,17 @@ function isSoundSave(saved) {
     isYesNo(usual) ? isYesNo(rules[rule]) : orNull(Number.isFinite)(rules[rule]));
   const isKey = key => isText(key) && !(key in {});               // (every object has a few names of its own, like "toString": t() would find those)
   // What a message may hold, by name, as in FORMATTERS (i18n.js)
-  const isRow = row => isSeat(row?.p) && Number.isFinite(row.pts) && isYesNo(row.chinchon);
+  // (a Chinchón has no points: null, and only there)
+  const isPoints = (points, chinchon) => chinchon ? points === null : Number.isFinite(points);
+  const isRow = row => isSeat(row?.p) && isYesNo(row.chinchon) && isPoints(row.pts, row.chinchon);
   const VARS = { who: isSeat, winner: isSeat, names: listOf(isSeat), card: isCardLike, took: isCardLike, left: isCardLike,
                  reason: isKey, list: listOf(isRow), limit: Number.isFinite, score: Number.isFinite };
   const isMessage = m => isKey(m?.key) && isObject(m.vars) && Object.entries(m.vars).every(([name, value]) => Object.hasOwn(VARS, name) && VARS[name](value));
   const isMeldShown = m => ["group", "run"].includes(m?.type) && listOf(isCardLike)(m.cards) && listOf(l => isSeat(l?.by) && isCardLike(l.card))(m.laid);
   const isStep = s => isText(s?.rule) && Number.isFinite(s.change) && Number.isFinite(s.total);
-  const isDetail = d => isSeat(d?.p) && isYesNo(d.closer) && isYesNo(d.chinchon) && Number.isFinite(d.points) && listOf(isMeldShown)(d.melds) &&
+  const isDetail = d => isSeat(d?.p) && isYesNo(d.closer) && isYesNo(d.chinchon) && isPoints(d.points, d.chinchon) && listOf(isMeldShown)(d.melds) &&
     listOf(isCardLike)(d.unmatched) && listOf(isCardLike)(d.laidOff) && (d.steps === undefined || listOf(isStep)(d.steps));
-  const isResult = r => orNull(isSeat)(r?.closer) && isYesNo(r.chinchon) && perSeat(Number.isFinite)(r.points) && perSeat(isText)(r.seats);
+  const isResult = r => orNull(isSeat)(r?.closer) && isYesNo(r.chinchon) && perSeat(() => true)(r.points) && r.points.every((points, p) => isPoints(points, r.chinchon && p === r.closer)) && perSeat(isText)(r.seats);
   const SHAPE = {
     drawPile: listOf(isCardLike), discardPile: listOf(isCardLike), hands: perSeat(listOf(isCardLike)), numPlayers: isCount, currentPlayer: isSeat,
     phase: oneOf(["draw", "discard", "roundOver"]), revealed: isYesNo, roundResult: orNull(isResult), reshuffles: isCount, turns: isCount,

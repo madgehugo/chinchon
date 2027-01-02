@@ -322,6 +322,40 @@ const { GAME_URL, OUT, makeChecker } = require('./helpers');
   }
   check(misfits.length === 0, `the sheet fits at every size${misfits.length ? ': not ' + misfits.join(', ') : ''}`);
 
+  // ---- A round that ended with a Chinchón, which has no points (null) ----
+  const lucky = await open();
+  await lucky.click('#tutorial-no');
+  const carried = await lucky.evaluate(() => {
+    const cards = (suit, ...values) => values.map(value => ({ suit, value }));
+    const seven = () => cards('oros', 1, 2, 3, 4, 5, 6, 7), other = () => [...cards('copas', 1, 3, 5, 7), ...cards('bastos', 2, 4, 6)];
+    const accepted = key => { saveGame(); const { progress, failed } = readCode(makeCode(progressHere())); return progress ? key in progress : failed; };
+    const close = who => {
+      clearTimeout(state.timer);
+      state.hands = state.hands.map((hand, p) => p === who ? [...seven(), ...cards('copas', 12)] : p === 1 - who ? other() : hand);
+      // (every card once, or the game would not take the save)
+      const dealt = new Set(state.hands.flat().map(cardKey));
+      const rest = SUITS.flatMap(suit => VALUES.map(value => ({ suit, value }))).filter(card => !dealt.has(cardKey(card)));
+      Object.assign(state, { currentPlayer: who, phase: 'discard', turns: 8, drawPile: rest.slice(1), discardPile: rest.slice(0, 1), lastDrawn: null,
+                             known: state.known.map(() => []), guarded: state.guarded.map(() => []) });
+      closeRound(who, 7);
+      clearTimeout(state.timer); finishCounting();
+    };
+    const result = {};
+    startRun(0); runGo(); close(0);
+    result['you, at the table'] = [state.roundResult.chinchon, state.roundResult.points[0], accepted(RUN_STORAGE_KEY)];
+    const sound = JSON.parse(JSON.stringify(snapshotGame()));
+    const damaged = change => { const save = JSON.parse(JSON.stringify(sound)); change(save); return isSoundSave(save); };
+    result.sound = isSoundSave(sound);
+    result.damaged = [save => { save.roundResult.points[1] = null; }, save => { save.roundResult.points[0] = 'x'; }, save => { save.roundDetail[1].points = null; },
+                      save => { save.roundDetail[0].points = '<b>'; }, save => { save.roundResult.chinchon = false; }].map(damaged);
+    if (state.gameOver) { leaveResults(); result['you, choosing a charm'] = [true, null, accepted(RUN_STORAGE_KEY)]; }
+    return result;
+  });
+  for (const [what, [chinchon, points, ok]] of Object.entries(carried).filter(([what]) => what.startsWith('you'))) {
+    check(chinchon && points === null && ok === true, `a run with a Chinchón (${what}) can be moved: ${ok}`);
+  }
+  check(carried.sound && carried.damaged.every(ok => !ok), 'points may be missing there, and nowhere else');
+
   await browser.close();
   finish();
 })();
