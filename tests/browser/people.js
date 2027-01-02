@@ -59,6 +59,16 @@ try {
         'a hidden person\'s name is nowhere in the sheet');
   check((await ana.textContent('#online-people')).includes('Luis'), '...and only for whoever hid them');
 
+  // ---- With a keyboard: the list is built anew at each press, and the focus stays by the same person ----
+  const focus = () => luis.evaluate(() => [document.activeElement.closest('li')?.dataset.person, document.activeElement.dataset.key].join(' '));
+  const anaId = await luis.evaluate(() => online.lobby.people[0].id);
+  await luis.focus(more);
+  const steps = [];
+  for (const key of ['Enter', 'Enter', 'Tab', 'Tab', 'Enter', 'Tab', 'Tab', 'Enter']) { await luis.keyboard.press(key); steps.push(await focus()); }
+  check(steps.every(step => step.startsWith(`${anaId} online.`)) && steps[0].endsWith('online.more') && steps[4].endsWith('online.more') && steps[6].endsWith('online.rulesCancel'),
+        `the keyboard focus stays by the person: ${steps.map(step => step.split(' ')[1]).join(', ')}`);
+  await luis.evaluate(() => { personOpen = null; reportAsked = false; render(); });
+
   // ---- At the table: no name, no reactions, also after a reload ----
   await ana.click('#online-startgame');
   await luis.waitForFunction(() => online.playing);

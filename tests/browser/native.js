@@ -80,6 +80,29 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   check(await page.evaluate(() => !state.showOnline && online.invite === 'K7QF'), 'while the app is going back to your old room, the link waits');
   await page.evaluate(() => { online.code = online.invite = null; online.returning = false; render(); });
 
+  // ...with the game of another room left for the title screen: it says so, and does not go back in
+  await page.evaluate(link => { online.code = 'ABCD'; online.resting = true; openLink(link); }, LINK + 'K7QF');
+  check(await page.evaluate(() => online.resting && !state.showOnline && home.open) && await page.isVisible('#feedback-toast .toast'), 'with a seat kept in another room it says so, and leaves you where you are');
+  await page.evaluate(() => { online.code = null; online.resting = false; render(); });
+  // ...with the results of a round on the table, which lie on top of everything: in Classic and in a run, open or still on their way
+  for (const [what, start] of [['Classic', () => { closeHome(); newGame(1); }], ['a run', () => { startRun(0); runGo(); }]]) {
+    for (const motion of ['reduce', 'no-preference']) {
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.evaluate(start => { eval(`(${start})()`); clearTimeout(state.timer); state.totals = [0, 0]; endRoundStalemate(); render(); }, String(start));
+      const onTheWay = await page.evaluate(() => revealing());
+      await page.evaluate(link => openLink(link), LINK + 'K7QF');
+      const onTop = await page.evaluate(() => { const box = document.getElementById('online-code').getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.id; });
+      await page.waitForTimeout(motion === 'reduce' ? 0 : 1500);
+      check(onTop === 'online-code' && !(await page.isVisible('#results')) && await form() === 'K7QF', `after a round of ${what} the form is on top (results ${onTheWay ? 'on their way' : 'open'})`);
+      await page.evaluate(() => setOnlineOpen(false));
+      check(await page.evaluate(() => { setResultsOpen(true); const ok = state.showResults && state.phase === 'roundOver'; setResultsOpen(false); return ok; }), '...and the results are still there afterwards');
+      await page.evaluate(() => { clearTimeout(state.timer); openHome(); });
+    }
+  }
+  await page.emulateMedia({ reducedMotion: null });
+  await page.evaluate(() => { localStorage.removeItem(GAME_STORAGE_KEY); localStorage.removeItem(RUN_STORAGE_KEY); render(); });
+
   // Going to the background saves the game (the native "pause" event), but the title screen has none to save
   check(await page.evaluate(() => typeof pauseApp === 'function'), 'it listens for the app going to the background');
   await page.evaluate(() => pauseApp());

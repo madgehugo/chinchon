@@ -82,7 +82,7 @@ projects. Every upload needs a higher `build`, also after one that was refused.
 without the file it is unsigned. With Play App Signing, Google keeps the key that phones check, so that a lost upload key can be replaced.
 
 **Release builds on Android** go through R8, which removes code that seems unused: try a release build before every upload, not only
-the one that Run makes. GitHub builds both apps, unsigned, on every push (`android` and `ios` in `.github/workflows/test.yml`).
+the one that Run makes. GitHub builds both apps, unsigned, for every pull request, or by hand (Actions → tests → Run workflow): `android` and `ios` in `.github/workflows/test.yml`. Not on a push to `main`: Render waits for every check there before it updates the game server.
 
 **Publishing checklist**
 

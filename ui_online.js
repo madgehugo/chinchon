@@ -278,7 +278,8 @@ function renderPeople(lobby, isHost) {
   const drawn = JSON.stringify([lobby, currentLang, personOpen, reportAsked, online.hidden, online.reported]);
   if (drawn === peopleDrawn) return;
   peopleDrawn = drawn;
-  const list = document.getElementById("online-people");
+  const list = document.getElementById("online-people"), removed = document.getElementById("online-removed");
+  const focused = focusedPersonButton(list, removed);
   list.innerHTML = "";
   if (!lobby) return;
   let present = 0;
@@ -290,6 +291,7 @@ function renderPeople(lobby, isHost) {
                   lobby.started && !person.playing && t("online.nextGame"),
                   person.wins > 0 && plural("online.wins", person.wins)].filter(Boolean);
     const li = document.createElement("li");
+    li.dataset.person = person.id;
     li.classList.toggle("offline", !person.connected);
     const name = document.createElement("span");
     name.textContent = personName(person) + (tags.length ? ` (${tags.join(", ")})` : "");
@@ -307,14 +309,29 @@ function renderPeople(lobby, isHost) {
     li.textContent = t("online.cpuSeat");
     list.appendChild(li);
   }
-  const removed = document.getElementById("online-removed");          // (only the host is sent any)
   removed.hidden = !(lobby.removed && lobby.removed.length);
-  removed.replaceChildren(...(lobby.removed || []).map(person => {
+  removed.replaceChildren(...(lobby.removed || []).map(person => {     // (only the host is sent any)
     const li = document.createElement("li");
+    li.dataset.person = person.id;
     li.append(t("online.wasRemoved", { name: personName(person) }), personButton("online.letIn", () => letBackIn(person.id)));
     addPersonTools(li, person);                                        // (to report them after removing them)
     return li;
   }));
+  if (focused) focusPersonButton(focused, list, removed);
+}
+
+// The lists are built anew, and the button that had the keyboard's focus with them: whoever plays with a keyboard or a screen reader
+// would start again at the top of the page. So note which button it was, and give the focus to the same one in the new list, or if that
+// is gone (Report makes place for a question), to the "⋯" of the same person.
+function focusedPersonButton(...lists) {
+  const button = document.activeElement;
+  if (!lists.some(list => list.contains(button)) || !button.dataset.key) return null;
+  return { person: button.closest("li").dataset.person, key: button.dataset.key };
+}
+function focusPersonButton({ person, key }, ...lists) {
+  const buttons = lists.flatMap(list => [...list.querySelectorAll("li")]).filter(li => li.dataset.person === person)
+    .flatMap(li => [...li.querySelectorAll("button:enabled")]);
+  (buttons.find(button => button.dataset.key === key) ?? buttons.find(button => button.dataset.key === "online.more"))?.focus();
 }
 
 // The "⋯" by another person's name and, when it is open, their Hide and Report under it
@@ -350,6 +367,7 @@ function addPersonTools(li, person) {
 function personButton(key, onClick) {
   const button = document.createElement("button");
   button.className = "secondary small";
+  button.dataset.key = key;                        // (which button it is, in every language: see focusedPersonButton)
   button.textContent = t(key);
   button.addEventListener("click", onClick);
   return button;
@@ -500,7 +518,13 @@ function followLink(url) {
   tutorialOffered = false;                                // (tutorial.js) first to your friends
   if (code !== online.code) document.getElementById("online-code").value = code;
   if (online.returning) { online.invite = code; return; }   // (the app has just started: first the room you were in, as on a web page)
+  // You left the game of another room for the title screen, and your seat there is kept: opening the form would take you back to it
+  if (online.resting && code !== online.code) { showThanks("online.err.inRoom"); return; }           // (ui_feedback.js)
   for (const [isOpen, close] of PANELS) if (isOpen()) close();                // (ui.js) nothing may cover the form
+  if (state.showResults) {                                // ...nor the results of a round ("Round results" brings them back)
+    if (revealing()) endReveal();                         // (effects.js) they were about to open
+    setResultsOpen(false);                                // (ui.js)
+  }
   showOnlineError(online.code && online.code !== code ? "online.err.inRoom" : null);                 // (net.js)
 }
 

@@ -9,6 +9,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 # One run at a time per branch: a newer push stops the older run.
 concurrency:
@@ -57,9 +58,12 @@ jobs:
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
 
-  # Build both store apps, unsigned, so that an update cannot break them unnoticed. Nothing waits for these
-  # two: a problem in an app must not keep a fix for the web page from going out.
+  # Build both store apps, unsigned, so that an update cannot break them unnoticed. Only for a pull request, or
+  # by hand (Actions → tests → Run workflow), and not for a push to main: Render waits for every check of a push
+  # before it updates the game server, and GitHub sometimes has no Mac free. A problem with an app must not
+  # leave the server behind the web page.
   android:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,6 +82,7 @@ jobs:
         working-directory: app/android
 
   ios:
+    if: github.event_name != 'push'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
