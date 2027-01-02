@@ -307,9 +307,10 @@ function bringIn(progress) {
 }
 
 // What start.js has to know to put the page back where it was: was it in an online room, or had it left the game of one for the title
-// screen? (The seat is stored for all tabs, so a page that was not in the room would else take it.) And was the sheet to join one open, with your name?
+// screen? (The seat is stored for all tabs, so a page that was not in the room would else take it.) And was the sheet to join one open, with your name and a code?
 function loadAgain() {
-  const noted = { inRoom: Boolean(online.code), resting: online.resting, joining: state.showOnline, name: document.getElementById("online-name").value };
+  const noted = { inRoom: Boolean(online.code), resting: online.resting, joining: state.showOnline, name: document.getElementById("online-name").value,
+                  code: online.code ? "" : document.getElementById("online-code").value };
   try { sessionStorage.setItem(MOVED_FLAG, JSON.stringify(noted)); } catch (err) { /* then nothing says that it worked, but it did */ }
   location.reload();
 }

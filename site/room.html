@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- A shared link to a room, https://chinchongame.app/r/K7QF: the site shows this page for every address under /r/ (render.yaml).
+     Where the store app is installed, the phone opens that instead and this page is never seen. Everywhere else it goes straight
+     on to the game in the browser, with the code. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chinchón</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chinchón: come and play · ven a jugar">
+<meta property="og:description" content="This link takes you to a room with your friends. · Este enlace te lleva a una sala con tus amigos.">
+<meta property="og:image" content="https://chinchongame.app/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="middle">
+<main>
+  <h1>Chinchón</h1>
+  <p class="code" id="code"></p>
+  <p id="text">Type the code from the link under "Play with friends". · Escribe el código del enlace en "Jugar con amigos".</p>
+  <p><a class="button" id="go" href="https://madgehugo.github.io/chinchon/">Chinchón</a></p>
+</main>
+<script>
+  "use strict";
+  // The address is text from anybody: take four letters or digits from it, and nothing else
+  const GAME = "https://madgehugo.github.io/chinchon/";                       // SITE_URL in net.js
+  const found = location.pathname.match(/^\/r\/([a-z0-9]{4})\/?$/i);
+  const spanish = (navigator.language || "").toLowerCase().startsWith("es");
+  const text = document.getElementById("text"), go = document.getElementById("go");
+  document.documentElement.lang = spanish ? "es" : "en";
+  if (found) {
+    const code = found[1].toUpperCase();
+    document.getElementById("code").textContent = code;
+    text.textContent = spanish ? "Abriendo la sala…" : "Opening the room…";
+    go.textContent = spanish ? "Entrar en la sala" : "Go to the room";
+    go.href = `${GAME}?room=${code}`;
+    location.replace(go.href);                                                // (replace: Back does not return to this page)
+  } else {
+    text.textContent = spanish ? "Este enlace no está completo. Pide el código de la sala a tus amigos." : "This link is not complete. Ask your friends for the code of the room.";
+    go.textContent = spanish ? "Ir al juego" : "Go to the game";
+  }
+</script>
+</body>
+</html>

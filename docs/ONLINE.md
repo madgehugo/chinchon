@@ -126,6 +126,17 @@ that runs Node and allows WebSockets would do too (Fly.io, Railway, a VPS...). T
 | `test.js` | Server tests (`npm test`): whole games with scripted players, a check that no view ever holds a card that player may not see, disconnect and rejoin, the heartbeat, Next round, the turn limit, reactions, pausing, joining late, the host's tools, feedback reports, the limits, and stopping. |
 | `package.json` | Its one dependency, [`ws`](https://github.com/websockets/ws) (the WebSocket server), pinned to an exact version. |
 
+## The site at chinchongame.app
+
+A second, free service on Render, a static site described in `render.yaml` and made by `tools/make_landing.js`: the front page, support, privacy and
+the links to rooms. It has nothing to do with the game server, and a push that changes none of its files does not publish it again. To set it up:
+
+1. On Render: New → **Blueprint**, and choose this repo. It reads `render.yaml` and creates `chinchongame-site`.
+2. Its page on Render → Settings → Custom Domains says which DNS records the domain needs. At the domain's seller (Porkbun → DNS), remove the two
+   parking records (for `chinchongame.app` and `*.chinchongame.app`) and add an **ALIAS** record for the domain itself and a **CNAME** for `www`, both with the site's
+   `....onrender.com` address. Leave the **MX** and **TXT** records alone: they forward the support email.
+3. Open `https://chinchongame.app/r/TEST`: it must end in the game with the join form.
+
 ## Old apps
 
 The web page is always as new as the server, but an app from a store may be months old. Every page says which version

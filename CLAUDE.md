@@ -100,7 +100,7 @@ The licence is PolyForm Noncommercial, without the name, icon and characters (`N
   It cannot see a change of meaning, nor a rule that `rules.js` works out differently: think of those yourself.
 * **Other people's names** (`server/names.js` has the filter): show them through `personName()` or `playerName()`, which know who is hidden. A report says only what the
   server knows. Pages may know the `id` of a person, never their token or address.
-* **The phone's own functions** (store apps): through `hasPlugin()` and `callPlugin()` in `native.js`, always with something else to do in a browser. Links to share use `SITE_URL` (`net.js`).
+* **The phone's own functions** (store apps): through `hasPlugin()` and `callPlugin()` in `native.js`, always with something else to do in a browser. Links to share use `LINK_SITE` (`net.js`); a link that comes in is text from anybody (`roomInLink` in `ui_online.js`).
 * **The safe copy** (`native_copy.js`, store apps only): `keep` and `forget` start it, so a store that is written in another way is not copied. Nothing is written
   before the copy was looked at (`COPY_CHECKED_KEY`), never over one that could not be read, and with progress on both sides the player chooses. A Reset must leave that key alone, or an old copy undoes it.
 * **Online server (`server/`):** Node, with one pinned dependency (`ws`); it loads the game files through
@@ -237,6 +237,9 @@ a real bug in a high-risk part. Tell the owner what the complete review found be
 * After a change, update the files in `docs/` (and `README.md`, if a visitor would notice) if the rules, features, files or commands changed.
 
 ## Deploying
+
+The small site at chinchongame.app (`site/`, `tools/make_landing.js`, `render.yaml`) is a static site on Render, apart from the game and its server. The game must not
+move there without a way to take everybody's progress along: browsers keep it per address. The app id `app.chinchongame` is permanent.
 
 Push to `main` (after the complete review, see "Adversarial review"); nothing else to do. Once the tests have passed on GitHub, the `deploy` job in
 `.github/workflows/test.yml` publishes the files that `tools/make_site.js` collects on GitHub Pages. The online server runs on Render

@@ -474,14 +474,34 @@ function onlineName() {
 
 // The address that opens this game straight at the join form of the room, or null when the
 // page was opened from a file (a file:// address means nothing on another device). From a store
-// app it leads to the web page: the app's own address means nothing elsewhere either.
+// app and from the published game it is a link that the apps know too (LINK_SITE in net.js).
 function roomLink() {
-  if (NATIVE_APP) return `${SITE_URL}?${new URLSearchParams({ room: online.code })}`;       // (net.js)
+  if (NATIVE_APP || location.href.startsWith(SITE_URL)) return `${LINK_SITE}r/${online.code}`;
   if (location.protocol !== "http:" && location.protocol !== "https:") return null;
   const params = new URLSearchParams({ room: online.code });
   const server = askedServer();                        // (net.js) null except while testing
   if (server) params.set("server", server);
   return `${location.origin}${location.pathname}?${params}`;
+}
+
+// The room code in such a link, or null if it is none. (A link is text from anybody: take nothing from it but four letters.)
+function roomInLink(url) {
+  let link;
+  try { link = new URL(url); } catch (err) { return null; }
+  const found = link.origin === new URL(LINK_SITE).origin && link.pathname.match(/^\/r\/([a-z0-9]{4})\/?$/i);
+  return found ? found[1].toUpperCase() : null;
+}
+
+// The store app was opened with a link (start.js): show the join form with its code. On a web page start.js does this with ?room=
+function followLink(url) {
+  const code = roomInLink(url);
+  if (!code) return;
+  if (code === online.code && (online.returning || (online.playing && !online.resting))) return;     // (you are there, or on your way)
+  tutorialOffered = false;                                // (tutorial.js) first to your friends
+  if (code !== online.code) document.getElementById("online-code").value = code;
+  if (online.returning) { online.invite = code; return; }   // (the app has just started: first the room you were in, as on a web page)
+  for (const [isOpen, close] of PANELS) if (isOpen()) close();                // (ui.js) nothing may cover the form
+  showOnlineError(online.code && online.code !== code ? "online.err.inRoom" : null);                 // (net.js)
 }
 
 // "Play online" in Settings opens the online sheet (and closes Settings); so do "Play with

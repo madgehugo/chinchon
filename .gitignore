@@ -16,3 +16,6 @@ _site/
 
 # Drafts and pictures from Claude, not part of the project
 Claude outputs/
+
+# The files of chinchongame.app, collected by tools/make_landing.js
+_landing/

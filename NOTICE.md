@@ -9,7 +9,7 @@ purpose, under the [PolyForm Noncommercial License 1.0.0](LICENSE). Selling it, 
 way (adverts, purchases), is not allowed. If you share it, pass on the licence and its `Required Notice` lines.
 This is only a summary: for the code, what counts is the text in [LICENSE](LICENSE).
 
-For commercial use, ask first: [open an issue](https://github.com/madgehugo/chinchon/issues).
+For commercial use, ask first: [support@chinchongame.app](mailto:support@chinchongame.app).
 
 ## Not covered: the name, the icon and the characters
 

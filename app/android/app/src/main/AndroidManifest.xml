@@ -24,6 +24,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Links to rooms (https://chinchongame.app/r/K7QF) open this app. autoVerify: Android asks the site
+                 whether it agrees (.well-known/assetlinks.json, made by tools/make_landing.js) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="chinchongame.app" />
+                <data android:pathPrefix="/r/" />
+            </intent-filter>
+
         </activity>
 
         <provider

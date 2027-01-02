@@ -30,7 +30,7 @@ itself still has none, and never loads anything from `app/`.
 | `package.json` | Capacitor 9 and its plugins `App` (Android's back button), `Share`, `Haptics` and `Preferences`, pinned to exact versions; the version of both apps; and the commands below. |
 | `version.js` | Writes that version into both native projects. |
 | `licences.txt` | The licences of what the apps are built with, shown in Help there. After adding a library, add its licence. |
-| `capacitor.config.json` | App id `io.github.madgehugo.chinchon` (permanent once published), name, launch colour, Android system bars. |
+| `capacitor.config.json` | App id `app.chinchongame` (permanent once published), name, launch colour, Android system bars. |
 | `copy_web.js` | Copies the game into `www/` (git-ignored). The file list is `APP_FILES` in `sw.js`, so there is one list to keep. |
 | `ios/`, `android/` | The native projects for Xcode and Android Studio, made by Capacitor. Committed: signing and version numbers live there. |
 
@@ -52,6 +52,15 @@ On Android 13 and later the icon can take the colours of the wallpaper (`ic_laun
 **Upright on phones:** the apps lock phones to portrait and let tablets turn. iOS does it in `Info.plist` (the iPhone list
 of orientations has no landscape, the iPad list does), Android in `MainActivity.java` (portrait if the screen's
 smallest width is under 600dp, because a lock in the manifest would hold tablets too; looked at again when a foldable opens or closes).
+
+**Links to rooms:** `https://chinchongame.app/r/K7QF` opens the app where it is installed (`followLink` in `ui_online.js`), and the game in
+the browser everywhere else (`site/room.html`). The phones ask the site whether the app may have them, so this works only once
+`tools/make_landing.js` knows your Apple Team ID and, after the first upload to Play Console, the fingerprint of Google's signing key. The apps' side is
+in `App.entitlements` and `AndroidManifest.xml`. To try one in an emulator: `adb shell am start -a android.intent.action.VIEW -d
+"https://chinchongame.app/r/K7QF" app.chinchongame`; whether Android has agreed: `adb shell pm get-app-links app.chinchongame`.
+
+**The site at chinchongame.app:** front page, support, privacy and those links, in `site/`, published by Render (`render.yaml`, see
+[ONLINE.md](ONLINE.md)). The game itself stays at its GitHub address, because browsers keep everybody's progress per address.
 
 **Store texts:** `app/store/listing.md` has the name, subtitle, keywords and description in both languages, the notes for Apple's
 reviewers and the answers to the forms. `node tools/check_listing.js` checks the lengths.
@@ -77,7 +86,8 @@ the one that Run makes. GitHub builds both apps, unsigned, on every push (`andro
 
 **Publishing checklist**
 
-* Privacy policy URL for both stores: `https://madgehugo.github.io/chinchon/privacy.html` (`privacy.html`).
+* Addresses for both stores: privacy policy `https://chinchongame.app/privacy.html` (`privacy.html`), support
+  `https://chinchongame.app/support.html`, website `https://chinchongame.app/`, email `support@chinchongame.app`.
 * iOS ([Apple Developer Program](https://developer.apple.com/programs/), $99/year): in Xcode set your Team under
   Signing & Capabilities; Product → Archive → Distribute → App Store Connect. In App Store Connect create the app
   (same bundle id), add screenshots (`iphone-*` and `ipad-13`), the texts of `app/store/listing.md`, age rating and App Privacy (see "Store privacy answers" below); test with

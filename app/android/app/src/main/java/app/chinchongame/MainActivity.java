@@ -1,4 +1,4 @@
-package io.github.madgehugo.chinchon;
+package app.chinchongame;
 
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;

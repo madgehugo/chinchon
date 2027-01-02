@@ -1,0 +1,32 @@
+# The small site at chinchongame.app, as Render (https://render.com) reads it: front page, support, privacy and links
+# to rooms (site/). Render calls this file a "Blueprint". The game server is a separate service, set up by hand
+# (docs/ONLINE.md), and this file must not mention it.
+services:
+  - type: web
+    runtime: static
+    name: chinchongame-site
+    buildCommand: rm -rf _landing && node tools/make_landing.js
+    staticPublishPath: ./_landing
+    domains:
+      - chinchongame.app
+    # Only these files change the site; a push that touches none of them does not publish it again
+    buildFilter:
+      paths:
+        - site/**
+        - privacy.html
+        - favicon.svg
+        - icons/social.png
+        - docs/screenshots.jpg
+        - app/capacitor.config.json
+        - tools/make_landing.js
+        - render.yaml
+    routes:
+      # A link to a room, such as /r/K7QF, shows room.html, and the address stays as it is
+      - type: rewrite
+        source: /r/*
+        destination: /room.html
+    headers:
+      # Apple's file has no extension, so say what it is
+      - path: /.well-known/apple-app-site-association
+        name: Content-Type
+        value: application/json

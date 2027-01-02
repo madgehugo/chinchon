@@ -33,7 +33,8 @@ document.getElementById("analysis").open = window.matchMedia("(min-width: 721px)
 try { document.getElementById("online-name").value = localStorage.getItem(NAME_STORAGE_KEY) || ""; } catch (err) { /* fine */ }
 if (movedIn?.name) document.getElementById("online-name").value = movedIn.name;      // (`?.` gives undefined if movedIn is null: a normal visit)
 if (!movedIn || movedIn.inRoom) resumeRoom(movedIn?.resting);
-const linkedRoom = (new URLSearchParams(location.search).get("room") || "").toUpperCase().slice(0, 4);
+// (a store app gets its link in another way, below, and keeps the code in `movedIn` when it has to load again)
+const linkedRoom = (new URLSearchParams(location.search).get("room") || (movedIn?.joining && movedIn.code) || "").toUpperCase().slice(0, 4);
 if (linkedRoom && serverUrl() && (!movedIn || movedIn.joining)) {      // (not if you had closed the form before the page loaded again)
   document.getElementById("online-code").value = linkedRoom;
   if (online.code) online.invite = linkedRoom; else setOnlineOpen(true);
@@ -72,6 +73,8 @@ if (hasPlugin("App")) {
   // "pause": the app went to the background. Android's web view does not always report
   // that to the page (no visibilitychange), so save here too.
   window.Capacitor.addListener("App", "pause", () => { saveGame(); copyNow(); });             // (native_copy.js)
+  // Opened with a link to a room (https://chinchongame.app/r/K7QF), also while it was running already
+  window.Capacitor.addListener("App", "appUrlOpen", ({ url }) => followLink(url));            // (ui_online.js)
   // Android's back button: close the open panel, as Escape does; with none open, go from the table to
   // the title screen, and from there out of the app (the default would be to go back a page, and the
   // game has only one).

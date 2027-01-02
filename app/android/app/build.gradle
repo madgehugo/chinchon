@@ -14,10 +14,10 @@ def keystore = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
 
 android {
-    namespace = "io.github.madgehugo.chinchon"
+    namespace = "app.chinchongame"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.madgehugo.chinchon"
+        applicationId "app.chinchongame"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 3
         versionName "1.0.0"

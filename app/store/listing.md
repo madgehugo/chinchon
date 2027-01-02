@@ -4,7 +4,8 @@ The texts for App Store Connect and Play Console. `node tools/check_listing.js` 
 heading is the most characters the store takes) and looks for words that the stores refuse. No prices, no "best" or
 "number one", no names of other apps.
 
-Still open: the support address (web page and email), which waits for the domain.
+Support: `https://chinchongame.app/support.html`, `support@chinchongame.app`. Website: `https://chinchongame.app/`. Privacy policy:
+`https://chinchongame.app/privacy.html`.
 
 ## English
 

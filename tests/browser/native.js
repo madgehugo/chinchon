@@ -26,6 +26,7 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
         nativeCalls.push(`${plugin}.addListener ${event}`);
         if (event === 'backButton') window.pressBack = callback;
         if (event === 'pause') window.pauseApp = callback;
+        if (event === 'appUrlOpen') window.openLink = url => callback({ url });
       },
       nativeCallback: (plugin, method) => { nativeCalls.push(`${plugin}.${method}`); },
     };
@@ -38,7 +39,7 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
   // What the app stores want inside the app: the privacy policy, and the licence of what it is built with
   await page.click('#home-settings');
   check(await page.isVisible('#settings-sheet .privacy-link') && await page.evaluate(() =>
-    [...document.querySelectorAll('.privacy-link')].every(link => link.href === SITE_URL + 'privacy.html' && link.target === '_blank')),
+    [...document.querySelectorAll('.privacy-link')].every(link => link.href === LINK_SITE + 'privacy.html' && link.target === '_blank')),
         'Settings has a link to the privacy policy, at the address where it is published');
   await page.keyboard.press('Escape');
   await page.click('#home-help');
@@ -58,7 +59,26 @@ const { makeChecker, newGameFromTitle, GAME_URL } = require('./helpers');
     online.code = null;
     return nativeCalls.find(call => call.startsWith('Share.share'));
   });
-  check(shared && JSON.parse(shared.slice('Share.share '.length)).url === 'https://madgehugo.github.io/chinchon/?room=K7QF', 'Share gives the phone a link that works anywhere');
+  check(shared && JSON.parse(shared.slice('Share.share '.length)).url === 'https://chinchongame.app/r/K7QF', 'Share gives the phone a link that works anywhere');
+
+  // Opened with a link to a room
+  const form = () => page.evaluate(() => state.showOnline && !online.code ? document.getElementById('online-code').value : null);
+  const LINK = 'https://chinchongame.app/r/';
+  for (const link of ['', 'nonsense', 'https://chinchongame.app/', LINK, LINK + 'K7', LINK + 'K7QF9', LINK + 'K7QF/x', LINK + '<b>1', 'https://example.com/r/K7QF', 'http://chinchongame.app/r/K7QF', 'javascript:alert(1)']) {
+    await page.evaluate(link => openLink(link), link);
+    if (await form() !== null) check(false, `"${link}" is no link to a room`);
+  }
+  await page.click('#home-help');
+  await page.evaluate(link => openLink(link), LINK + 'k7qf');
+  check(await form() === 'K7QF' && !(await page.isVisible('#help')) && await page.isVisible('#online-code'), 'a link to a room opens the join form with its code, with nothing on top');
+  await page.evaluate(() => setOnlineOpen(false));
+  await page.evaluate(link => { online.code = 'ABCD'; online.lobby = null; openLink(link); }, LINK + 'K7QF');
+  check(await page.evaluate(() => online.code === 'ABCD' && state.showOnline && online.error === 'online.err.inRoom'), 'in another room it says that you have to leave that first');
+  await page.evaluate(link => { setOnlineOpen(false); online.playing = true; openLink(link); }, LINK + 'ABCD');
+  check(await page.evaluate(() => !state.showOnline), 'a link to the room you are playing in changes nothing');
+  await page.evaluate(link => { online.playing = false; online.returning = true; openLink(link); }, LINK + 'K7QF');
+  check(await page.evaluate(() => !state.showOnline && online.invite === 'K7QF'), 'while the app is going back to your old room, the link waits');
+  await page.evaluate(() => { online.code = online.invite = null; online.returning = false; render(); });
 
   // Going to the background saves the game (the native "pause" event), but the title screen has none to save
   check(await page.evaluate(() => typeof pauseApp === 'function'), 'it listens for the app going to the background');

@@ -41,6 +41,9 @@
 const SERVER_URL = "wss://chinchon.onrender.com";
 // Where the game is published. The store apps need it for links to share: their own address means nothing to anybody else.
 const SITE_URL = "https://madgehugo.github.io/chinchon/";
+// The small site around the game (site/): privacy, support, and the links to rooms. Those open the store app where it is
+// installed, and lead to the game above everywhere else.
+const LINK_SITE = "https://chinchongame.app/";
 // The version of the messages between page and server that this page knows. The server tells pages that are
 // too old to update (MIN_PROTOCOL in server/server.js). When to raise it: see server/protocol.js.
 const PROTOCOL = 2;
